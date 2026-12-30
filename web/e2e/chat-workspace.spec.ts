@@ -4,6 +4,16 @@ import { prepareChat } from "./chat-harness";
 const bottomDistance = (list: Locator) =>
 	list.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
 
+/** 输入栏浮在列表上，没被它挡住的高度。 */
+const openHeight = (list: Locator) =>
+	list.evaluate((element) => {
+		const composer = element
+			.closest("[data-chat-panel]")
+			?.querySelector("[data-chat-composer]");
+		if (!composer) throw new Error("缺少输入栏");
+		return composer.getBoundingClientRect().top - element.getBoundingClientRect().top;
+	});
+
 for (const width of [1440, 390]) {
 	test(`聊天布局、搜索与输入增高不破坏阅读位置 ${width}`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
@@ -12,7 +22,7 @@ for (const width of [1440, 390]) {
 		const editor = page.getByRole("textbox", { name: "消息内容" });
 		const shell = page.locator('[data-slot="rich-text-input"]');
 		await expect.poll(() => bottomDistance(list)).toBeLessThanOrEqual(2);
-		const initialHeight = await list.evaluate((element) => element.clientHeight);
+		const initialHeight = await openHeight(list);
 		const inputBounds = await shell.boundingBox();
 		if (!inputBounds) throw new Error("缺少输入区");
 		for (const name of ["添加附件", "添加表情", "录制语音"]) {
@@ -26,9 +36,7 @@ for (const width of [1440, 390]) {
 			"\n",
 		);
 		await editor.fill(draft);
-		await expect
-			.poll(() => list.evaluate((element) => element.clientHeight))
-			.toBeLessThan(initialHeight);
+		await expect.poll(() => openHeight(list)).toBeLessThan(initialHeight);
 		await expect.poll(() => bottomDistance(list)).toBeLessThanOrEqual(2);
 		await editor.fill("");
 		await expect.poll(() => bottomDistance(list)).toBeLessThanOrEqual(2);
@@ -38,23 +46,21 @@ for (const width of [1440, 390]) {
 		});
 		const historyTop = await list.evaluate((element) => element.scrollTop);
 		await editor.fill(draft);
-		await expect
-			.poll(() => list.evaluate((element) => element.clientHeight))
-			.toBeLessThan(initialHeight);
+		await expect.poll(() => openHeight(list)).toBeLessThan(initialHeight);
 		expect(
 			Math.abs((await list.evaluate((element) => element.scrollTop)) - historyTop),
 		).toBeLessThanOrEqual(1);
 		await editor.fill("");
-		await expect
-			.poll(() => list.evaluate((element) => element.clientHeight))
-			.toBe(initialHeight);
+		await expect.poll(() => openHeight(list)).toBe(initialHeight);
 		const beforeSearch = await list.evaluate((element) => ({
 			height: element.clientHeight,
 			top: element.scrollTop,
 		}));
 		await page.getByRole("button", { name: "搜索消息", exact: true }).click();
-		await page.getByRole("searchbox", { name: "搜索消息内容" }).fill("记录");
-		await expect(page.getByRole("dialog", { name: "消息搜索结果" })).toBeVisible();
+		const search = page.getByRole("textbox", { name: "搜索这个会话" });
+		await expect(search).toBeFocused();
+		await search.fill("没有这句话");
+		await expect(page.getByRole("search").getByRole("status")).not.toBeEmpty();
 		expect(
 			await list.evaluate((element) => ({
 				height: element.clientHeight,
@@ -134,6 +140,6 @@ test("归档的会话在输入栏位置说明不能发言", async ({ page }) => 
 		others: [{ id: "c2", title: "旧频道", archived_at: "2026-11-16T08:00:00Z" }],
 	});
 	await page.getByRole("button", { name: /旧频道/ }).click();
-	await expect(page.getByRole("status").filter({ hasText: "这个频道已归档" })).toBeVisible();
+	await expect(page.getByRole("status").filter({ hasText: "这里归档了" })).toBeVisible();
 	await expect(page.getByRole("textbox", { name: "消息内容" })).toHaveCount(0);
 });

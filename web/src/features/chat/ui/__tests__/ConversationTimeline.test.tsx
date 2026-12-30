@@ -1,5 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { rememberRemoved } from "../../model/removed-messages";
 import type { ChatMessage } from "../../model/types";
 import { ConversationTimeline, type MessagePlace } from "../ConversationTimeline";
 
@@ -62,4 +63,49 @@ it("未读分隔后隔了很久时，时间写进分隔线里", () => {
 	renderTimeline([message("a", "bob", "08:00"), message("b", "bob", "10:00")], "a");
 	expect(screen.getByText("10:00，以下是新消息")).toBeTruthy();
 	expect(times()).toEqual(["08:00"]);
+});
+
+it("撤回和删除的消息变成一行说明，前后的消息分成两组", () => {
+	const places = renderTimeline([
+		message("a", "bob", "08:00"),
+		{ ...message("b", "bob", "08:00"), content: "", is_deleted: true, is_recalled: true },
+		message("c", "bob", "08:00"),
+		{ ...message("d", "me", "08:01"), content: "", is_deleted: true, is_recalled: true },
+		{ ...message("e", "me", "08:01"), content: "", is_deleted: true },
+		{ ...message("f", "bob", "08:01"), content: "", is_deleted: true },
+	]);
+	expect(places.get("c")?.first).toBe(true);
+	expect(places.has("b")).toBe(false);
+	for (const text of [
+		"bob 撤回了一条消息",
+		"你撤回了一条消息",
+		"你的一条消息被管理员删掉了",
+		"bob 的一条消息被管理员删掉了",
+	]) {
+		expect(screen.getByText(text)).toBeTruthy();
+	}
+});
+
+it("自己刚撤回的文字可以放回输入框，不能说话时没有按钮", () => {
+	const recalled = {
+		...message("r", "me", "08:00"),
+		content: "",
+		is_deleted: true,
+		is_recalled: true,
+	};
+	rememberRemoved("r", "写错了的话");
+	const onReedit = vi.fn();
+	const timeline = (locked: boolean) => (
+		<ConversationTimeline
+			messages={[recalled]}
+			currentUserID="me"
+			renderMessage={() => null}
+			onReedit={locked ? undefined : onReedit}
+		/>
+	);
+	const { rerender } = render(timeline(false));
+	fireEvent.click(screen.getByRole("button", { name: "重新编辑" }));
+	expect(onReedit).toHaveBeenCalledExactlyOnceWith("写错了的话");
+	rerender(timeline(true));
+	expect(screen.queryByRole("button")).toBeNull();
 });

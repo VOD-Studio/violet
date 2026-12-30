@@ -1,58 +1,66 @@
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { dissolveMessage } from "../lib/message-dust";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { sprayMessage } from "../lib/message-spray";
 import type { ChatMessage } from "../model/types";
 
-/** 尘埃散去后空位收拢用时，毫秒。 */
-const CLOSE_MS = 260;
+/** 水珠盖住原处后，过这么久再换掉内容，毫秒。 */
+const SWAP_MS = 90;
+const NONE: ReadonlyMap<string, ChatMessage> = new Map();
 
 /**
- * 消息在眼前被删除时，先让原来的内容碎成尘埃，再换成删除后的样子并平滑收拢高度。
+ * 消息在眼前被撤回或删除时碎成水珠，再换成一行说明；上下的消息由列表自己弹拢。
  *
- * @remarks 只看缓存里的消息有没有变成已删除，自己删、别人删和外站同步过来的都一样；
- * 删除请求照常发出，失败时消息没有变化，也就没有动画。
- * @returns 现在应当显示的消息，动画期间仍是删除前的
+ * @remarks 只看列表里的消息有没有变成已删除，自己撤回、别人删和外站同步过来的都一样。
+ * @param nodeOf - 按消息 ID 取它在页面上的元素
+ * @returns 现在应当显示的消息，刚碎开的一瞬仍是删除前的
  */
 export function useMessageDissolve(
-	incoming: ChatMessage,
-	articleRef: RefObject<HTMLElement | null>,
-): ChatMessage {
+	incoming: ChatMessage[],
+	nodeOf: (messageID: string) => HTMLElement | null | undefined,
+): ChatMessage[] {
 	const [latest, setLatest] = useState(incoming);
-	const [leaving, setLeaving] = useState<ChatMessage | null>(null);
-	const heightBefore = useRef<number | null>(null);
+	const [leaving, setLeaving] = useState(NONE);
+	const sprayed = useRef(new Set<string>());
+	const find = useRef(nodeOf);
+	find.current = nodeOf;
 	if (incoming !== latest) {
 		setLatest(incoming);
-		if (!incoming.is_deleted) setLeaving(null);
-		else if (!latest.is_deleted && latest.id === incoming.id) setLeaving(latest);
+		const gone = incoming.flatMap((message) => {
+			if (!message.is_deleted || leaving.has(message.id)) return [];
+			const before = latest.find(({ id }) => id === message.id);
+			return before && !before.is_deleted ? [[message.id, before] as const] : [];
+		});
+		if (gone.length > 0) setLeaving(new Map([...leaving, ...gone]));
 	}
 
 	useLayoutEffect(() => {
-		const article = articleRef.current;
-		const body = article?.querySelector<HTMLElement>("[data-chat-message-body]");
-		if (!article || !body) return;
-		if (leaving) {
-			const stop = dissolveMessage(article, body, () => {
-				heightBefore.current = article.offsetHeight;
-				setLeaving(null);
-			});
-			if (!stop) {
-				setLeaving(null);
-				return;
+		if (leaving.size === 0) return;
+		let burst = false;
+		for (const id of leaving.keys()) {
+			if (sprayed.current.has(id)) {
+				burst = true;
+				continue;
 			}
-			return stop;
+			sprayed.current.add(id);
+			const body = find.current(id)?.querySelector<HTMLElement>("[data-chat-message-body]");
+			if (body && sprayMessage(body)) burst = true;
 		}
-		if (heightBefore.current === null) return;
-		const height = body.offsetHeight;
-		// 表情回应跟着一起消失，差值按整条消息算
-		const extra = heightBefore.current - article.offsetHeight;
-		heightBefore.current = null;
-		body.animate(
-			[
-				{ height: `${height + Math.max(0, extra)}px`, opacity: 0 },
-				{ height: `${height}px`, opacity: 1 },
-			],
-			{ duration: CLOSE_MS, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-		);
-	}, [leaving, articleRef]);
+		const finish = () => {
+			sprayed.current.clear();
+			setLeaving(NONE);
+		};
+		if (!burst) {
+			finish();
+			return;
+		}
+		const timer = window.setTimeout(finish, SWAP_MS);
+		return () => window.clearTimeout(timer);
+	}, [leaving]);
 
-	return leaving ?? incoming;
+	return useMemo(
+		() =>
+			leaving.size > 0
+				? incoming.map((message) => leaving.get(message.id) ?? message)
+				: incoming,
+		[incoming, leaving],
+	);
 }

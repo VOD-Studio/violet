@@ -1,56 +1,71 @@
-import {
-	formatFileSize,
-	getExtension,
-	getFileInfo,
-} from "@shared/ui/file-preview/utils/mime-utils";
+import { formatFileSize, getExtension } from "@shared/ui/file-preview/utils/mime-utils";
+import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { Download } from "lucide-react";
+import type { OutgoingMessage } from "../model/chat-outbox";
 import type { ChatMedia } from "../model/types";
+import { FilePage } from "./FilePage";
 
-const CARD =
-	"flex w-64 max-w-full items-center gap-2.5 rounded-2xl border border-edge-hairline/70 bg-card p-2 pe-3 text-start text-foreground shadow-xs sm:w-72";
+export interface ChatFileProps {
+	media: ChatMedia;
+	/** 没有气泡时自己带底。 */
+	framed?: boolean;
+	mine?: boolean;
+	sending?: Pick<OutgoingMessage, "status" | "progress">;
+}
 
-/** 聊天文件卡片：类型、文件名和大小，点击整张卡片下载。 */
-export function ChatFile({ media }: { media: ChatMedia }) {
+/** 聊天文件：一张纸、文件名和大小，点击整行下载；上传时纸里的水随进度涨高。 */
+export function ChatFile({ media, framed = false, mine = false, sending }: ChatFileProps) {
 	const name = media.name || "未命名文件";
-	const { icon: Icon } = getFileInfo(media.mime_type, name);
-	const extension = getExtension(name).toUpperCase();
-	// 还没发出去的文件只有本地预览地址，进度和失败原因由旁边的发送状态显示
+	const extension = getExtension(name);
+	const stem = extension ? name.slice(0, -extension.length - 1) : name;
+	const uploading = sending?.status === "uploading";
+	// 还没发出去的文件只有本地预览地址
 	const local = media.url.startsWith("blob:");
+	const className = cn(
+		"flex w-75 max-w-full items-center gap-3 rounded-[14px] py-0.5 text-start text-foreground",
+		framed && "border border-edge-hairline/70 bg-card px-3 py-2.5",
+	);
 	const body = (
 		<>
-			<span
-				aria-hidden="true"
-				className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
-			>
-				<Icon className="size-5" />
-			</span>
+			<FilePage
+				name={name}
+				mimeType={media.mime_type}
+				mine={mine && !framed}
+				level={uploading ? sending.progress / 100 : undefined}
+			/>
 			<span className="min-w-0 flex-1">
-				<span
-					title={name}
-					className="line-clamp-2 break-all text-sm font-medium leading-snug"
-				>
-					{name}
+				<span title={name} className="flex font-semibold whitespace-nowrap">
+					<span className="truncate">{stem}</span>
+					{extension && `.${name.slice(-extension.length)}`}
 				</span>
-				<span className="block text-xs tabular-nums text-muted-foreground">
-					{extension && `${extension} · `}
-					{formatFileSize(media.size)}
+				<span className="block text-[13px] tabular-nums text-muted-foreground">
+					{uploading
+						? `正在上传 ${sending.progress}%`
+						: sending?.status === "failed"
+							? "没传上去"
+							: formatFileSize(media.size)}
 				</span>
 			</span>
 			{!local && (
-				<Download aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+				<span
+					aria-hidden="true"
+					className="grid w-8.5 shrink-0 place-items-center opacity-75"
+				>
+					<Download {...iconProps(20)} />
+				</span>
 			)}
 		</>
 	);
-	if (local) return <div className={CARD}>{body}</div>;
+	if (local) return <div className={className}>{body}</div>;
 	return (
 		<a
 			href={media.url}
 			download={name}
 			aria-label={`下载 ${name}`}
 			className={cn(
-				CARD,
-				"transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+				className,
+				"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
 			)}
 		>
 			{body}

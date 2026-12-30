@@ -6,7 +6,7 @@
  */
 export function formatTypingLabel(names: string[]): string | null {
 	if (names.length === 0) return null;
-	if (names.length === 1) return `${names[0]}正在输入…`;
-	if (names.length === 2) return `${names[0]}和${names[1]}正在输入…`;
-	return `${names[0]}、${names[1]}等 ${names.length} 人正在输入…`;
+	if (names.length === 1) return `${names[0]}正在输入`;
+	if (names.length === 2) return `${names[0]}和${names[1]}正在输入`;
+	return `${names[0]}、${names[1]}等 ${names.length} 人正在输入`;
 }

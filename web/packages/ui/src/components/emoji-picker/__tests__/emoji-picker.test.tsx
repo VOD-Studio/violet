@@ -1,306 +1,205 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type EmojiPickerGroup, type EmojiPickerItem, EmojiPickerPanel } from "../index";
+import type { EmojiPickerGroup, EmojiPickerItem } from "..";
+import { EmojiPickerPanel } from "..";
 
-const FACES: EmojiPickerItem[] = Array.from({ length: 24 }, (_, index) => ({
-	id: `face-${index}`,
-	name: `表情${index}`,
-	content: "😀",
-	placeholder: `[表情${index}]`,
-	aliases: index === 0 ? ["smile", "wx"] : undefined,
-	disabledReason: index === 2 ? "会员专属" : undefined,
-	selected: index === 3 || index === 4,
-}));
-const GROUPS: EmojiPickerGroup[] = [
+const item = (id: string, extra: Partial<EmojiPickerItem> = {}): EmojiPickerItem => ({
+	id,
+	name: id,
+	content: id,
+	placeholder: `[${id}]`,
+	...extra,
+});
+const many = (prefix: string, count: number) =>
+	Array.from({ length: count }, (_, index) => item(`${prefix}${index}`));
+
+const groups: EmojiPickerGroup[] = [
 	{
-		id: "small",
-		label: "小黄脸",
-		sections: [{ id: "faces", label: "小黄脸", density: "small", items: FACES }],
+		id: "recent",
+		label: "最近用过",
+		icon: "🕘",
+		sections: [
+			{
+				id: "recent",
+				label: "最近用过",
+				density: "small",
+				items: [],
+				emptyMessage: "用过的表情会出现在这里",
+			},
+		],
 	},
 	{
-		id: "large",
-		label: "猫猫",
-		sections: [{ id: "cats", label: "猫猫", density: "large", items: FACES.slice(0, 11) }],
+		id: "faces",
+		label: "小黄脸",
+		note: "来自 B 站",
+		sections: [
+			{
+				id: "faces",
+				label: "小黄脸",
+				density: "small",
+				items: [
+					item("微笑", { aliases: ["wx"] }),
+					item("锁住", { disabledReason: "会员专属" }),
+					item("点赞", { selected: true }),
+					...many("脸", 9),
+				],
+			},
+		],
+	},
+	{
+		id: "mine",
+		label: "收藏",
+		sections: [
+			{
+				id: "owned",
+				label: "我上传的",
+				note: "3 / 100",
+				density: "large",
+				items: many("猫", 5),
+				action: <button type="button">上传表情</button>,
+			},
+		],
 	},
 	{
 		id: "text",
 		label: "颜文字",
-		sections: [
-			{
-				id: "text",
-				label: "颜文字",
-				density: "text",
-				items: FACES.slice(0, 8).map((item) => ({
-					...item,
-					content: "(・ω・)",
-					placeholder: "(・ω・)",
-				})),
-			},
-		],
+		sections: [{ id: "text", label: "颜文字", density: "text", items: many("字", 3) }],
 	},
 ];
 
-function Harness({ onSelect = () => {} }: { onSelect?: (item: EmojiPickerItem) => void }) {
-	const [group, setGroup] = useState("small");
-	return (
-		<EmojiPickerPanel
-			groups={GROUPS}
-			activeGroup={group}
-			onGroupChange={setGroup}
-			onSelect={onSelect}
-		/>
-	);
-}
+const button = (name: string) => screen.getByRole("button", { name });
+const tab = (name: string) => screen.getByRole("tab", { name });
 
-function activeName() {
-	const id = screen.getByRole("listbox").getAttribute("aria-activedescendant");
-	return id ? document.getElementById(id)?.getAttribute("aria-label") : null;
-}
-
-afterEach(() => vi.useRealTimers());
+afterEach(cleanup);
 
 describe("EmojiPickerPanel", () => {
-	it("保留输入焦点，指针连续选取不抢焦点，不在挂载时主动聚焦", () => {
-		const input = document.createElement("textarea");
-		document.body.append(input);
-		input.focus();
-		const onSelect = vi.fn();
-		const { unmount } = render(<Harness onSelect={onSelect} />);
-		expect(document.activeElement).toBe(input);
-		const first = screen.getByRole("option", { name: "表情0" });
-		expect(fireEvent.mouseDown(first)).toBe(false);
-		fireEvent.click(first);
-		fireEvent.click(first);
-		expect(onSelect).toHaveBeenCalledTimes(2);
-		expect(onSelect).toHaveBeenLastCalledWith(FACES[0]);
-		expect(document.activeElement).toBe(input);
-		unmount();
-		input.remove();
+	it("所有分组连成一条列表，打开时停在第一个有表情的组", () => {
+		render(<EmojiPickerPanel groups={groups} onSelect={vi.fn()} />);
+		expect(tab("小黄脸").getAttribute("aria-selected")).toBe("true");
+		expect(screen.getByText("用过的表情会出现在这里")).toBeTruthy();
+		expect(button("微笑")).toBeTruthy();
+		expect(button("猫0")).toBeTruthy();
+		expect(button("字0")).toBeTruthy();
+		expect(screen.getByText("3 / 100")).toBeTruthy();
 	});
 
-	it("标签只有一个 Tab 停靠点，左右循环，Home/End 立即换组并移动焦点", () => {
-		render(<Harness />);
-		const tabs = screen.getAllByRole("tab");
-		expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
-		tabs[0].focus();
-		fireEvent.keyDown(tabs[0], { key: "ArrowLeft" });
-		expect(document.activeElement).toBe(tabs[2]);
-		expect(tabs[2].getAttribute("aria-selected")).toBe("true");
-		expect(screen.getByRole("listbox", { name: "颜文字表情" })).toBeTruthy();
-		fireEvent.keyDown(tabs[2], { key: "Home" });
-		expect(document.activeElement).toBe(tabs[0]);
-		fireEvent.keyDown(tabs[0], { key: "End" });
-		expect(document.activeElement).toBe(tabs[2]);
-		fireEvent.keyDown(tabs[2], { key: "ArrowRight" });
-		expect(document.activeElement).toBe(tabs[0]);
-	});
-
-	it.each([
-		["small", 10, "表情23"],
-		["large", 5, "表情10"],
-		["text", 3, "表情7"],
-	])("%s 按实际列数上下移动，焦点始终留在网格", (group, columns, lastName) => {
+	it("指针选取不抢编辑器的焦点，把按钮交给宿主；锁住和已回应的不能选", () => {
 		const onSelect = vi.fn();
 		render(
-			<EmojiPickerPanel
-				groups={GROUPS}
-				activeGroup={group}
-				onGroupChange={() => {}}
-				onSelect={onSelect}
-			/>,
+			<>
+				<textarea aria-label="正文" />
+				<EmojiPickerPanel groups={groups} onSelect={onSelect} />
+			</>,
 		);
-		const grid = screen.getByRole("listbox");
-		grid.focus();
-		fireEvent.keyDown(grid, { key: "Home" });
-		expect(activeName()).toBe("表情0");
-		fireEvent.keyDown(grid, { key: "ArrowDown" });
-		expect(activeName()).toBe(`表情${columns}${columns === 3 ? "，已回应" : ""}`);
-		fireEvent.keyDown(grid, { key: "ArrowUp" });
-		expect(activeName()).toBe("表情0");
-		fireEvent.keyDown(grid, { key: "ArrowRight" });
-		fireEvent.keyDown(grid, { key: "Enter" });
-		expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "face-1" }));
-		expect(document.activeElement).toBe(grid);
-		fireEvent.keyDown(grid, { key: "End" });
-		expect(activeName()).toBe(lastName);
+		const editor = screen.getByRole("textbox", { name: "正文" });
+		editor.focus();
+		expect(fireEvent.mouseDown(button("微笑"))).toBe(false);
+		fireEvent.click(button("微笑"));
+		expect(document.activeElement).toBe(editor);
+		expect(onSelect).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ placeholder: "[微笑]" }),
+			button("微笑"),
+		);
+		expect(button("锁住").getAttribute("aria-description")).toContain("会员专属");
+		fireEvent.click(button("锁住"));
+		fireEvent.click(button("点赞，已回应"));
+		expect(onSelect).toHaveBeenCalledOnce();
 	});
 
-	it("不可用与已回应选项仍可被键盘预览，但指针与回车都不能重复选取", () => {
+	it("allowSelected 时已回应的可以再选来取消，锁住的仍不行", () => {
 		const onSelect = vi.fn();
-		render(<Harness onSelect={onSelect} />);
-		const grid = screen.getByRole("listbox");
-		grid.focus();
-		expect(grid.getAttribute("aria-multiselectable")).toBe("true");
-		expect(screen.getAllByRole("option", { selected: true })).toHaveLength(2);
-		fireEvent.keyDown(grid, { key: "Home" });
-		fireEvent.keyDown(grid, { key: "ArrowRight" });
-		fireEvent.keyDown(grid, { key: "ArrowRight" });
-		expect(activeName()).toBe("表情2");
+		render(<EmojiPickerPanel groups={groups} onSelect={onSelect} allowSelected />);
+		fireEvent.click(button("点赞，已回应"));
+		fireEvent.click(button("锁住"));
+		expect(onSelect).toHaveBeenCalledOnce();
+	});
+
+	it("表情只占一个 Tab 停靠点，方向键按列走到下一组，上传格占位但不会被选中", () => {
+		render(<EmojiPickerPanel groups={groups} onSelect={vi.fn()} />);
+		const list = screen.getByRole("group", { name: "表情" });
 		expect(
-			screen.getByRole("option", { name: "表情2" }).getAttribute("aria-description"),
-		).toContain("会员专属");
-		fireEvent.keyDown(grid, { key: "Enter" });
-		fireEvent.click(screen.getByRole("option", { name: "表情2" }));
-		fireEvent.keyDown(grid, { key: "ArrowRight" });
-		expect(activeName()).toBe("表情3，已回应");
-		const selected = screen.getByRole("option", { name: "表情3，已回应" });
-		expect(selected.getAttribute("aria-selected")).toBe("true");
-		expect(selected.getAttribute("aria-disabled")).toBe("true");
-		fireEvent.keyDown(grid, { key: "Enter" });
-		fireEvent.click(selected);
-		expect(onSelect).not.toHaveBeenCalled();
-		fireEvent.keyDown(grid, { key: "ArrowRight" });
-		fireEvent.keyDown(grid, { key: " " });
-		expect(onSelect).not.toHaveBeenCalled();
-		fireEvent.keyDown(grid, { key: "ArrowRight" });
-		fireEvent.keyDown(grid, { key: "Enter" });
-		expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "face-5" }));
-		expect(document.activeElement).toBe(grid);
+			within(list)
+				.getAllByRole("button")
+				.filter((entry) => entry.tabIndex === 0 && entry.textContent !== "上传表情"),
+		).toEqual([button("微笑")]);
+		const press = (key: string) =>
+			fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+		button("微笑").focus();
+		press("ArrowDown");
+		expect(document.activeElement).toBe(button("脸5"));
+		// 大表情第一格是上传，正下方最近的是它右边那张
+		press("ArrowDown");
+		expect(document.activeElement).toBe(button("猫0"));
+		press("End");
+		expect(document.activeElement).toBe(button("字2"));
+		press("ArrowRight");
+		expect(document.activeElement).toBe(button("字2"));
+		press("Home");
+		expect(document.activeElement).toBe(button("微笑"));
 	});
 
-	it("allowSelected 时已回应项可再次触发 onSelect，禁用项仍不可选", () => {
+	it("标签左右循环，键盘换组后焦点跟着走", () => {
+		render(<EmojiPickerPanel groups={groups} onSelect={vi.fn()} />);
+		tab("小黄脸").focus();
+		fireEvent.keyDown(tab("小黄脸"), { key: "End" });
+		expect(document.activeElement).toBe(tab("颜文字"));
+		fireEvent.keyDown(tab("颜文字"), { key: "ArrowRight" });
+		expect(document.activeElement).toBe(tab("最近用过"));
+		expect(tab("最近用过").getAttribute("aria-selected")).toBe("true");
+		expect(tab("颜文字").tabIndex).toBe(-1);
+	});
+
+	it("按名字、别名或分组名搜索，搜到的也能用方向键选", () => {
 		const onSelect = vi.fn();
-		render(
-			<EmojiPickerPanel
-				groups={GROUPS}
-				activeGroup="small"
-				onGroupChange={() => {}}
-				onSelect={onSelect}
-				allowSelected
-			/>,
+		render(<EmojiPickerPanel groups={groups} onSelect={onSelect} />);
+		const search = screen.getByRole("searchbox", { name: "搜表情" });
+		fireEvent.change(search, { target: { value: "WX" } });
+		const results = screen.getByRole("group", { name: "搜到的表情" });
+		expect(within(results).getAllByRole("button")).toHaveLength(1);
+		expect(screen.queryByRole("tablist")).toBeNull();
+		fireEvent.change(search, { target: { value: "小黄脸" } });
+		expect(within(results).getAllByRole("button")).toHaveLength(12);
+		const first = within(results).getByRole("button", { name: "微笑" });
+		first.focus();
+		fireEvent.keyDown(first, { key: "ArrowDown" });
+		fireEvent.click(document.activeElement as HTMLElement);
+		expect(onSelect).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "脸5" }),
+			expect.any(HTMLElement),
 		);
-		const selected = screen.getAllByRole("option")[3];
-		expect(selected.getAttribute("aria-disabled")).toBe("false");
-		fireEvent.click(selected);
-		expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "face-3" }));
-		const grid = screen.getByRole("listbox");
-		fireEvent.keyDown(grid, { key: "Home" });
-		fireEvent.keyDown(grid, { key: "ArrowRight" });
-		fireEvent.keyDown(grid, { key: "ArrowRight" });
-		fireEvent.keyDown(grid, { key: "Enter" });
-		expect(onSelect).toHaveBeenCalledTimes(1);
+		fireEvent.change(search, { target: { value: "没有的" } });
+		expect(screen.getByRole("status").textContent).toBe("没有叫这个的，换个词试试");
 	});
 
-	it("从不同密度的 section 跨行移动，上传格占列但不被当作表情选取", () => {
-		const upload = vi.fn();
-		const group: EmojiPickerGroup = {
-			id: "mine",
-			label: "收藏",
-			sections: [
-				{
-					id: "uploaded",
-					label: "我上传的",
-					density: "large",
-					action: (
-						<button type="button" onClick={upload}>
-							上传表情
-						</button>
-					),
-					items: FACES.slice(0, 5),
-				},
-				{ id: "saved", label: "我收藏的", density: "text", items: FACES.slice(5, 11) },
-			],
-		};
-		render(
-			<EmojiPickerPanel
-				groups={[group]}
-				activeGroup="mine"
-				onGroupChange={() => {}}
-				onSelect={() => {}}
-			/>,
-		);
-		const grid = screen.getByRole("listbox");
-		const options = screen.getAllByRole("option");
-		fireEvent.keyDown(grid, { key: "Home" });
-		fireEvent.keyDown(grid, { key: "ArrowDown" });
-		expect(grid.getAttribute("aria-activedescendant")).toBe(options[4].id);
-		fireEvent.keyDown(grid, { key: "ArrowDown" });
-		expect(grid.getAttribute("aria-activedescendant")).toBe(options[5].id);
-		const uploadButton = screen.getByRole("button", { name: "上传表情" });
-		expect(uploadButton.closest('[role="listbox"]')).toBeNull();
-		expect(uploadButton.closest('[role="group"]')).toBeNull();
-		uploadButton.focus();
-		expect(document.activeElement).toBe(uploadButton);
-		fireEvent.click(uploadButton);
-		expect(upload).toHaveBeenCalledOnce();
+	it("全部分组写明数量和来历，点一组就收起并跳过去", async () => {
+		render(<EmojiPickerPanel groups={groups} onSelect={vi.fn()} />);
+		fireEvent.click(button("看全部分组"));
+		const overview = screen.getByRole("group", { name: "全部分组" });
+		expect(within(overview).getByText("12，来自 B 站")).toBeTruthy();
+		fireEvent.click(within(overview).getByRole("button", { name: /颜文字/ }));
+		expect(button("看全部分组").getAttribute("aria-pressed")).toBe("false");
+		expect(tab("颜文字").getAttribute("aria-selected")).toBe("true");
+		await waitFor(() => expect(screen.queryByRole("group", { name: "全部分组" })).toBeNull());
 	});
 
-	it("各分组保留自己的滚动位置，宿主能受控恢复与接收滚动值", () => {
-		const onScroll = vi.fn();
-		const { rerender } = render(<Harness />);
-		const grid = screen.getByRole("region", { name: "小黄脸表情浏览区" });
-		fireEvent.scroll(grid, { target: { scrollTop: 64 } });
-		fireEvent.click(screen.getByRole("tab", { name: "猫猫" }));
-		expect(grid.scrollTop).toBe(0);
-		fireEvent.scroll(grid, { target: { scrollTop: 24 } });
-		fireEvent.click(screen.getByRole("tab", { name: "小黄脸" }));
-		expect(grid.scrollTop).toBe(64);
+	it("加载和出错时不露出旧表情，出错可以重试", () => {
+		const onRetry = vi.fn();
+		const { rerender } = render(
+			<EmojiPickerPanel groups={groups} onSelect={vi.fn()} status="loading" />,
+		);
+		expect(screen.getByRole("status", { name: "正在加载表情" })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "微笑" })).toBeNull();
 		rerender(
 			<EmojiPickerPanel
-				groups={GROUPS}
-				activeGroup="large"
-				scrollTop={72}
-				onScrollTopChange={onScroll}
-				onGroupChange={() => {}}
-				onSelect={() => {}}
+				groups={groups}
+				onSelect={vi.fn()}
+				status="error"
+				errorMessage="连不上"
+				onRetry={onRetry}
 			/>,
 		);
-		const controlled = screen.getByRole("region", { name: "猫猫表情浏览区" });
-		expect(controlled.scrollTop).toBe(72);
-		fireEvent.scroll(controlled, { target: { scrollTop: 88 } });
-		expect(onScroll).toHaveBeenLastCalledWith(88);
-	});
-
-	it("加载、出错重试和空收藏都提供真实的可读状态与出口", () => {
-		const retry = vi.fn();
-		const base = {
-			groups: GROUPS,
-			activeGroup: "small",
-			onGroupChange: vi.fn(),
-			onSelect: vi.fn(),
-		};
-		const { rerender } = render(<EmojiPickerPanel {...base} />);
-		expect(screen.getAllByRole("option")).toHaveLength(24);
-		rerender(<EmojiPickerPanel {...base} status="loading" />);
-		expect(screen.queryByRole("listbox")).toBeNull();
-		expect(screen.getByRole("region").getAttribute("aria-busy")).toBe("true");
-		expect(screen.getByRole("status").textContent).toContain("正在加载表情");
-		expect(screen.queryAllByRole("option")).toHaveLength(0);
-		rerender(
-			<EmojiPickerPanel {...base} status="error" errorMessage="连接中断" onRetry={retry} />,
-		);
-		expect(screen.getByRole("alert").textContent).toContain("连接中断");
-		expect(screen.queryByRole("listbox")).toBeNull();
-		expect(screen.queryAllByRole("option")).toHaveLength(0);
-		expect(
-			screen.getByRole("button", { name: "重新加载" }).closest('[role="listbox"]'),
-		).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-		expect(retry).toHaveBeenCalledOnce();
-		rerender(
-			<EmojiPickerPanel
-				{...base}
-				groups={[
-					{
-						id: "small",
-						label: "收藏",
-						sections: [
-							{
-								id: "empty",
-								label: "我上传的",
-								density: "large",
-								items: [],
-								emptyMessage: "上传图片或收藏正文里的表情",
-								action: <button type="button">上传表情</button>,
-							},
-						],
-					},
-				]}
-			/>,
-		);
-		expect(screen.getByText("上传图片或收藏正文里的表情")).toBeTruthy();
-		expect(screen.getByRole("button", { name: "上传表情" })).toBeTruthy();
-		expect(screen.queryByRole("listbox")).toBeNull();
+		expect(screen.getByRole("alert").textContent).toContain("连不上");
+		fireEvent.click(button("重新加载"));
+		expect(onRetry).toHaveBeenCalledOnce();
 	});
 });

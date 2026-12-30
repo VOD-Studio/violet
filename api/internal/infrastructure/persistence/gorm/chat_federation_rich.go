@@ -24,7 +24,7 @@ func (r *ChatFederationRepository) RichAction(ctx context.Context, roomID, actor
 	if err != nil {
 		return nil, invalidFederationInput
 	}
-	eventID := uuid.NewSHA1(roomID, []byte(actor.String()+":"+txn.String()))
+	eventID := appchat.FederationActionID(roomID, actor, txn)
 	var events []chat.Event
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		room, err := withFederationRoom(tx, roomID, true)

@@ -32,6 +32,29 @@
 	--lake: #0a212b;
 }
 
+/* 终端、示意地图和唱片的颜色，深浅色主题里一样。 */
+.chat-lake {
+	--ag-term: #0e2a35;
+	--ag-term-ink: #cfe3ea;
+	--ag-term-dim: #8fb4c3;
+	--ag-term-prompt: #6ccbe4;
+	--ag-term-good: #9bd9a8;
+	--ag-term-bad: #ff9c8a;
+	--ag-map-grass: #ddecc5;
+	--ag-map-lake: #9cc7d6;
+	--ag-map-sand: #f7e3c0;
+	--ag-map-sea: #a9cfdd;
+	--ag-map-field: #cde3da;
+	--ag-map-wood: #8db66f;
+	--ag-map-town: #e3e9ec;
+	--ag-map-brick: #f0be8e;
+	--ag-map-pin: #d43f29;
+	--ag-record: #17394b;
+	--ag-record-groove: #2a5a70;
+	--ag-image-shade: #00000073;
+	--ag-on-image: #fff;
+}
+
 .chat-lake {
 	--lake-sheet: #fff;
 	--lake-pop: #fff;
@@ -248,4 +271,30 @@
 	background: radial-gradient(closest-side, transparent 52%, var(--lake-ring) 84%, transparent);
 	pointer-events: none;
 	will-change: transform, opacity;
+}
+
+/* 正往消息上飞的表情，位置由 createTimelineMotion 逐帧写。 */
+[data-chat-reaction-flyer] {
+	position: absolute;
+	top: 0;
+	left: 0;
+	/* 盖过正在收起的消息菜单 */
+	z-index: 50;
+	font-size: 25px;
+	line-height: 1;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+[data-chat-reaction-flyer] > img {
+	display: block;
+	width: 30px;
+	height: 30px;
+	object-fit: contain;
+}
+
+/* 搜索命中的文字，见 lib/search-highlight.ts。 */
+::highlight(chat-search) {
+	background-color: #ffd98a;
+	color: #10262f;
 }

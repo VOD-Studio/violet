@@ -92,7 +92,7 @@ function PopoverTrigger({ ref, id, ...props }: ComponentProps<typeof PopoverPrim
 	return <PopoverPrimitive.Trigger data-slot="popover-trigger" ref={setRef} id={id} {...props} />;
 }
 
-/** 面板属性：`container` 控制 Portal 挂载点，其余为 Radix Popover.Content 的属性。 */
+/** 面板属性：`container` 控制 Portal 挂载点，其余为 Radix Popover.Content 的属性。`forceMount` 时由宿主决定何时卸载，用来自己做退场动画。 */
 interface PopoverContentProps extends ComponentProps<typeof PopoverPrimitive.Content> {
 	/** 挂载 Portal 的容器；默认 `document.body`。 */
 	container?: HTMLElement | null;
@@ -109,6 +109,7 @@ function PopoverContent({
 	sideOffset = 8,
 	collisionPadding = 8,
 	container,
+	forceMount,
 	onOpenAutoFocus,
 	onCloseAutoFocus,
 	...props
@@ -125,8 +126,9 @@ function PopoverContent({
 	);
 
 	return (
-		<PopoverPrimitive.Portal container={container}>
+		<PopoverPrimitive.Portal container={container} forceMount={forceMount}>
 			<PopoverPrimitive.Content
+				forceMount={forceMount}
 				data-slot="popover-content"
 				ref={setRef}
 				align={align}

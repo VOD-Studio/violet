@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -9,15 +10,18 @@ import (
 
 // ChatConversation 聊天会话持久化模型。
 type ChatConversation struct {
-	ID            uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
-	Kind          string     `gorm:"type:varchar(16);not null" json:"kind"`
-	OwnerID       uuid.UUID  `gorm:"type:uuid;column:owner_id;not null" json:"owner_id"`
-	Title         string     `gorm:"type:varchar(80);not null;default:''" json:"title"`
-	LastMessageAt *time.Time `gorm:"column:last_message_at" json:"last_message_at,omitempty"`
-	Description   string     `gorm:"type:varchar(200);not null;default:''" json:"description"`
-	ArchivedAt    *time.Time `gorm:"column:archived_at" json:"archived_at,omitempty"`
-	CreatedAt     time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`
-	UpdatedAt     time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+	ID              uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	Kind            string     `gorm:"type:varchar(16);not null" json:"kind"`
+	OwnerID         uuid.UUID  `gorm:"type:uuid;column:owner_id;not null" json:"owner_id"`
+	Title           string     `gorm:"type:varchar(80);not null;default:''" json:"title"`
+	LastMessageAt   *time.Time `gorm:"column:last_message_at" json:"last_message_at,omitempty"`
+	Description     string     `gorm:"type:varchar(200);not null;default:''" json:"description"`
+	ArchivedAt      *time.Time `gorm:"column:archived_at" json:"archived_at,omitempty"`
+	OnlyAdminsSpeak bool       `gorm:"column:only_admins_speak;not null;default:false" json:"-"`
+	SlowModeSeconds int        `gorm:"column:slow_mode_seconds;not null;default:0" json:"-"`
+	JoinApproval    bool       `gorm:"column:join_approval;not null;default:false" json:"-"`
+	CreatedAt       time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt       time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 }
 
 // TableName 显式指定表名。
@@ -34,6 +38,9 @@ type ChatConversationMember struct {
 	Silenced       bool       `gorm:"column:silenced;not null;default:false" json:"silenced"`
 	SilencedUntil  *time.Time `gorm:"column:silenced_until" json:"-"`
 	SilencedReason string     `gorm:"column:silenced_reason;not null;default:''" json:"-"`
+	PinnedAt       *time.Time `gorm:"column:pinned_at" json:"-"`
+	Removed        bool       `gorm:"column:removed;not null;default:false" json:"-"`
+	RemovedBy      *uuid.UUID `gorm:"type:uuid;column:removed_by" json:"-"`
 }
 
 // TableName 显式指定表名。
@@ -64,13 +71,16 @@ type ChatMessage struct {
 	SharedTweetID  *uuid.UUID      `gorm:"type:uuid;column:shared_tweet_id" json:"shared_tweet_id,omitempty"`
 	MusicShare     *ChatMusicShare `gorm:"column:music_share;type:jsonb;serializer:json" json:"music_share,omitempty"`
 	ReplyToID      *uuid.UUID      `gorm:"type:uuid;column:reply_to_id" json:"reply_to_id,omitempty"`
+	ForwardedFrom  *uuid.UUID      `gorm:"type:uuid;column:forwarded_from" json:"-"`
 	IdempotencyKey string          `gorm:"type:varchar(128);column:idempotency_key;not null" json:"-"`
 	DeletedAt      *time.Time      `gorm:"column:deleted_at" json:"deleted_at,omitempty"`
 	DeletedBy      *uuid.UUID      `gorm:"type:uuid;column:deleted_by" json:"deleted_by,omitempty"`
+	Cleared        bool            `gorm:"column:cleared;not null;default:false" json:"-"`
 	EditedAt       *time.Time      `gorm:"column:edited_at" json:"edited_at,omitempty"`
 	BotStatus      *string         `gorm:"column:bot_status" json:"bot_status,omitempty"`
 	BotThinking    string          `gorm:"column:bot_thinking" json:"-"`
 	BotToolCalls   datatypes.JSON  `gorm:"column:bot_tool_calls;type:jsonb;not null;default:'[]'" json:"-"`
+	BotDetails     datatypes.JSON  `gorm:"column:bot_details;type:jsonb;not null;default:'{}'" json:"-"`
 	BotRevision    int64           `gorm:"column:bot_revision" json:"bot_revision"`
 	BotUpdatedAt   *time.Time      `gorm:"column:bot_updated_at" json:"bot_updated_at,omitempty"`
 	CreatedAt      time.Time       `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`
@@ -79,6 +89,17 @@ type ChatMessage struct {
 
 // TableName 显式指定表名。
 func (ChatMessage) TableName() string { return "chat_messages" }
+
+// ChatMessagePin 置顶消息持久化模型。
+type ChatMessagePin struct {
+	MessageID      uuid.UUID  `gorm:"type:uuid;column:message_id;primaryKey"`
+	ConversationID uuid.UUID  `gorm:"type:uuid;column:conversation_id;not null"`
+	PinnedBy       *uuid.UUID `gorm:"type:uuid;column:pinned_by"`
+	PinnedAt       time.Time  `gorm:"column:pinned_at;not null"`
+}
+
+// TableName 显式指定表名。
+func (ChatMessagePin) TableName() string { return "chat_message_pins" }
 
 type ChatMusicShare struct {
 	TrackID    string   `json:"track_id"`
@@ -176,3 +197,26 @@ type ChatUserSettings struct {
 }
 
 func (ChatUserSettings) TableName() string { return "chat_user_settings" }
+
+// ChatPoll 本站计票的投票持久化模型。
+type ChatPoll struct {
+	MessageID   uuid.UUID       `gorm:"type:uuid;column:message_id;primaryKey"`
+	Question    string          `gorm:"column:question;not null"`
+	Options     json.RawMessage `gorm:"type:jsonb;column:options;not null"`
+	MultiSelect bool            `gorm:"column:multi_select;not null"`
+	ClosedAt    *time.Time      `gorm:"column:closed_at"`
+}
+
+// TableName 显式指定表名。
+func (ChatPoll) TableName() string { return "chat_polls" }
+
+// ChatPollVote 投票选择持久化模型。
+type ChatPollVote struct {
+	MessageID uuid.UUID       `gorm:"type:uuid;column:message_id;primaryKey"`
+	UserID    uuid.UUID       `gorm:"type:uuid;column:user_id;primaryKey"`
+	OptionIDs json.RawMessage `gorm:"type:jsonb;column:option_ids;not null"`
+	VotedAt   time.Time       `gorm:"column:voted_at;not null"`
+}
+
+// TableName 显式指定表名。
+func (ChatPollVote) TableName() string { return "chat_poll_votes" }

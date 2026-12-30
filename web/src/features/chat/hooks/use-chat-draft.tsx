@@ -100,6 +100,25 @@ export function useChatDraftField<K extends keyof ChatDraft>(conversationID: str
 	return [value, update] as const;
 }
 
+/**
+ * 把一段文字接到会话草稿后面。
+ *
+ * @remarks 只改草稿，已经打开的输入框要重新挂载才会显示。
+ */
+export function useAppendDraft(conversationID: string) {
+	const store = useContext(DraftContext);
+	return useCallback(
+		(text: string) => {
+			if (!store) return;
+			const draft = store.drafts.get(conversationID);
+			const content = draft?.content?.trim() ? `${draft.content}\n${text}` : text;
+			store.drafts.set(conversationID, { ...draft, content });
+			for (const listener of store.listeners) listener();
+		},
+		[store, conversationID],
+	);
+}
+
 /** 存取一个会话停下的录音；取走后草稿里就没有了。工作区外不保存。 */
 export function useParkedVoice(conversationID: string) {
 	const store = useContext(DraftContext);

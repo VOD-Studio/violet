@@ -1,4 +1,11 @@
-import type { BotReply, BotSource, BotStepTask, ChatMessage } from "../model/types";
+import type {
+	BotFileChange,
+	BotPlanItem,
+	BotReply,
+	BotSource,
+	BotStepTask,
+	ChatMessage,
+} from "../model/types";
 
 /** 生成过程里的一步，用于展示。 */
 export interface BotStep {
@@ -16,6 +23,12 @@ export interface BotStep {
 	sources: BotSource[];
 	/** 分给几个帮手同时去做的事。 */
 	tasks: BotStepTask[];
+	plan: BotPlanItem[];
+	/** 命令输出的末尾，不是运行命令时省略。 */
+	output?: string[];
+	/** 输出前面省略的行数。 */
+	omitted: number;
+	files: BotFileChange[];
 	ms: number;
 	/** 早先回复留下的调用参数与返回内容原文。 */
 	raw: { label: string; value: string }[];
@@ -51,6 +64,9 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 			state: "done",
 			sources: [],
 			tasks: [],
+			plan: [],
+			omitted: 0,
+			files: [],
 			ms: 0,
 			raw: [],
 		});
@@ -73,6 +89,13 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 			tasks: (call.tasks ?? []).map((task) =>
 				task.status === "running" && !live ? { ...task, status: "failed" } : task,
 			),
+			plan: call.plan ?? [],
+			output:
+				call.output === undefined && call.icon !== "run"
+					? undefined
+					: (call.output?.replace(/\n+$/, "").split("\n") ?? []),
+			omitted: call.omitted ?? 0,
+			files: call.files ?? [],
 			ms: call.duration_ms ?? 0,
 			raw: [
 				{ label: "参数", value: call.arguments ?? "" },
@@ -130,7 +153,6 @@ export function runningBotStep(steps: BotStep[]): BotStep | undefined {
 
 /** 一步用什么图标。 */
 export function botStepIcon(step: BotStep): string {
-	if (step.state === "failed") return "failed";
 	return step.kind === "think" ? "think" : (step.icon ?? "");
 }
 
@@ -142,25 +164,70 @@ export function botStepIcons(steps: BotStep[]): string[] {
 /** 进行中那一格显示哪一步：正在做的，没有内容可看时留着上一步的。 */
 export function focusedBotStep(steps: BotStep[]): BotStep | undefined {
 	return steps
-		.filter((step) => step.text || step.detail || step.sources.length || step.tasks.length)
+		.filter(
+			(step) =>
+				step.text ||
+				step.detail ||
+				step.sources.length ||
+				step.tasks.length ||
+				step.plan.length ||
+				step.files.length,
+		)
 		.at(-1);
 }
 
-/** 做完以后的一行小结：想了多久、看了几个来源、用了什么。 */
+/** 改过的全部文件，同一个文件改了几次只算一个，行数相加。 */
+export function changedFiles(steps: BotStep[]): BotFileChange[] {
+	const files = new Map<string, BotFileChange>();
+	for (const { path, added, removed } of steps.flatMap((step) => step.files)) {
+		const last = files.get(path);
+		files.set(path, {
+			path,
+			added: added + (last?.added ?? 0),
+			removed: removed + (last?.removed ?? 0),
+		});
+	}
+	return [...files.values()];
+}
+
+/** 用了多少，例如「某模型，1 分 20 秒，用了 1.8 万 token」；什么都没有时为空。 */
+export function botUsage({ model, duration_ms, tokens }: BotReply): string {
+	return [
+		model,
+		duration_ms && formatStepDuration(duration_ms),
+		tokens &&
+			`用了 ${tokens < 10_000 ? tokens : `${Number((tokens / 10_000).toFixed(1))} 万`} token`,
+	]
+		.filter(Boolean)
+		.join("，");
+}
+
+/** 做完以后的一行小结：想了多久、看了几处、跑了什么、改了什么，最多说三项。 */
 export function summarizeBotSteps(steps: BotStep[]): string {
 	const thought = steps.reduce((sum, step) => sum + (step.kind === "think" ? step.ms : 0), 0);
 	const found = allBotSources(steps).length;
+	const helpers = steps.find((step) => step.tasks.length > 0)?.tasks.length ?? 0;
+	const runs = steps.filter((step) => step.output).length;
+	const changed = changedFiles(steps).length;
 	const used = [
 		...new Set(
 			steps
-				.filter((step) => step.kind === "tool" && step.sources.length === 0)
+				.filter(
+					(step) =>
+						step.kind === "tool" &&
+						!step.output &&
+						step.sources.length + step.tasks.length + step.files.length === 0,
+				)
 				.map((step) => step.title),
 		),
 	];
 	const parts: string[] = [];
 	if (thought >= 1000) parts.push(`想了 ${formatStepDuration(thought)}`);
 	else if (steps.some((step) => step.kind === "think")) parts.push("想了一下");
-	if (found > 0) parts.push(`看了 ${found} 个来源`);
+	if (found > 0) parts.push(`看了 ${found} 处`);
+	if (helpers > 0) parts.push(`${helpers} 个帮手分头做`);
+	if (runs > 0) parts.push(`运行 ${runs} 次`);
+	if (changed > 0) parts.push(`改了 ${changed} 个文件`);
 	if (used.length > 0) {
 		parts.push(
 			used.length > 2
@@ -168,5 +235,6 @@ export function summarizeBotSteps(steps: BotStep[]): string {
 				: used.join("、"),
 		);
 	}
-	return parts.join("，") || "想了一下";
+	if (parts.length > 3 && helpers > 0) parts.splice(parts.indexOf(`${helpers} 个帮手分头做`), 1);
+	return parts.slice(0, 3).join("，") || "想了一下";
 }

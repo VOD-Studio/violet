@@ -34,6 +34,8 @@ export interface ConversationScrollState {
 	topSentinelRef: RefObject<HTMLDivElement | null>;
 	highlightedID: string | null;
 	setPendingFocusID: (id: string | null) => void;
+	/** 把一条消息带到中间，没加载的先往前翻。 */
+	jumpTo: (id: string) => void;
 	scrollToBottom: (smooth?: boolean, releaseUnreadBoundary?: boolean) => void;
 	showScrollBottom: boolean;
 	handleScroll: () => void;
@@ -89,6 +91,11 @@ export function useConversationScroll({
 	fetchNextPage,
 }: ConversationScrollOptions): ConversationScrollState {
 	const [pendingFocusID, setPendingFocusID] = useState<string | null>(null);
+	const jumpingTo = useRef<string | null>(null);
+	const jumpTo = useCallback((id: string) => {
+		jumpingTo.current = id;
+		setPendingFocusID(id);
+	}, []);
 	const [highlightedID, setHighlightedID] = useState<string | null>(null);
 	const [unreadDividerAfterID, setUnreadDividerAfterID] = useState<string | null>(null);
 	const [unseenNewCount, setUnseenNewCount] = useState(0);
@@ -452,10 +459,16 @@ export function useConversationScroll({
 		if (target) {
 			const container = scrollContainerRef.current;
 			if (container) {
-				const offset =
-					target.getBoundingClientRect().top - container.getBoundingClientRect().top;
+				const box = target.getBoundingClientRect();
+				const offset = box.top - container.getBoundingClientRect().top;
+				// 比屏幕还长的消息从头看起
+				const above =
+					jumpingTo.current === pendingFocusID
+						? Math.max(24, (container.clientHeight - box.height) / 2)
+						: 24;
+				jumpingTo.current = null;
 				container.scrollTo({
-					top: Math.max(0, container.scrollTop + offset - 24),
+					top: Math.max(0, container.scrollTop + offset - above),
 					behavior:
 						container.closest('[data-motion="reduce"]') ||
 						window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -732,6 +745,7 @@ export function useConversationScroll({
 		topSentinelRef,
 		highlightedID,
 		setPendingFocusID,
+		jumpTo,
 		scrollToBottom,
 		showScrollBottom,
 		handleScroll,

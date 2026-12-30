@@ -396,7 +396,7 @@ func (s *Service) applyChannelBots(ctx context.Context, channelID domainshared.I
 			delete(want, bot.UserID())
 			continue
 		}
-		if err := s.repo.LeaveMember(ctx, channelID, bot.UserID(), now); err != nil {
+		if err := s.repo.LeaveMember(ctx, channelID, bot.UserID(), domainchat.MemberMember, now); err != nil {
 			return err
 		}
 	}

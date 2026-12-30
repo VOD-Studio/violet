@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Emoji } from "./types";
 
 const STORAGE_KEY = "violet:recent-emojis";
+const RECENT_LIMIT = 24;
 const EMPTY: readonly string[] = [];
 const listeners = new Set<() => void>();
 let snapshot: readonly string[] = EMPTY;
@@ -33,7 +34,7 @@ function readSnapshot(): readonly string[] {
 				(key): key is string =>
 					typeof key === "string" && /^(system:\d+|custom:[\w-]+)$/.test(key),
 			);
-			snapshot = [...new Set(valid)].slice(0, 16);
+			snapshot = [...new Set(valid)].slice(0, RECENT_LIMIT);
 		} else {
 			snapshot = EMPTY;
 		}
@@ -66,7 +67,7 @@ function subscribe(listener: () => void) {
 	};
 }
 
-/** 本机最近十六个；输入与回应共用，由当前可用目录解析具体条目。 */
+/** 本机最近用过的；输入与回应共用，由当前可用目录解析具体条目。 */
 export function useRecentEmojiKeys(): readonly string[] {
 	return useSyncExternalStore(subscribe, readSnapshot, () => EMPTY);
 }
@@ -75,7 +76,7 @@ export function useRecentEmojiKeys(): readonly string[] {
 export function rememberEmoji(emoji: Emoji): void {
 	readSnapshot();
 	const key = emojiKey(emoji);
-	snapshot = [key, ...snapshot.filter((entry) => entry !== key)].slice(0, 16);
+	snapshot = [key, ...snapshot.filter((entry) => entry !== key)].slice(0, RECENT_LIMIT);
 	try {
 		const value = JSON.stringify(snapshot);
 		window.localStorage.setItem(STORAGE_KEY, value);

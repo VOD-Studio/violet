@@ -178,12 +178,17 @@ func registerMofuBotPaths(t *openapi3.T) {
 		"avatar_url":         reqStr("头像地址，未设置为空"),
 		"enabled":            optBool("是否启用；停用后不接收也不发送站内消息"),
 		"federation_address": reqStr("供其他站点邀请的地址，没有启用联邦时为空"),
-	}, "username", "name", "description", "avatar_id", "avatar_url", "enabled", "federation_address")
+
+		"show_thinking":             optBool("是否把思考过程展示给聊天室里的人"),
+		"thinking_default_expanded": optBool("展示的思考过程是否默认展开"),
+	}, "username", "name", "description", "avatar_id", "avatar_url", "enabled", "show_thinking", "thinking_default_expanded", "federation_address")
 	registerSchema(t, "UpdateMofuBotAccountRequest", openapi3.Schemas{
-		"name":        optStr("显示名，最多 32 字；缺省表示不改"),
-		"description": optStr("一句话简介，最多 80 字；空白清空，缺省表示不改"),
-		"avatar_id":   optStr("素材库图片 ID；空串清除头像，缺省表示不改"),
-		"enabled":     optBool("启停；缺省表示不改"),
+		"name":                      optStr("显示名，最多 32 字；缺省表示不改"),
+		"description":               optStr("一句话简介，最多 80 字；空白清空，缺省表示不改"),
+		"avatar_id":                 optStr("素材库图片 ID；空串清除头像，缺省表示不改"),
+		"enabled":                   optBool("启停；缺省表示不改"),
+		"show_thinking":             optBool("是否展示思考过程；缺省表示不改"),
+		"thinking_default_expanded": optBool("思考过程是否默认展开；缺省表示不改"),
 	})
 	setOp(t, "/admin/mofubot/account", "GET", &openapi3.Operation{
 		Tags: []string{"MofuBot"}, Summary: "读取 MofuBot 的站内账号", Security: securityAdmin(),

@@ -179,7 +179,7 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	await expect(bubble).toContainText("正在想");
 	await page.waitForLoadState("networkidle");
 	const initialReads = messageReads;
-	const line = bubble.getByRole("button", { name: /看了 2 个来源/ });
+	const line = bubble.getByRole("button", { name: /看了 2 处/ });
 	/** 动画进行中连续量几次高度，返回有几种结果。 */
 	const jumps = async () => {
 		await page.waitForTimeout(400);
@@ -195,8 +195,8 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	for (const [id, status, content, steps, summary] of [
 		["", "thinking", "", [{ ...thinking, status: "running" }], "正在想"],
 		["", "thinking", "", [thinking, searching], "联网检索"],
-		["", "streaming", "第一段", [thinking, searched], "想了 8 秒，看了 2 个来源"],
-		["1", "completed", "完整回复", [thinking, searched], "想了 8 秒，看了 2 个来源"],
+		["", "streaming", "第一段", [thinking, searched], "正在写"],
+		["1", "completed", "完整回复", [thinking, searched], "想了 8 秒，看了 2 处"],
 	] as [string, string, string, MockStep[], string][]) {
 		savedStatus = status;
 		savedContent = content;
@@ -212,12 +212,13 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 				bot_reply: message().bot_reply,
 			},
 		});
-		if (content) {
+		if (status === "completed") {
 			await expect(line).toHaveText(summary);
 			await expect(line).toHaveAttribute("aria-expanded", "false");
 			await expect(bubble).toContainText(content);
 			await expect(bubble.locator("[data-running]")).toHaveCount(0);
 		} else {
+			await expect(bubble).toContainText(content);
 			await expect(bubble.getByText(summary)).toBeVisible();
 			await expect(bubble.locator("[data-running]")).toHaveCount(1);
 			expect(await jumps(), "图标在动时气泡不跟着变高").toBe(1);
@@ -272,10 +273,10 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 		.evaluate((node) => node.clientWidth);
 	expect(replyWidth, "短回复随内容收缩，不占满消息列").toBeLessThan(messageWidth * 0.75);
 	await page.setViewportSize({ width: 375, height: 812 });
-	await reloaded.getByRole("button", { name: /看了 2 个来源/ }).click();
+	await reloaded.getByRole("button", { name: /看了 2 处/ }).click();
 	await reloaded.getByRole("button", { name: /联网检索/ }).click();
 	await expect(reloaded.getByText("多久浇一次水").first()).toBeVisible();
-	await reloaded.getByRole("button", { name: "2 个来源", exact: true }).click();
+	await reloaded.getByRole("button", { name: "2 处出处", exact: true }).click();
 	await expect(reloaded.getByText("多久浇一次水").last()).toBeInViewport();
 	const bounds = await reloaded.boundingBox();
 	expect(bounds).not.toBeNull();
@@ -285,7 +286,8 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 
 test("其他站点的机器人逐步写出回复，写完后换成正式消息时气泡不重建", async ({ page }) => {
 	await controlChatEvents(page);
-	await prepareChat(page);
+	const newer: Record<string, unknown>[] = [];
+	await prepareChat(page, { newer });
 	await page.route("**/chat/conversations/c1/members", (route) =>
 		route.fulfill({
 			json: {
@@ -334,6 +336,18 @@ test("其他站点的机器人逐步写出回复，写完后换成正式消息�
 	await draft(2, full);
 	await expect(bubble).not.toContainText(full, { timeout: 100 });
 
+	// 标为已读后会重新拉取，服务端此时也有这一条
+	const message = {
+		id: "final",
+		conversation_id: "c1",
+		sender: { ...chatPeer, is_bot: true },
+		type: "text",
+		content: full,
+		reactions: [],
+		is_deleted: false,
+		created_at: now,
+	};
+	newer.push(message);
 	await emitChat(page, {
 		id: "2",
 		type: "message.created",
@@ -344,16 +358,7 @@ test("其他站点的机器人逐步写出回复，写完后换成正式消息�
 			sender_id: chatPeer.id,
 			txn_id: "t1",
 		},
-		message: {
-			id: "final",
-			conversation_id: "c1",
-			sender: { ...chatPeer, is_bot: true },
-			type: "text",
-			content: full,
-			reactions: [],
-			is_deleted: false,
-			created_at: now,
-		},
+		message,
 	});
 	const final = page.getByTestId("chat-message-final");
 	await expect(final).toContainText(full);

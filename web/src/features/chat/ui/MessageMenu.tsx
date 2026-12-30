@@ -1,18 +1,22 @@
+import { useFavoriteCustomEmoji } from "@features/customemoji/api/queries";
 import { useReactionChoices } from "@features/emojis/ui/EmojiReactions";
-import { formatDateTime } from "@shared/lib/date";
-import { iconProps } from "@violet/ui";
+import { formatDateTime, formatTime } from "@shared/lib/date";
 import { cn } from "cn";
 import {
-	CheckCheck,
+	Bookmark,
 	Copy,
-	Ellipsis,
+	Flag,
+	Forward,
 	type LucideIcon,
 	Pencil,
+	Pin,
+	PinOff,
 	Reply,
-	SmilePlus,
+	Smile,
 	Trash2,
+	Undo2,
 } from "lucide-react";
-import { motion, useIsPresent, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
 	type RefObject,
@@ -25,16 +29,23 @@ import {
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useAddChatMessageReaction, useRemoveChatMessageReaction } from "../api/queries";
+import { useChatMotion } from "../hooks/use-chat-motion";
+import { useMessageActions } from "../hooks/use-message-actions";
 import {
 	type MenuRect,
 	type MessageMenuPosition,
 	placeMessageMenu,
 } from "../lib/message-menu-position";
+import { canForward, emojiToSave, isSettled } from "../lib/message-tools";
 import type { ChatMessage } from "../model/types";
+import { MessageReactionTray } from "./MessageReactionTray";
 import { MessageReadLabel } from "./MessageReaders";
 
 const QUICK_REACTIONS = 7;
+const REPORT_REASONS = ["广告或骗钱", "骂人或骚扰", "不适合出现在这里", "别的原因"];
 const HOLE_RADIUS = 18;
+const STAMP =
+	"block rounded-full px-3 pt-1.5 pb-1 text-[13px] tabular-nums text-muted-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 
 /** 消息菜单的可用操作；省略的操作不显示。 */
 export interface MessageMenuProps {
@@ -50,6 +61,9 @@ export interface MessageMenuProps {
 	onShowReaders?: () => void;
 	onReply?: () => void;
 	onEdit?: () => void;
+	/** 撤回自己的消息。 */
+	onRecall?: () => void;
+	/** 管理员删掉别人的消息。 */
 	onDelete?: () => void;
 	/** `restoreFocus` 为真时把焦点还给打开菜单的地方。 */
 	onClose: (restoreFocus: boolean) => void;
@@ -79,13 +93,22 @@ function dimClipPath({ message, area }: Layout): string {
 	return `path(evenodd, "M0 0H${area.width}V${area.height}H0Z${hole}")`;
 }
 
+/** 菜单从消息的方向弹出来：消息在菜单的哪一边，就以那一边为原点。 */
+function originOf(layout: Layout | null): string {
+	if (!layout) return "";
+	const { message, menu } = layout;
+	const x = Math.min(message.x + message.width, Math.max(message.x, menu.x + 95)) - menu.x;
+	const y = message.y + message.height / 2 - menu.y;
+	return `${Math.round(x)}px ${Math.round(y)}px`;
+}
+
 function MenuItem({
 	icon: Icon,
 	children,
 	danger = false,
 	onSelect,
 }: {
-	icon: LucideIcon;
+	icon?: LucideIcon;
 	children: React.ReactNode;
 	danger?: boolean;
 	onSelect: () => void;
@@ -99,7 +122,7 @@ function MenuItem({
 			className="v-water-menu__item"
 			onClick={onSelect}
 		>
-			<Icon />
+			{Icon && <Icon />}
 			{children}
 		</button>
 	);
@@ -117,6 +140,7 @@ export function MessageMenu({
 	onShowReaders,
 	onReply,
 	onEdit,
+	onRecall,
 	onDelete,
 	onClose,
 }: MessageMenuProps) {
@@ -129,6 +153,16 @@ export function MessageMenu({
 		onRemove: (emojiID) => remove.mutate(emojiID),
 		allowSelected: true,
 	});
+	const chatMotion = useChatMotion();
+	const actions = useMessageActions();
+	const emoji = emojiToSave(message);
+	/** 新加的回应从点的地方飞到消息上；再点一次是取消，不用飞。 */
+	const flyReaction = (id: string, element: HTMLElement) => {
+		const had = message.reactions?.some(
+			(reaction) => reaction.self && `system:${reaction.emoji_id}` === id,
+		);
+		if (!had && articleRef.current) chatMotion?.react(articleRef.current, id, element);
+	};
 	const [host] = useState(
 		() => articleRef.current?.closest<HTMLElement>(".chat-lake") ?? document.body,
 	);
@@ -136,6 +170,7 @@ export function MessageMenu({
 	const menuRef = useRef<HTMLDivElement>(null);
 	const trayRef = useRef<HTMLDivElement>(null);
 	const [picking, setPicking] = useState(false);
+	const [reporting, setReporting] = useState(false);
 	const [layout, setLayout] = useState<Layout | null>(null);
 	const reducedMotion = useReducedMotion();
 	const present = useIsPresent();
@@ -164,7 +199,7 @@ export function MessageMenu({
 		});
 	}, [articleRef, mine]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: 换成完整表情面板后量的是另一个元素
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 换成表情面板或举报原因后量的是另一个元素
 	useLayoutEffect(() => {
 		update();
 		const menu = menuRef.current;
@@ -182,7 +217,7 @@ export function MessageMenu({
 			list?.removeEventListener("scroll", update);
 			observer.disconnect();
 		};
-	}, [update, articleRef, picking]);
+	}, [update, articleRef, picking, reporting]);
 
 	// 量好位置之前是隐藏的，隐藏元素接不住焦点
 	const placed = layout !== null;
@@ -190,11 +225,11 @@ export function MessageMenu({
 		if (!placed) return;
 		const target =
 			(picking && menuRef.current) ||
-			(focusReactions && trayRef.current?.querySelector("button")) ||
-			menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]') ||
+			(focusReactions && !reporting && trayRef.current?.querySelector("button")) ||
+			menuRef.current?.querySelector<HTMLElement>(".v-water-menu__item") ||
 			menuRef.current;
 		target?.focus({ preventScroll: true });
-	}, [placed, focusReactions, picking]);
+	}, [placed, focusReactions, picking, reporting]);
 
 	const closeRef = useRef(onClose);
 	closeRef.current = onClose;
@@ -225,8 +260,9 @@ export function MessageMenu({
 		if (event.key === "Escape") {
 			event.preventDefault();
 			event.stopPropagation();
-			if (picking) {
+			if (picking || reporting) {
 				setPicking(false);
+				setReporting(false);
 				return;
 			}
 			onClose(true);
@@ -249,8 +285,8 @@ export function MessageMenu({
 				else if (quick.length && document.activeElement === items[0]) quick[0].focus();
 				else move(items, -1);
 			},
-			ArrowRight: () => inTray && move(quick, 1),
-			ArrowLeft: () => inTray && move(quick, -1),
+			ArrowRight: () => inTray && move(quick, mine ? -1 : 1),
+			ArrowLeft: () => inTray && move(quick, mine ? 1 : -1),
 			Home: () => (inTray ? quick : items)[0]?.focus(),
 			End: () => (inTray ? quick : items).at(-1)?.focus(),
 			Tab: () => (inTray || !quick.length ? items : quick)[0]?.focus(),
@@ -262,17 +298,45 @@ export function MessageMenu({
 		handler();
 	};
 
-	const time = formatDateTime(message.created_at, "long-minute");
+	const today = new Date(message.created_at).toDateString() === new Date().toDateString();
+	const stamp = (
+		<>
+			<time dateTime={message.created_at}>
+				{today
+					? formatTime(message.created_at)
+					: formatDateTime(message.created_at, "short-minute")}
+			</time>
+			{readStatus && (
+				<>
+					，<MessageReadLabel message={message} kind={readStatus} />
+				</>
+			)}
+		</>
+	);
 	const appear = {
-		initial: { opacity: 0, scale: reducedMotion ? 1 : 0.8 },
+		initial: { opacity: 0, scale: reducedMotion ? 1 : 0.12 },
 		animate: { opacity: 1, scale: 1 },
-		exit: { opacity: 0, scale: reducedMotion ? 1 : 0.9, transition: { duration: 0.12 } },
-		transition: { type: "spring", stiffness: 430, damping: 31 },
+		exit: {
+			opacity: 0,
+			scale: reducedMotion ? 1 : 0.12,
+			transition: {
+				type: "spring",
+				stiffness: 430,
+				damping: 40,
+				opacity: { duration: 0.14 },
+			},
+		},
+		transition: {
+			type: "spring",
+			stiffness: 330,
+			damping: 28,
+			opacity: { duration: 0.12, delay: 0.03 },
+		},
 	} as const;
 	const place = (position?: { x: number; y: number } | null) => ({
 		left: position?.x ?? 0,
 		top: position?.y ?? 0,
-		transformOrigin: mine ? "85% 0" : "15% 0",
+		transformOrigin: originOf(layout),
 		visibility: layout ? undefined : ("hidden" as const),
 	});
 
@@ -313,49 +377,22 @@ export function MessageMenu({
 				transition={{ duration: 0.16 }}
 				style={layout ? { clipPath: dimClipPath(layout) } : undefined}
 			/>
-			{canReact && !picking && (
-				<motion.div
-					{...appear}
-					ref={trayRef}
-					role="toolbar"
-					aria-label="常用回应"
-					className="absolute flex max-w-[calc(100%-1.25rem)] rounded-full bg-popover p-0.75 shadow-soft"
-					style={{
-						...place(layout?.tray),
-						transformOrigin: mine ? "85% 100%" : "15% 100%",
-					}}
-				>
-					{choices.recentItems.slice(0, QUICK_REACTIONS).map((item) => (
-						<button
-							key={item.id}
-							type="button"
-							aria-label={item.selected ? `${item.name}，已回应` : item.name}
-							aria-pressed={Boolean(item.selected)}
-							className={cn(
-								"grid size-11 min-w-0 shrink place-items-center rounded-full text-2xl transition-transform hover:scale-115 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none [&_img]:size-6.5 [&_img]:object-contain",
-								item.selected && "bg-primary/18",
-							)}
-							onClick={() => run(() => choices.add(item.id))}
-							tabIndex={-1}
-						>
-							<span aria-hidden="true">{item.content}</span>
-						</button>
-					))}
-					<button
-						type="button"
-						aria-label="更多表情"
-						className="grid size-11 min-w-0 shrink place-items-center rounded-full text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-						onClick={() => setPicking(true)}
-						tabIndex={-1}
-					>
-						{choices.recentItems.length ? (
-							<Ellipsis {...iconProps(20)} />
-						) : (
-							<SmilePlus {...iconProps(20)} />
-						)}
-					</button>
-				</motion.div>
-			)}
+			<AnimatePresence>
+				{canReact && !picking && !reporting && present && (
+					<MessageReactionTray
+						key="tray"
+						ref={trayRef}
+						items={choices.recentItems.slice(0, QUICK_REACTIONS)}
+						mine={mine}
+						position={layout?.tray ?? null}
+						onPick={(item, element) => {
+							if (choices.add(item.id)) flyReaction(item.id, element);
+							onClose(true);
+						}}
+						onMore={() => setPicking(true)}
+					/>
+				)}
+			</AnimatePresence>
 			{picking ? (
 				<motion.div
 					{...appear}
@@ -364,10 +401,33 @@ export function MessageMenu({
 					role="dialog"
 					aria-label="选择回应"
 					tabIndex={-1}
-					className="absolute max-w-[calc(100%-1.25rem)] overflow-hidden rounded-[22px] bg-popover p-2 shadow-soft outline-none"
+					className="absolute max-w-[calc(100%-1.25rem)] overflow-hidden rounded-[22px] bg-popover shadow-soft outline-none"
 					style={place(layout?.menu)}
 				>
-					{choices.renderPicker(() => onClose(true))}
+					{choices.renderPicker(() => onClose(true), flyReaction)}
+				</motion.div>
+			) : reporting ? (
+				<motion.div
+					{...appear}
+					key="report"
+					ref={menuRef}
+					role="menu"
+					aria-label="举报的原因"
+					tabIndex={-1}
+					className="v-water-menu absolute"
+					style={place(layout?.menu)}
+				>
+					<p className="px-3 pt-2 pb-1.5 font-semibold">
+						举报 {message.sender.display_name || message.sender.username} 的这条消息
+					</p>
+					{REPORT_REASONS.map((reason) => (
+						<MenuItem
+							key={reason}
+							onSelect={() => run(() => actions?.report?.(message, reason))}
+						>
+							{reason}
+						</MenuItem>
+					))}
 				</motion.div>
 			) : (
 				<motion.div
@@ -380,42 +440,93 @@ export function MessageMenu({
 					className="v-water-menu absolute"
 					style={place(layout?.menu)}
 				>
-					<p className="px-3 pt-1.5 pb-1 text-[13px] tabular-nums text-muted-foreground">
-						<time dateTime={message.created_at}>{time}</time>
-						{readStatus && !onShowReaders && (
-							<span className="ml-2">
-								<MessageReadLabel message={message} kind={readStatus} />
-							</span>
-						)}
-					</p>
+					{readStatus && onShowReaders ? (
+						<button
+							type="button"
+							role="menuitem"
+							tabIndex={-1}
+							className={cn(STAMP, "w-full text-left hover:text-foreground")}
+							onClick={() => run(onShowReaders)}
+						>
+							{stamp}
+						</button>
+					) : (
+						<p className={STAMP}>{stamp}</p>
+					)}
 					{onReply && (
 						<MenuItem icon={Reply} onSelect={() => run(onReply)}>
-							回复消息
+							回复
 						</MenuItem>
 					)}
 					{message.type === "text" && message.content && (
 						<MenuItem icon={Copy} onSelect={() => run(() => void copy())}>
-							复制消息
+							复制
 						</MenuItem>
 					)}
+					{actions && canForward(message) && (
+						<MenuItem
+							icon={Forward}
+							onSelect={() => run(() => actions.forward(message))}
+						>
+							转发
+						</MenuItem>
+					)}
+					{actions?.togglePin && isSettled(message) && (
+						<MenuItem
+							icon={actions.pinnedIDs.has(message.id) ? PinOff : Pin}
+							onSelect={() => run(() => actions.togglePin?.(message))}
+						>
+							{actions.pinnedIDs.has(message.id) ? "取消置顶" : "置顶"}
+						</MenuItem>
+					)}
+					{actions?.collect && canForward(message) && (
+						<MenuItem
+							icon={Bookmark}
+							onSelect={() => run(() => actions.collect?.(message))}
+						>
+							收藏
+						</MenuItem>
+					)}
+					{emoji && <SaveEmojiItem emojiID={emoji} run={run} />}
 					{onEdit && (
 						<MenuItem icon={Pencil} onSelect={() => run(onEdit)}>
-							编辑消息
+							编辑
 						</MenuItem>
 					)}
-					{readStatus && onShowReaders && (
-						<MenuItem icon={CheckCheck} onSelect={() => run(onShowReaders)}>
-							<MessageReadLabel message={message} kind={readStatus} />
+					{onRecall && (
+						<MenuItem danger icon={Undo2} onSelect={() => run(onRecall)}>
+							撤回
+						</MenuItem>
+					)}
+					{actions?.report && !mine && isSettled(message) && (
+						<MenuItem icon={Flag} onSelect={() => setReporting(true)}>
+							举报
 						</MenuItem>
 					)}
 					{onDelete && (
 						<MenuItem danger icon={Trash2} onSelect={() => run(onDelete)}>
-							删除违规消息
+							删掉这条
 						</MenuItem>
 					)}
 				</motion.div>
 			)}
 		</div>,
 		host,
+	);
+}
+
+function SaveEmojiItem({ emojiID, run }: { emojiID: string; run: (action: () => void) => void }) {
+	const { mutateAsync } = useFavoriteCustomEmoji();
+	const save = () => {
+		// 点完菜单就收起来了，写在 mutate 里的回调不会执行；失败由 hook 提示
+		mutateAsync(emojiID).then(
+			() => toast.success("收进我的表情了"),
+			() => undefined,
+		);
+	};
+	return (
+		<MenuItem icon={Smile} onSelect={() => run(save)}>
+			收进我的表情
+		</MenuItem>
 	);
 }

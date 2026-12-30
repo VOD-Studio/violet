@@ -2,7 +2,6 @@ import type { ChatAppearance, ChatAppearanceState } from "../model/appearance";
 import { MAX_EQUIPPED_BADGES } from "../model/appearance";
 import {
 	BADGE_BY_ID,
-	BASIC_BUBBLE_BY_ID,
 	BUBBLE_BY_ID,
 	CHARM_BY_ID,
 	EMPTY_APPEARANCE,
@@ -55,11 +54,7 @@ export function normalizeAppearance(value: unknown): ChatAppearance {
 	return {
 		avatar_frame_id: known("avatar_frame_id", FRAME_BY_ID),
 		avatar_charm_id: known("avatar_charm_id", CHARM_BY_ID),
-		bubble_theme_id:
-			typeof input.bubble_theme_id === "string" &&
-			BASIC_BUBBLE_BY_ID.has(input.bubble_theme_id)
-				? input.bubble_theme_id
-				: known("bubble_theme_id", BUBBLE_BY_ID),
+		bubble_theme_id: known("bubble_theme_id", BUBBLE_BY_ID),
 		badge_ids: badgeIDs,
 	};
 }
@@ -96,12 +91,4 @@ export function sameAppearance(a: ChatAppearance, b: ChatAppearance): boolean {
 		a.badge_ids.length === b.badge_ids.length &&
 		a.badge_ids.every((id, index) => id === b.badge_ids[index])
 	);
-}
-
-/** 错误信息在编辑器内可见;冲突不得静默覆盖草稿。 */
-export function appearanceErrorMessage(error: unknown): string {
-	if (error && typeof error === "object" && "status" in error && error.status === 409) {
-		return "其他设备已修改外观。当前草稿仍保留；点击“重新加载”后再选择并保存。";
-	}
-	return error instanceof Error ? error.message : "外观保存失败，请检查网络后重试。";
 }

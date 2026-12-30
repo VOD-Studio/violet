@@ -309,6 +309,13 @@ confirm  POST   /chat/conversations/{conversationId}/federation/actions
 danger   POST   /chat/conversations/{conversationId}/federation/cards/{messageId}/revoke
 confirm  POST   /chat/conversations/{conversationId}/federation/cards/{messageId}/withdraw
 confirm  POST   /chat/conversations/{conversationId}/federation/invitations
+confirm  GET    /chat/conversations/{conversationId}/management
+confirm  PATCH  /chat/conversations/{conversationId}/rules
+danger   PUT    /chat/conversations/{conversationId}/owner
+confirm  POST   /chat/conversations/{conversationId}/join-requests/{userId}
+confirm  DELETE /chat/conversations/{conversationId}/bans/{userId}
+confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/report
+confirm  DELETE /chat/conversations/{conversationId}/messages/{messageId}/report
 read     GET    /chat/conversations/{conversationId}/members
 confirm  POST   /chat/conversations/{conversationId}/members
 danger   DELETE /chat/conversations/{conversationId}/members/me
@@ -326,7 +333,20 @@ read     GET    /chat/conversations/{conversationId}/messages/{messageId}/reacti
 confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/reactions
 danger   DELETE /chat/conversations/{conversationId}/messages/{messageId}/reactions/{emojiId}
 confirm  GET    /chat/conversations/{conversationId}/messages/{messageId}/readers
+confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/forward
+write    POST   /chat/conversations/{conversationId}/messages/{messageId}/collect
+write    POST   /chat/conversations/{conversationId}/messages/{messageId}/picks/{index}/collect
+confirm  PUT    /chat/conversations/{conversationId}/messages/{messageId}/vote
+confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/close-poll
+none     POST   /chat/conversations/{conversationId}/messages/{messageId}/stop  # 只能本人点
+none     POST   /chat/conversations/{conversationId}/messages/{messageId}/approvals/{approvalId}  # 只能本人点，否则它可以同意自己
 write    PATCH  /chat/conversations/{conversationId}/mute
+write    PATCH  /chat/conversations/{conversationId}/pin
+confirm  GET    /chat/conversations/{conversationId}/pins
+danger   DELETE /chat/conversations/{conversationId}/pins
+confirm  PUT    /chat/conversations/{conversationId}/pins/{messageId}
+confirm  DELETE /chat/conversations/{conversationId}/pins/{messageId}
+confirm  POST   /chat/conversations/{conversationId}/polls
 write    POST   /chat/conversations/{conversationId}/read
 confirm  GET    /chat/conversations/{conversationId}/read-positions
 none     POST   /chat/conversations/{conversationId}/typing  # 浏览器

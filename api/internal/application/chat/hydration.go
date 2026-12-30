@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -134,6 +135,9 @@ func (s *Service) preloadMessageBatch(
 		addUser(m.SenderID())
 		if m.DeletedAt() != nil {
 			continue
+		}
+		if origin := m.ForwardedFrom(); origin != nil {
+			addUser(*origin)
 		}
 		if m.HasTextContent() {
 			content := m.Content()
@@ -406,16 +410,21 @@ func (s *Service) hydrateMessageDTO(
 		dto.ClientMessageID = message.IdempotencyKey()
 	}
 	if message.DeletedAt() != nil {
-		dto.IsDeleted = true
+		dto.IsDeleted, dto.IsRecalled = true, message.IsRecalled()
 		deletedAt := message.DeletedAt().Format(time.RFC3339Nano)
 		dto.DeletedAt = &deletedAt
 		dto.Reactions = []MessageReactionDTO{}
 		return dto, nil
 	}
 	if reply := message.BotReply(); reply != nil {
+		details := reply.Details()
 		botReply := &BotReplyDTO{
 			Status: string(reply.StatusAt(s.now())), Revision: reply.Revision(), UpdatedAt: reply.UpdatedAt().Format(time.RFC3339Nano),
 			ToolCalls: botToolCallDTOs(reply.ToolCalls()),
+			Model:     details.Model, Tokens: details.Tokens, DurationMS: details.DurationMS,
+			Stoppable:     !reply.Settled() && details.Reference != "" && s.botReplyControl != nil,
+			StoppedByUser: details.StoppedByUser, Problem: details.Problem,
+			Choices: details.Choices, Approval: details.Approval, Picks: details.Picks,
 		}
 		if s.botRepo != nil {
 			bot, err := s.botFromCache(ctx, cache, message.SenderID())
@@ -425,11 +434,19 @@ func (s *Service) hydrateMessageDTO(
 			if err == nil {
 				if bot.ShowThinking() {
 					botReply.Thinking = reply.Thinking()
+				} else {
+					botReply.ToolCalls = slices.DeleteFunc(botReply.ToolCalls, func(c BotToolCallDTO) bool { return c.Kind == domainchat.BotStepThink })
 				}
 				botReply.ThinkingDefaultExpanded = bot.ThinkingDefaultExpanded()
 			}
 		}
 		dto.BotReply = botReply
+	}
+	if origin := message.ForwardedFrom(); origin != nil {
+		if author, err := s.userFromCache(ctx, cache, *origin); err == nil {
+			from := userToDTO(author)
+			dto.ForwardedFrom = &from
+		}
 	}
 	if message.EditedAt() != nil {
 		editedAt := message.EditedAt().Format(time.RFC3339Nano)
@@ -474,7 +491,7 @@ func (s *Service) hydrateMessageDTO(
 			dto.Type, dto.Media = string(federatedMediaMessageType(media)), media
 		}
 	}
-	dto.Poll, err = s.messageFederationPoll(ctx, message)
+	dto.Poll, err = s.messagePoll(ctx, message, viewerUserID)
 	if err != nil {
 		return MessageDTO{}, err
 	}
@@ -520,7 +537,7 @@ func (s *Service) hydrateMessageReferenceDTO(ctx context.Context, cache *message
 	}
 	dto := &MessageReferenceDTO{ID: message.ID().String(), Sender: userToDTO(sender), Type: string(message.Type())}
 	if message.DeletedAt() != nil {
-		dto.IsDeleted = true
+		dto.IsDeleted, dto.IsRecalled = true, message.IsRecalled()
 		return dto, nil
 	}
 	if message.HasTextContent() {
@@ -589,6 +606,21 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 	if err != nil {
 		return nil, err
 	}
+	for _, conv := range conversations {
+		if conv.Removal() == nil {
+			continue
+		}
+		key := conv.ID().String()
+		membersByConv[key] = readableMembers(conv, membersByConv[key])
+		before, err := s.repo.ListMessages(ctx, conv.ID(), cursorFor(conv, nil), 1)
+		if err != nil {
+			return nil, err
+		}
+		delete(latestByConv, key)
+		if len(before) > 0 {
+			latestByConv[key] = before[0]
+		}
+	}
 	var federationRooms map[uuid.UUID]v1.Room
 	if s.federationRoomsBatch != nil {
 		roomUUIDs := make([]uuid.UUID, 0, len(conversations))
@@ -643,6 +675,7 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 			CreatedAt:          conv.CreatedAt.Format(time.RFC3339Nano),
 			UpdatedAt:          conv.UpdatedAt.Format(time.RFC3339Nano),
 		}
+		s.fillRoomDTO(ctx, &dto, conv)
 		if federationRooms != nil {
 			if room, exists := federationRooms[conv.ID().UUID()]; exists {
 				roomCopy := room
@@ -666,6 +699,9 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 		members := membersByConv[convKey]
 		memberDTOs := make([]MemberDTO, 0, len(members))
 		for _, member := range members {
+			if member.UserID().Equal(userID) {
+				dto.IsPinned = member.PinnedAt() != nil
+			}
 			u := cache.users[member.UserID().String()]
 			if u == nil {
 				continue

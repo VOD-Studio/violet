@@ -22,6 +22,10 @@ type Account struct {
 	AvatarURL   string `json:"avatar_url"`
 	// Enabled 为 false 时不接收也不发送站内消息。
 	Enabled bool `json:"enabled"`
+	// ShowThinking 是否把思考过程展示给聊天室里的人。
+	ShowThinking bool `json:"show_thinking"`
+	// ThinkingDefaultExpanded 展示的思考过程是否默认展开。
+	ThinkingDefaultExpanded bool `json:"thinking_default_expanded"`
 	// FederationAddress 供其他站点邀请，没有启用联邦时为空。
 	FederationAddress string `json:"federation_address"`
 }
@@ -33,6 +37,9 @@ type AccountInput struct {
 	// AvatarID 空串表示清除头像。
 	AvatarID *string
 	Enabled  *bool
+	// ShowThinking 与 ThinkingDefaultExpanded 决定思考过程怎样展示。
+	ShowThinking            *bool
+	ThinkingDefaultExpanded *bool
 }
 
 // Account 返回自动账号的资料。
@@ -73,7 +80,7 @@ func (r *Rooms) UpdateAccount(ctx context.Context, in AccountInput) (Account, er
 			return Account{}, err
 		}
 	}
-	dto, err := r.Accounts.UpdateBot(ctx, appchat.UpdateBotInput{ID: id, Name: in.Name, Description: in.Description, AvatarID: in.AvatarID, Enabled: in.Enabled})
+	dto, err := r.Accounts.UpdateBot(ctx, appchat.UpdateBotInput{ID: id, Name: in.Name, Description: in.Description, AvatarID: in.AvatarID, Enabled: in.Enabled, ShowThinking: in.ShowThinking, ThinkingDefaultExpanded: in.ThinkingDefaultExpanded})
 	if err != nil {
 		return Account{}, err
 	}
@@ -120,6 +127,6 @@ func (r *Rooms) identity(ctx context.Context) (*domainuser.User, *domainchat.Bot
 func toAccount(dto appchat.BotDTO) Account {
 	return Account{
 		Username: dto.Username, Name: dto.Name, Description: dto.Description, AvatarID: dto.AvatarID,
-		AvatarURL: dto.AvatarURL, Enabled: dto.Enabled, FederationAddress: dto.FederationAddress,
+		AvatarURL: dto.AvatarURL, Enabled: dto.Enabled, ShowThinking: dto.ShowThinking, ThinkingDefaultExpanded: dto.ThinkingDefaultExpanded, FederationAddress: dto.FederationAddress,
 	}
 }

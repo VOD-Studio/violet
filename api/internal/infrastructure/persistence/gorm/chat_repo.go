@@ -72,23 +72,23 @@ func (r *ChatRepository) FindDirect(ctx context.Context, userA, userB domainshar
 
 // ListForMember 列出当前有效成员加入的会话。
 func (r *ChatRepository) ListForMember(ctx context.Context, userID domainshared.ID, cursor *domainchat.ConversationCursor, limit int) ([]*domainchat.Conversation, error) {
-	var rows []model.ChatConversation
+	var rows []conversationForMember
 	q := r.db.WithContext(ctx).
 		Table("chat_conversations c").
-		Select("c.*").
+		Select(conversationForMemberColumns).
 		Joins("JOIN chat_conversation_members cm ON cm.conversation_id = c.id").
-		Where("cm.user_id = ? AND cm.left_at IS NULL", userID.UUID()).
-		Order("c.updated_at DESC, c.id DESC").
+		Where("cm.user_id = ? AND (cm.left_at IS NULL OR cm.removed)", userID.UUID()).
+		Order("cm.pinned_at IS NOT NULL DESC, CASE WHEN cm.removed THEN cm.left_at ELSE c.updated_at END DESC, c.id DESC").
 		Limit(limit)
 	if cursor != nil {
-		q = q.Where("(c.updated_at < ?) OR (c.updated_at = ? AND c.id < ?)", cursor.UpdatedAt, cursor.UpdatedAt, cursor.ID.UUID())
+		q = q.Where("(cm.pinned_at IS NOT NULL, CASE WHEN cm.removed THEN cm.left_at ELSE c.updated_at END, c.id) < (?, ?, ?)", cursor.Pinned, cursor.UpdatedAt, cursor.ID.UUID())
 	}
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]*domainchat.Conversation, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, conversationToDomain(row))
+		out = append(out, row.toDomain())
 	}
 	return out, nil
 }
@@ -197,36 +197,61 @@ func (r *ChatRepository) FindMember(ctx context.Context, conversationID, userID 
 	return memberToDomain(row), nil
 }
 
-// SaveMember 新增或重新激活成员。
+// SaveMember 新增或重新激活成员，已经在里面的不变。
 func (r *ChatRepository) SaveMember(ctx context.Context, member *domainchat.Member) error {
 	po := memberToPO(member)
 	return r.withFederationActor(ctx, po.ConversationID, func(tx *gorm.DB) error {
+		var bans int64
+		if err := tx.Model(&model.ChatRoomBan{}).Where("conversation_id = ? AND user_id = ?", po.ConversationID, po.UserID).Count(&bans).Error; err != nil {
+			return err
+		}
+		if bans > 0 {
+			return domainchat.ErrMemberBanned
+		}
 		return tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "conversation_id"}, {Name: "user_id"}},
+			Where:   clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "chat_conversation_members.left_at IS NOT NULL"}}},
 			DoUpdates: clause.Assignments(map[string]any{
-				"role":      po.Role,
-				"joined_at": po.JoinedAt,
-				"left_at":   nil,
-				"is_muted":  po.IsMuted,
+				"role":       po.Role,
+				"joined_at":  po.JoinedAt,
+				"left_at":    nil,
+				"is_muted":   po.IsMuted,
+				"removed":    false,
+				"removed_by": nil,
 			}),
 		}).Create(po).Error
 	})
 }
 
 // LeaveMember 标记成员离开。
-func (r *ChatRepository) LeaveMember(ctx context.Context, conversationID, userID domainshared.ID, now time.Time) error {
+func (r *ChatRepository) LeaveMember(ctx context.Context, conversationID, userID domainshared.ID, role domainchat.MemberRole, now time.Time) error {
 	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
-		result := tx.Model(&model.ChatConversationMember{}).
-			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
-			Update("left_at", now)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domainchat.ErrMemberNotFound
-		}
-		return nil
+		return updateMember(tx, conversationID, userID, role == domainchat.MemberOwner, map[string]any{"left_at": now})
 	})
+}
+
+// updateMember 改一位还在的成员。allowOwner 为 false 时不动房主：核对身份之后，他可能刚接手房间。
+func updateMember(tx *gorm.DB, conversationID, userID domainshared.ID, allowOwner bool, updates map[string]any) error {
+	member := func() *gorm.DB {
+		return tx.Model(&model.ChatConversationMember{}).
+			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID())
+	}
+	q := member()
+	if !allowOwner {
+		q = q.Where("role <> ?", string(domainchat.MemberOwner))
+	}
+	result := q.Updates(updates)
+	if result.Error != nil || result.RowsAffected > 0 {
+		return result.Error
+	}
+	var active int64
+	if err := member().Count(&active).Error; err != nil {
+		return err
+	}
+	if active > 0 {
+		return domainshared.Conflict("房主刚刚换了人，刷新后再试")
+	}
+	return domainchat.ErrMemberNotFound
 }
 
 func (r *ChatRepository) withFederationActor(ctx context.Context, room uuid.UUID, write func(*gorm.DB) error) error {
@@ -246,11 +271,6 @@ func (r *ChatRepository) withFederationActor(ctx context.Context, room uuid.UUID
 	})
 }
 
-// RemoveMember 标记成员被房主移除。
-func (r *ChatRepository) RemoveMember(ctx context.Context, conversationID, userID domainshared.ID, now time.Time) error {
-	return r.LeaveMember(ctx, conversationID, userID, now)
-}
-
 // TransferOwnership 原子更新会话房主及成员角色。
 func (r *ChatRepository) TransferOwnership(ctx context.Context, conversationID, previousOwnerID, nextOwnerID domainshared.ID, now time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -265,15 +285,11 @@ func (r *ChatRepository) TransferOwnership(ctx context.Context, conversationID, 
 		}
 		if err := tx.Model(&model.ChatConversationMember{}).
 			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), previousOwnerID.UUID()).
-			Update("role", string(domainchat.MemberMember)).Error; err != nil {
+			Update("role", string(domainchat.MemberAdmin)).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&model.ChatConversationMember{}).
-			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), nextOwnerID.UUID()).
-			Update("role", string(domainchat.MemberOwner)).Error; err != nil {
-			return err
-		}
-		return nil
+		// 会话那一行已经锁住；接手的人在这之前走了就整个撤回。
+		return updateMember(tx, conversationID, nextOwnerID, true, map[string]any{"role": string(domainchat.MemberOwner)})
 	})
 }
 
@@ -294,32 +310,14 @@ func (r *ChatRepository) SetMemberSilence(ctx context.Context, conversationID, u
 		updates["silenced_reason"] = reason
 	}
 	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
-		result := tx.Model(&model.ChatConversationMember{}).
-			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
-			Updates(updates)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domainchat.ErrMemberNotFound
-		}
-		return nil
+		return updateMember(tx, conversationID, userID, false, updates)
 	})
 }
 
 // SetMemberRole 更新成员的房间角色，并透传跨站治理操作者。
 func (r *ChatRepository) SetMemberRole(ctx context.Context, conversationID, userID domainshared.ID, role domainchat.MemberRole) error {
 	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
-		result := tx.Model(&model.ChatConversationMember{}).
-			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
-			Update("role", string(role))
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domainchat.ErrMemberNotFound
-		}
-		return nil
+		return updateMember(tx, conversationID, userID, false, map[string]any{"role": string(role)})
 	})
 }
 
@@ -381,6 +379,9 @@ func (r *ChatRepository) FindMessageByIdempotency(ctx context.Context, conversat
 func (r *ChatRepository) SaveMessage(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID, payload map[string]any) ([]domainchat.Event, error) {
 	var events []domainchat.Event
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := takeTurn(ctx, tx, message); err != nil {
+			return err
+		}
 		if ids := message.MediaIDs(); r.fileLink != nil && message.Type() == domainchat.MessageFile && len(ids) == 1 {
 			// 出站触发器在提交时读取这个事务内变量。
 			link := r.fileLink(message.ConversationID().UUID(), message.ID().UUID(), ids[0].UUID())
@@ -395,6 +396,9 @@ func (r *ChatRepository) SaveMessage(ctx context.Context, message *domainchat.Me
 			if err := tx.Create(&media).Error; err != nil {
 				return err
 			}
+		}
+		if err := savePoll(tx, message); err != nil {
+			return err
 		}
 		if err := r.saveFederationEmojiMedia(tx, message, false); err != nil {
 			return err
@@ -465,13 +469,17 @@ func saveEvents(db *gorm.DB, userIDs []domainshared.ID, eventType domainchat.Cha
 // ListMessages 按创建时间倒序列出消息历史。
 func (r *ChatRepository) ListMessages(ctx context.Context, conversationID domainshared.ID, cursor *domainchat.MessageCursor, limit int) ([]*domainchat.Message, error) {
 	var rows []model.ChatMessage
-	q := r.db.WithContext(ctx).Where("conversation_id = ?", conversationID.UUID()).Order("created_at DESC, id DESC").Limit(limit)
+	q := r.db.WithContext(ctx).Where("conversation_id = ? AND NOT cleared", conversationID.UUID()).Order("created_at DESC, id DESC").Limit(limit)
 	if cursor != nil {
 		q = q.Where("(created_at < ?) OR (created_at = ? AND id < ?)", cursor.CreatedAt, cursor.CreatedAt, cursor.ID.UUID())
 	}
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	return r.messagesToDomain(ctx, rows)
+}
+
+func (r *ChatRepository) messagesToDomain(ctx context.Context, rows []model.ChatMessage) ([]*domainchat.Message, error) {
 	messageIDs := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		messageIDs = append(messageIDs, row.ID)
@@ -509,7 +517,7 @@ func messageEventPayload(message *domainchat.Message) map[string]any {
 	return map[string]any{"conversation_id": message.ConversationID().String(), "message_id": message.ID().String()}
 }
 
-// DeleteMessage 保存管理员删除状态与收件人事件。
+// DeleteMessage 保存删除状态与收件人事件，并取消它的置顶。
 func (r *ChatRepository) DeleteMessage(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID) ([]domainchat.Event, error) {
 	var deletedBy any
 	if message.DeletedBy() != nil {
@@ -522,8 +530,13 @@ func (r *ChatRepository) DeleteMessage(ctx context.Context, message *domainchat.
 			Updates(map[string]any{"deleted_at": message.DeletedAt(), "deleted_by": deletedBy, "updated_at": message.UpdatedAt}).Error; err != nil {
 			return err
 		}
+		if err := tx.Delete(&model.ChatMessagePin{}, "message_id = ?", message.ID().UUID()).Error; err != nil {
+			return err
+		}
+		payload := messageEventPayload(message)
+		payload["is_recalled"] = message.IsRecalled()
 		var err error
-		events, err = saveEvents(tx, recipientIDs, domainchat.EventMessageDeleted, messageEventPayload(message))
+		events, err = saveEvents(tx, recipientIDs, domainchat.EventMessageDeleted, payload)
 		return err
 	})
 	return events, err
@@ -578,7 +591,7 @@ func (r *ChatRepository) UpdateBotReply(ctx context.Context, message *domainchat
 				message.ID().UUID(), message.ConversationID().UUID(), reply.Revision(),
 				[]string{string(domainchat.BotReplyPending), string(domainchat.BotReplyThinking), string(domainchat.BotReplyStreaming)}).
 			Updates(map[string]any{
-				"content": message.Content(), "bot_status": string(reply.Status()), "bot_tool_calls": botToolCallsToJSON(reply.ToolCalls()),
+				"content": message.Content(), "bot_status": string(reply.Status()), "bot_tool_calls": botToolCallsToJSON(reply.ToolCalls()), "bot_details": botDetailsToJSON(reply.Details()),
 				"bot_revision": reply.Revision(), "bot_updated_at": reply.UpdatedAt(), "updated_at": message.UpdatedAt,
 			})
 		if result.Error == nil && result.RowsAffected == 0 {
@@ -746,7 +759,7 @@ func (r *ChatRepository) ListLatestMessages(ctx context.Context, conversationIDs
 	err := r.db.WithContext(ctx).Raw(`
 SELECT DISTINCT ON (conversation_id) *
 FROM chat_messages
-WHERE conversation_id IN ?
+WHERE conversation_id IN ? AND NOT cleared
 ORDER BY conversation_id, created_at DESC, id DESC
 `, rawIDs).Scan(&rows).Error
 	if err != nil {
@@ -983,6 +996,7 @@ func conversationToPO(c *domainchat.Conversation) *model.ChatConversation {
 func conversationToDomain(po model.ChatConversation) *domainchat.Conversation {
 	c := domainchat.ReconstructConversation(domainshared.IDFromUUID(po.ID), domainshared.IDFromUUID(po.OwnerID), domainchat.ConversationKind(po.Kind), po.Title, po.LastMessageAt, po.CreatedAt, po.UpdatedAt)
 	c.RestoreChannelProfile(po.Description, po.ArchivedAt)
+	c.RestoreRules(domainchat.RoomRules{OnlyAdminsSpeak: po.OnlyAdminsSpeak, SlowModeSeconds: po.SlowModeSeconds, JoinApproval: po.JoinApproval})
 	return c
 }
 
@@ -999,6 +1013,7 @@ func memberToDomain(po model.ChatConversationMember) *domainchat.Member {
 	if po.IsSilencedAt(time.Now()) {
 		member.SetSilence(true, po.SilencedUntil, po.SilencedReason)
 	}
+	member.SetPinnedAt(po.PinnedAt)
 	return member
 }
 
@@ -1016,16 +1031,21 @@ func messageToPO(m *domainchat.Message) *model.ChatMessage {
 		u := m.DeletedBy().UUID()
 		deletedBy = &u
 	}
+	var forwardedFrom *uuid.UUID
+	if m.ForwardedFrom() != nil {
+		u := m.ForwardedFrom().UUID()
+		forwardedFrom = &u
+	}
 	po := &model.ChatMessage{
 		ID: m.ID().UUID(), ConversationID: m.ConversationID().UUID(), SenderID: m.SenderID().UUID(),
-		MessageType: string(m.Type()), Content: m.Content(), Sticker: m.IsSticker(), SharedTweetID: sharedTweetID, ReplyToID: replyToID, IdempotencyKey: m.IdempotencyKey(),
+		MessageType: string(m.Type()), Content: m.Content(), Sticker: m.IsSticker(), SharedTweetID: sharedTweetID, ReplyToID: replyToID, ForwardedFrom: forwardedFrom, IdempotencyKey: m.IdempotencyKey(),
 		DeletedAt: m.DeletedAt(), DeletedBy: deletedBy, EditedAt: m.EditedAt(), CreatedAt: m.CreatedAt(), UpdatedAt: m.UpdatedAt,
-		BotToolCalls: datatypes.JSON([]byte("[]")),
+		BotToolCalls: datatypes.JSON([]byte("[]")), BotDetails: datatypes.JSON([]byte("{}")),
 	}
 	if reply := m.BotReply(); reply != nil {
 		status, updatedAt := string(reply.Status()), reply.UpdatedAt()
 		po.BotStatus, po.BotUpdatedAt, po.BotRevision = &status, &updatedAt, reply.Revision()
-		po.BotToolCalls = botToolCallsToJSON(reply.ToolCalls())
+		po.BotToolCalls, po.BotDetails = botToolCallsToJSON(reply.ToolCalls()), botDetailsToJSON(reply.Details())
 	}
 	if song := m.MusicShare(); song != nil {
 		po.MusicShare = &model.ChatMusicShare{TrackID: song.TrackID, Title: song.Title, Artists: song.Artists, DurationMS: song.DurationMS, CoverURL: song.CoverURL}
@@ -1059,7 +1079,7 @@ func messageToDomain(po model.ChatMessage, mediaIDs []domainshared.ID) *domainch
 	}
 	var botReply *domainchat.BotReply
 	if po.BotStatus != nil && po.BotUpdatedAt != nil {
-		botReply = domainchat.ReconstructBotReply(domainchat.BotReplyStatus(*po.BotStatus), po.BotThinking, botToolCallsFromJSON(po.BotToolCalls), po.BotRevision, *po.BotUpdatedAt)
+		botReply = domainchat.ReconstructBotReply(domainchat.BotReplyStatus(*po.BotStatus), po.BotThinking, botToolCallsFromJSON(po.BotToolCalls), botDetailsFromJSON(po.BotDetails), po.BotRevision, *po.BotUpdatedAt)
 	}
 	var musicShare *domainchat.MusicShare
 	if song := po.MusicShare; song != nil {
@@ -1068,6 +1088,9 @@ func messageToDomain(po model.ChatMessage, mediaIDs []domainshared.ID) *domainch
 	message := domainchat.ReconstructMessage(domainshared.IDFromUUID(po.ID), domainshared.IDFromUUID(po.ConversationID), domainshared.IDFromUUID(po.SenderID), domainchat.MessageType(po.MessageType), po.Content, mediaIDs, sharedTweetID, replyToID, po.IdempotencyKey, po.DeletedAt, deletedBy, po.EditedAt, botReply, musicShare, po.CreatedAt, po.UpdatedAt)
 	if po.Sticker {
 		message.MarkSticker()
+	}
+	if po.ForwardedFrom != nil {
+		message.SetForwardedFrom(domainshared.IDFromUUID(*po.ForwardedFrom))
 	}
 	return message
 }
@@ -1079,6 +1102,24 @@ func botToolCallsToJSON(calls []domainchat.BotToolCall) datatypes.JSON {
 		return datatypes.JSON([]byte("[]"))
 	}
 	return datatypes.JSON(encoded)
+}
+
+// botDetailsToJSON 序列化回复的其余内容。
+func botDetailsToJSON(details domainchat.BotReplyDetails) datatypes.JSON {
+	raw, err := json.Marshal(details)
+	if err != nil {
+		return datatypes.JSON([]byte("{}"))
+	}
+	return datatypes.JSON(raw)
+}
+
+// botDetailsFromJSON 反序列化回复的其余内容；数据损坏时当作没有，不阻断消息读取。
+func botDetailsFromJSON(raw datatypes.JSON) domainchat.BotReplyDetails {
+	var details domainchat.BotReplyDetails
+	if json.Unmarshal(raw, &details) != nil {
+		return domainchat.BotReplyDetails{}
+	}
+	return details
 }
 
 // botToolCallsFromJSON 反序列化工具调用快照；数据损坏时降级为空列表，不阻断消息读取。

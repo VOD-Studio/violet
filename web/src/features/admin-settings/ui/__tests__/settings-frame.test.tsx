@@ -28,7 +28,7 @@ describe("SettingsFrame 设置分类", () => {
 		granted = new Set(["settings:view", "presence:view", "mcp:manage-tokens"]);
 	});
 
-	it("左侧按三组列出十二个分类，当前分类高亮，分类里不再有页签", () => {
+	it("左侧按三组列出十一个分类，当前分类高亮，分类里不再有页签", () => {
 		render(
 			<SettingsFrame>
 				<form aria-label="表单" />
@@ -53,7 +53,6 @@ describe("SettingsFrame 设置分类", () => {
 			"AI 模型",
 			"站长此刻",
 			"MCP 接入",
-			"智能助手",
 			"图片与上传",
 			"代码运行",
 			"请求限流",

@@ -37,6 +37,10 @@ type BotDTO struct {
 	AvatarURL string `json:"avatar_url,omitempty"`
 	// Enabled 是否启用；停用后不收发站内消息。
 	Enabled bool `json:"enabled"`
+	// ShowThinking 是否把思考过程展示给会话成员。
+	ShowThinking bool `json:"show_thinking"`
+	// ThinkingDefaultExpanded 展示的思考过程是否默认展开。
+	ThinkingDefaultExpanded bool `json:"thinking_default_expanded"`
 	// CreatedAt 创建时间（RFC3339Nano）。
 	CreatedAt string `json:"created_at"`
 	// UpdatedAt 最近更新时间（RFC3339Nano）。
@@ -65,6 +69,10 @@ type UpdateBotInput struct {
 	AvatarID *string
 	// Enabled 启停；nil 表示不改。
 	Enabled *bool
+	// ShowThinking 是否展示思考过程；nil 表示不改。
+	ShowThinking *bool
+	// ThinkingDefaultExpanded 思考过程是否默认展开；nil 表示不改。
+	ThinkingDefaultExpanded *bool
 }
 
 // BotService 管理自动账号：创建、改资料与启停。
@@ -291,6 +299,17 @@ func (s *BotService) updateBot(ctx context.Context, in UpdateBotInput) (BotDTO, 
 		}
 		changed = true
 	}
+	if in.ShowThinking != nil || in.ThinkingDefaultExpanded != nil {
+		show, expanded := bot.ShowThinking(), bot.ThinkingDefaultExpanded()
+		if in.ShowThinking != nil {
+			show = *in.ShowThinking
+		}
+		if in.ThinkingDefaultExpanded != nil {
+			expanded = *in.ThinkingDefaultExpanded
+		}
+		bot.SetThinking(show, expanded, now)
+		changed = true
+	}
 	if !changed {
 		return s.newBotDTO(bot, user), nil, nil
 	}
@@ -394,8 +413,12 @@ func (s *BotService) newBotDTO(bot *domainchat.Bot, user *domainuser.User) BotDT
 		Description: bot.Description(),
 		Enabled:     bot.IsEnabled(),
 		AvatarURL:   user.AvatarURL(),
-		CreatedAt:   bot.CreatedAt.Format(time.RFC3339Nano),
-		UpdatedAt:   bot.UpdatedAt.Format(time.RFC3339Nano),
+
+		ShowThinking:            bot.ShowThinking(),
+		ThinkingDefaultExpanded: bot.ThinkingDefaultExpanded(),
+
+		CreatedAt: bot.CreatedAt.Format(time.RFC3339Nano),
+		UpdatedAt: bot.UpdatedAt.Format(time.RFC3339Nano),
 	}
 	if s.federationDomain != "" && bot.IsEnabled() && user.IsActive() {
 		dto.FederationAddress = bot.UserID().String() + "@" + s.federationDomain

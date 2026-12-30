@@ -89,6 +89,9 @@ type accountRequest struct {
 	Description *string `json:"description"`
 	AvatarID    *string `json:"avatar_id"`
 	Enabled     *bool   `json:"enabled"`
+
+	ShowThinking            *bool `json:"show_thinking"`
+	ThinkingDefaultExpanded *bool `json:"thinking_default_expanded"`
 }
 
 // Account 返回自动账号的资料。GET /admin/mofubot/account

@@ -22,6 +22,7 @@ type BotReplyInput struct {
 	Content        string
 	Steps          []domainchat.BotToolCall
 	Status         domainchat.BotReplyStatus
+	Details        domainchat.BotReplyDetails
 }
 
 // SaveBotReply 保存自动账号正在生成的回复，第一次提交时创建消息，结束后不能再提交。
@@ -56,7 +57,7 @@ func (s *Service) SaveBotReply(ctx context.Context, in BotReplyInput) error {
 	if err != nil {
 		return err
 	}
-	if err := message.AdvanceBotReply(in.Content, in.Steps, in.Status, s.now()); err != nil {
+	if err := message.AdvanceBotReply(domainchat.BotReplyUpdate{Content: in.Content, Steps: in.Steps, Status: in.Status, Details: in.Details}, s.now()); err != nil {
 		return err
 	}
 	members, err := s.repo.ListMembers(ctx, in.ConversationID, false)

@@ -8,18 +8,25 @@ const TONES: Record<string, number> = {
 	file: 1,
 	chat: 1,
 	usage: 1,
+	edit: 1,
+	ask: 2,
 	memory: 2,
 	agent: 2,
 	image: 3,
 	music: 3,
 	voice: 3,
 	write: 3,
+	run: 3,
 };
 /** 进行中图标的动法：想的时候一胀一缩，写和画左右动，其余的四处看。 */
 const MOVES: Record<string, string> = {
 	think: "ag-think",
 	write: "ag-write",
 	image: "ag-write",
+	run: "ag-write",
+	edit: "ag-write",
+	plan: "ag-write",
+	ask: "ag-bob",
 	music: "ag-bob",
 	voice: "ag-bob",
 	agent: "ag-bob",
@@ -36,17 +43,18 @@ export function agentTone(index: number): CSSProperties {
 }
 
 export interface AgentTileProps {
-	/** 步骤的图标名，或 `think`、`failed`。 */
+	/** 步骤的图标名，或 `think`。 */
 	name?: string;
 	size?: keyof typeof SIZES;
+	/** 没有做成，换成警示色。 */
+	failed?: boolean;
 	/** 正在做，图标会动。 */
 	running?: boolean;
 	className?: string;
 }
 
 /** 一件事的图标，衬着同色的浅底方块。 */
-export function AgentTile({ name = "", size = "md", running, className }: AgentTileProps) {
-	const failed = name === "failed";
+export function AgentTile({ name = "", size = "md", failed, running, className }: AgentTileProps) {
 	const tone = Object.hasOwn(TONES, name) ? TONES[name] : 0;
 	return (
 		<span

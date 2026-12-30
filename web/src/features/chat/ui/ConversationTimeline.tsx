@@ -1,15 +1,19 @@
 import { formatDate, formatDateTime, formatTime } from "@shared/lib/date";
-import { Fragment, type ReactNode, useMemo, useRef } from "react";
+import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react";
+import { useChatMotion, useLakeDrop } from "../hooks/use-chat-motion";
+import { useChatAppearance } from "../hooks/useChatAppearance";
 import { isSilentBotReply } from "../lib/bot-process";
 import type { ChatMessage } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
-import { BubbleNecks } from "./lake/LakeBubble";
+import { BubbleSkin } from "./lake/LakeBubble";
+import { MessageNote, type MessageNoteProps } from "./MessageNote";
 
 type TimelineUnit =
 	/** `date` 有值时先写日期再写时间。 */
 	| { kind: "time"; date?: string; time: string; id: string }
 	| { kind: "unread-divider"; time?: string; id: string }
-	| { kind: "system"; message: ChatMessage }
+	/** 系统消息，以及撤回或删除后留下的一行说明。 */
+	| { kind: "note"; message: ChatMessage }
 	| { kind: "group"; key: string; messages: ChatMessage[] };
 
 /** 隔这么久没人说话，或者离上次写时间已经这么久，就再写一次时间。 */
@@ -57,14 +61,19 @@ interface ConversationTimelineProps {
 	/** 在该消息 ID 之后插入「以下为新消息」分隔线；"__start__" 表示插在首条消息之前。 */
 	unreadDividerAfterID?: string | null;
 	renderMessage: (message: ChatMessage, place: MessagePlace) => ReactNode;
+	/** 说明行不经过 `renderMessage`，跳转时也要找得到。 */
+	registerNode?: MessageNoteProps["registerNode"];
+	onReedit?: MessageNoteProps["onReedit"];
 }
 
-/** 时间、未读分隔线和系统事件打断连续消息；只在接收侧保留一枚组头像。 */
+/** 时间、未读分隔线和说明行打断连续消息；只在接收侧保留一枚组头像。 */
 export function ConversationTimeline({
 	messages,
 	currentUserID,
 	unreadDividerAfterID = null,
 	renderMessage,
+	registerNode,
+	onReedit,
 }: ConversationTimelineProps) {
 	const groupKeys = useRef(new Map<string, string>());
 	const units = useMemo(() => {
@@ -100,9 +109,9 @@ export function ConversationTimeline({
 			}
 			if (isSilentBotReply(message)) {
 				// 不占位置；未读位置可能正好停在它上面，后面照常判断
-			} else if (message.type === "system") {
+			} else if (message.type === "system" || message.is_deleted) {
 				group = null;
-				result.push({ kind: "system", message });
+				result.push({ kind: "note", message });
 			} else {
 				if (at - lastAt > TIME_AFTER_SILENCE_MS || at - writtenAt >= TIME_EVERY_MS) {
 					writtenAt = at;
@@ -187,15 +196,15 @@ export function ConversationTimeline({
 						</div>
 					);
 				}
-				if (unit.kind === "system") {
+				if (unit.kind === "note") {
 					return (
-						<Fragment key={unit.message.id}>
-							{renderMessage(unit.message, {
-								first: false,
-								last: true,
-								startsBlock: false,
-							})}
-						</Fragment>
+						<MessageNote
+							key={unit.message.id}
+							message={unit.message}
+							currentUserID={currentUserID}
+							registerNode={registerNode}
+							onReedit={onReedit}
+						/>
 					);
 				}
 				return (
@@ -211,19 +220,46 @@ export function ConversationTimeline({
 	);
 }
 
+/** 自己换了气泡：最后一条压一下再弹回来，水面从它荡开。 */
+function useSplashOnRecolor(group: RefObject<HTMLElement | null>, themeID: string, mine: boolean) {
+	const motion = useChatMotion();
+	const drop = useLakeDrop();
+	const shown = useRef(themeID);
+	useEffect(() => {
+		if (shown.current === themeID) return;
+		shown.current = themeID;
+		const element = group.current;
+		const groups = element
+			?.closest("[data-chat-timeline]")
+			?.querySelectorAll('[data-chat-group="mine"]');
+		if (!mine || !element || groups?.[groups.length - 1] !== element) return;
+		const article = [...element.querySelectorAll<HTMLElement>("article")].at(-1);
+		if (!article) return;
+		motion?.bump(article);
+		const box = (
+			article.querySelector("[data-chat-bubble]") ?? article
+		).getBoundingClientRect();
+		drop(box.left + 20, box.top + box.height / 2, 7);
+	}, [group, themeID, mine, motion, drop]);
+}
+
 /** 同一个人连着说的几条：相连的气泡之间有水颈，对方的头像停在最下面。 */
 function MessageGroup({
 	messages,
 	mine,
 	renderMessage,
 }: Pick<ConversationTimelineProps, "messages" | "renderMessage"> & { mine: boolean }) {
+	const ref = useRef<HTMLDivElement>(null);
+	const { bubble_theme_id: themeID } = useChatAppearance(messages[0].sender.id);
+	useSplashOnRecolor(ref, themeID, mine);
 	return (
 		<div
+			ref={ref}
 			className="relative mt-3.5 grid grid-cols-1 first:mt-0 [:not([data-chat-group])+&]:mt-0"
-			data-chat-group=""
+			data-chat-group={mine ? "mine" : "theirs"}
 			style={{ gridTemplateRows: `repeat(${messages.length * 2}, auto)` }}
 		>
-			<BubbleNecks mine={mine} count={messages.length} />
+			<BubbleSkin mine={mine} themeId={themeID} />
 			{messages.map((message, index) => (
 				<Fragment key={messageKey(message)}>
 					{renderMessage(message, {
@@ -234,8 +270,11 @@ function MessageGroup({
 				</Fragment>
 			))}
 			{!mine && (
-				<div className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse">
-					<div className="pointer-events-auto sticky top-0 bottom-2">
+				<div
+					data-chat-group-avatar=""
+					className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse"
+				>
+					<div className="pointer-events-auto sticky top-0 bottom-[calc(var(--chat-dock,0px)+0.5rem)]">
 						<ChatAvatar user={messages[0].sender} className="size-9" />
 					</div>
 				</div>

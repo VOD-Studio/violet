@@ -79,6 +79,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"files":         true,
 		"chat_actions":  true,
 		"chat_process":  true,
+		"chat_controls": true,
 		"emojis":        site.Emojis,
 		"songs":         site.Songs,
 		"grants":        site.Grants,
@@ -202,6 +203,23 @@ func (c *Client) ChatCommands(ctx context.Context, in app.CommandsRequest) ([]ap
 		return nil, nil // 旧版本的 MofuBot 没有这个接口
 	}
 	return out.Commands, chatError(err)
+}
+
+func (c *Client) StopChat(ctx context.Context, roomID, chatID string) error {
+	return goneError(c.do(ctx, http.MethodPost, "/v1/site/chat/stop", map[string]string{"room_id": roomID, "id": chatID}, nil))
+}
+
+func (c *Client) DecideChat(ctx context.Context, approvalID string, in app.ChatDecision) error {
+	return goneError(c.do(ctx, http.MethodPost, "/v1/site/chat/approvals/"+url.PathEscape(approvalID), in, nil))
+}
+
+// goneError 把 404 换成“已经不在进行”。旧版本的 MofuBot 没有这些接口，但它也不会给出可以停下的回复以外的东西。
+func goneError(err error) error {
+	var failure *statusError
+	if errors.As(err, &failure) && failure.status == http.StatusNotFound {
+		return appchat.ErrBotReplyGone
+	}
+	return err
 }
 
 func chatError(err error) error {

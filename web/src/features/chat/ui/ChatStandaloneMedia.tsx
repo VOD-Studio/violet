@@ -13,12 +13,15 @@ import type { CSSProperties, ReactNode } from "react";
 import type { ChatStandaloneMediaLayout } from "../lib/chat-media-layout";
 import type { ChatMedia } from "../model/types";
 import { ChatEmojiImage } from "./ChatEmojiImage";
-import { ChatFile } from "./ChatFile";
+import { ChatFile, type ChatFileProps } from "./ChatFile";
 import { ChatVideo } from "./ChatVideo";
 
 export interface ChatStandaloneMediaProps {
 	layout: ChatStandaloneMediaLayout;
 	mine: boolean;
+	/** 外面已有气泡；引用、说明和底色由气泡负责。 */
+	inBubble?: boolean;
+	sending?: ChatFileProps["sending"];
 	reply?: ReactNode;
 	/** 附带配文节点（当单图、多图、视频或文件携带非内联配文时展示在媒体下方）。 */
 	caption?: ReactNode;
@@ -36,8 +39,8 @@ export interface ChatStandaloneMediaProps {
 
 const MIN_SINGLE_RATIO = 0.45;
 const MAX_SINGLE_RATIO = 2.2;
-const MAX_SINGLE_WIDTH = 256;
-const MAX_SINGLE_HEIGHT = 320;
+const MAX_SINGLE_WIDTH = 340;
+const MAX_SINGLE_HEIGHT = 360;
 
 function singleImageStyle(media: ChatMedia): CSSProperties | undefined {
 	if (!media.width || !media.height || media.width <= 0 || media.height <= 0) {
@@ -80,7 +83,7 @@ function SingleImage({
 			type="button"
 			aria-label={failed ? "图片没加载出来，点击重试" : "查看图片"}
 			onClick={(event) => (failed ? retry() : onImage(media, event.currentTarget))}
-			className="group/photo relative block overflow-hidden rounded-2xl border border-edge-hairline/70 bg-muted/30 shadow-xs transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			className="group/photo relative block overflow-hidden rounded-[14px] bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
 			{failed ? (
 				<span className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
@@ -94,7 +97,7 @@ function SingleImage({
 					alt={media.alt || "聊天图片"}
 					style={singleImageStyle(media)}
 					className={cn(
-						"block max-h-80 max-w-64 object-cover sm:max-w-72",
+						"block max-h-90 w-full max-w-85 object-cover",
 						waiting && "invisible",
 					)}
 					loading={local ? "eager" : "lazy"}
@@ -108,13 +111,15 @@ function SingleImage({
 }
 
 /**
- * 图片、合并多图、视频、联邦贴纸与只发表情消息的无气泡展示：
+ * 图片、合并多图、视频、文件、联邦贴纸与只发表情的消息：
  * 单图按自然比例呈现，多图以可切换堆叠卡呈现，视频就地播放并可放大；
- * 只发 1–4 个表情时按 emoji-size 的两档放大，下方只留时间与已读。
+ * 只发 1–4 个表情时按 emoji-size 的两档放大，不套气泡。
  */
 export function ChatStandaloneMedia({
 	layout,
 	mine,
+	inBubble = false,
+	sending,
 	reply,
 	caption,
 	onImage,
@@ -200,7 +205,7 @@ export function ChatStandaloneMedia({
 				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
 			>
 				{replyCapsule}
-				<ChatFile media={layout.media} />
+				<ChatFile framed={!inBubble} media={layout.media} mine={mine} sending={sending} />
 				{captionSlot}
 			</div>
 		);
@@ -213,7 +218,7 @@ export function ChatStandaloneMedia({
 				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
 			>
 				{replyCapsule}
-				<ChatVideo media={layout.media} onExpand={onVideo} />
+				<ChatVideo media={layout.media} sending={sending} onExpand={onVideo} />
 				{captionSlot}
 			</div>
 		);
@@ -248,7 +253,8 @@ export function ChatStandaloneMedia({
 		<div
 			data-chat-standalone-media="gallery"
 			className={cn(
-				"flex w-64 max-w-full flex-col sm:w-72",
+				"flex max-w-full flex-col",
+				inBubble ? "w-85 p-2" : "w-64 sm:w-72",
 				mine ? "items-end" : "items-start",
 			)}
 		>
@@ -256,7 +262,7 @@ export function ChatStandaloneMedia({
 			<PhotoStack
 				className="w-full"
 				align={mine ? "end" : "start"}
-				stageClassName="w-56 max-w-full sm:w-64"
+				stageClassName={inBubble ? "w-full" : "w-56 max-w-full sm:w-64"}
 				aspectClass={galleryAspectClass(layout.media[0])}
 				followOnCollapse={false}
 				images={stackImages}

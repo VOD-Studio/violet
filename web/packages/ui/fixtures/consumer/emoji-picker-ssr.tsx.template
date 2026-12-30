@@ -8,12 +8,10 @@ for (const Component of [EmojiPickerPanel, LeafPanel]) {
 	const html = renderToString(
 		<Component
 			groups={emojiGroups}
-			activeGroup="small"
-			onGroupChange={() => undefined}
 			onSelect={() => undefined}
 		/>,
 	);
-	assert.match(html, /role="listbox"/);
+	assert.match(html, /role="tablist"/);
 	assert.match(html, /aria-description="[^\"]*会员专属[^\"]*"/);
 	assert.match(html, /aria-label="小表情"/);
 }

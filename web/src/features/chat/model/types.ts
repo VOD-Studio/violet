@@ -2,8 +2,16 @@ import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 import type { CardPerson, CardState } from "@violetjs/kizuna";
 
-/** 私聊、私有房间与公开频道；频道无需邀请即可加入。 */
-export type ConversationKind = "direct" | "room" | "channel";
+/** 会话里的一条置顶消息。 */
+export interface MessagePin {
+	message: ChatMessage;
+	/** 置顶的人；账号注销后省略。 */
+	pinned_by?: ChatUser;
+	pinned_at: string;
+}
+
+/** 私聊、私有房间、公开频道与只有自己的收藏；频道无需邀请即可加入。 */
+export type ConversationKind = "direct" | "room" | "channel" | "saved";
 export type MessageType =
 	| "text"
 	| "image"
@@ -55,6 +63,60 @@ export interface BotStepTask {
 	duration_ms?: number;
 }
 
+/** 计划里的一项，省略 status 表示还没开始。 */
+export interface BotPlanItem {
+	title: string;
+	status?: BotStepTask["status"];
+}
+
+/** 一步里改动的一个文件。 */
+export interface BotFileChange {
+	path: string;
+	added: number;
+	removed: number;
+	/** 每行以 +、- 或空格开头。 */
+	diff?: string;
+}
+
+/** 反问时可以直接选的一个答案，选中后作为普通消息发出。 */
+export interface BotChoice {
+	title: string;
+	detail?: string;
+}
+
+/** 要提出要求的人同意才会做的一件事。 */
+export interface BotApproval {
+	id: string;
+	title: string;
+	/** 会碰到什么、有什么影响。 */
+	detail?: string;
+	/** 将要执行的命令。 */
+	command?: string;
+	expires_at: string;
+}
+
+export type BotDecision = "once" | "always" | "reject";
+
+/** 推荐的一样东西，不认识的种类按 thing 显示。 */
+export interface BotPick {
+	kind: "place" | "song" | "video" | "page" | "thing";
+	title: string;
+	/** 一行补充，例如时长、价格。 */
+	note?: string;
+	/** 为什么挑它。 */
+	reason?: string;
+	url?: string;
+	/** 与 {@link BotPicks.compare} 一一对应。 */
+	values?: string[];
+}
+
+/** 一次推荐，开场白在正文里。 */
+export interface BotPicks {
+	/** 可以放在一起比的几项的名称。 */
+	compare?: string[];
+	items: BotPick[];
+}
+
 /** 生成过程中的一步：一段思考，或一次工具调用。 */
 export interface BotToolCall {
 	id?: string;
@@ -70,6 +132,12 @@ export interface BotToolCall {
 	sources?: BotSource[];
 	/** 分给几个帮手同时去做的事。 */
 	tasks?: BotStepTask[];
+	plan?: BotPlanItem[];
+	/** 命令输出的末尾。 */
+	output?: string;
+	/** 输出前面省略的行数。 */
+	omitted?: number;
+	files?: BotFileChange[];
 	status: "running" | "completed" | "failed";
 	/** 早先回复的参数与返回内容原文。 */
 	arguments?: string;
@@ -83,8 +151,23 @@ export interface BotReply {
 	status: "pending" | "thinking" | "streaming" | "completed" | "failed";
 	/** 早先回复的思考内容；现在写在 tool_calls 里。 */
 	thinking?: string;
+	/** 思考过程默认展开，由管理员按灵伴设置。 */
+	thinking_default_expanded?: boolean;
 	revision: number;
 	updated_at: string;
+	model?: string;
+	tokens?: number;
+	/** 一共用了多久，毫秒。 */
+	duration_ms?: number;
+	/** 还在写，并且能让它停下。 */
+	stoppable?: boolean;
+	/** 没有写完时，表示是有人让它停下的。 */
+	stopped_by_user?: boolean;
+	/** 没有写完的原因。 */
+	problem?: string;
+	choices?: BotChoice[];
+	approval?: BotApproval;
+	picks?: BotPicks;
 	/** 每次快照都是完整累积列表，省略或空数组表示没有过程。 */
 	tool_calls?: BotToolCall[];
 }
@@ -177,6 +260,8 @@ export interface ChatMessageReference {
 	content?: string;
 	media?: ChatMedia;
 	is_deleted: boolean;
+	/** 由发送者自己撤回；省略时是管理员删的。 */
+	is_recalled?: boolean;
 }
 
 export interface ChatMessage {
@@ -186,7 +271,12 @@ export interface ChatMessage {
 		multi_select: boolean;
 		tally?: { option_id: string; votes: number }[];
 		total_voters: number;
+		/** 自己选中的选项，没投时为空；跨站的群里查不到，省略。 */
+		mine?: string[];
+		/** 各选项最近投票的至多三个人，键是选项 id；跨站的群里省略。 */
+		voters?: Record<string, ChatUser[]>;
 		closed: boolean;
+		/** 跨站的投票要等持有站点确认。 */
 		ready: boolean;
 	};
 	/** 外站机器人的权限申请或执行确认。 */
@@ -198,6 +288,8 @@ export interface ChatMessage {
 		/** 卡片里提到的人，key 为联邦地址；本站查不到的缺省 */
 		people: Record<string, CardPerson>;
 	};
+	/** 转发来的消息最初的作者；没带来源时省略。 */
+	forwarded_from?: ChatUser;
 	/** 仅发送者可见，与发送请求的 Idempotency-Key 一致。 */
 	client_message_id?: string;
 	id: string;
@@ -218,6 +310,8 @@ export interface ChatMessage {
 	reactions: AggregatedReaction[];
 	/** 已读回执；仅自己发送的非系统消息附带（见 CONTEXT.md「已读回执」词条） */
 	is_deleted: boolean;
+	/** 由发送者自己撤回；省略时是管理员删的。 */
+	is_recalled?: boolean;
 	deleted_at?: string;
 	/** 最后编辑时间；缺省表示从未编辑 */
 	edited_at?: string;
@@ -253,8 +347,18 @@ export interface ChatConversation {
 	description?: string;
 	/** 频道归档时间；归档后只读。 */
 	archived_at?: string;
+	/** 自己把会话放在列表最前面。 */
+	is_pinned?: boolean;
 	created_at: string;
 	updated_at: string;
+	/** 只有房主、房管和灵伴能说话。 */
+	only_admins_speak?: boolean;
+	/** 普通成员隔这么多秒才能再发一条，0 为不限。 */
+	slow_mode_seconds?: number;
+	/** 普通成员拉的人要房主或房管同意。 */
+	join_approval?: boolean;
+	/** 自己被移出了，只能翻那之前的消息。 */
+	removed?: { at: string; by?: ChatUser };
 	federation?: {
 		local_room_id: string;
 		federated: boolean;
@@ -262,6 +366,51 @@ export interface ChatConversation {
 		owner_domain?: string;
 		read_only: boolean;
 	};
+}
+
+/** 房间里说话和进来的规则。 */
+export interface RoomRules {
+	only_admins_speak: boolean;
+	slow_mode_seconds: number;
+	join_approval: boolean;
+}
+
+/** 一条被举报的消息，每人只算最近一次。 */
+export interface MessageReport {
+	message: ChatMessage;
+	reasons: { user: ChatUser; reason: string; created_at: string }[];
+}
+
+/** 房主和房管做过的一件事。 */
+export interface RoomLog {
+	id: number;
+	actor?: ChatUser;
+	action:
+		| "mute"
+		| "unmute"
+		| "remove"
+		| "unban"
+		| "promote"
+		| "demote"
+		| "transfer"
+		| "only_admins_speak"
+		| "slow_mode"
+		| "join_approval"
+		| "accept_join"
+		| "decline_join"
+		| "resolve_report";
+	target?: ChatUser;
+	/** 禁言时长，移出时一并做的事，或规则改成的值。 */
+	detail?: string;
+	created_at: string;
+}
+
+/** 管理页的内容，新的在前。 */
+export interface RoomManagement {
+	join_requests: { user: ChatUser; invited_by: ChatUser; created_at: string }[];
+	reports: MessageReport[];
+	banned: ChatUser[];
+	logs: RoomLog[];
 }
 
 export interface CreateConversationInput {
@@ -295,6 +444,9 @@ export interface ChatEvent {
 		| "conversation.created"
 		| "member.changed"
 		| "message.deleted"
+		| "pins.updated"
+		| "management.updated"
+		| "messages.cleared"
 		| "message.reaction.updated"
 		| "read.advanced"
 		| "typing.updated"

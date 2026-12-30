@@ -56,6 +56,7 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 	botRepo := gormrepo.NewBotRepository(db)
 	svc.WithBotRepository(botRepo)
 	svc.WithChannels(repo)
+	svc.WithRooms(repo)
 	svc.WithPresence(manager, gormrepo.NewChatUserSettingsRepository(db))
 	manager.SetPresenceListener(func(userID domainshared.ID) {
 		go svc.PresenceChanged(context.WithoutCancel(context.Background()), userID)
@@ -83,6 +84,7 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 		svc.WithFederationMediaBatch(federation.RemoteMediaByMessages)
 		svc.WithFederationReactionMedia(federation.RemoteReactionMedia)
 		svc.WithFederationPoll(federation.Poll)
+		svc.WithFederationActions(federation.RichAction)
 		svc.WithFederationCard(federation.Card)
 		federation.WithSiteAdmin(func(role string, root bool) bool {
 			return checker.HasPermission(role, root, permission.AdminAccess.String())

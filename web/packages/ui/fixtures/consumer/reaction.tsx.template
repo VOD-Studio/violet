@@ -47,7 +47,6 @@ function FullPicker({
 	onPick: (id: string) => void;
 	close: () => void;
 }) {
-	const [group, setGroup] = useState("small");
 	const groups = useMemo<EmojiPickerGroup[]>(() => {
 		const selected = new Set(items.filter((item) => item.self).map((item) => item.id));
 		return [
@@ -71,8 +70,6 @@ function FullPicker({
 	return (
 		<EmojiPickerPanel
 			groups={groups}
-			activeGroup={group}
-			onGroupChange={setGroup}
 			onSelect={(item) => {
 				onPick(item.id);
 				close();

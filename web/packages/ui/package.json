@@ -407,6 +407,11 @@
 			"import": "./src/components/water-dialog/index.ts",
 			"default": "./src/components/water-dialog/index.ts"
 		},
+		"./water-input": {
+			"types": "./src/components/water-input/index.ts",
+			"import": "./src/components/water-input/index.ts",
+			"default": "./src/components/water-input/index.ts"
+		},
 		"./water-menu": {
 			"types": "./src/components/water-menu/index.ts",
 			"import": "./src/components/water-menu/index.ts",
@@ -523,6 +528,7 @@
 		"./components/upload-tile.css": "./src/components/upload-tile/upload-tile.css",
 		"./components/water-button.css": "./src/components/water-button/water-button.css",
 		"./components/water-dialog.css": "./src/components/water-dialog/water-dialog.css",
+		"./components/water-input.css": "./src/components/water-input/water-input.css",
 		"./components/water-menu.css": "./src/components/water-menu/water-menu.css",
 		"./components/water-row.css": "./src/components/water-row/water-row.css",
 		"./components/water-search.css": "./src/components/water-search/water-search.css",
@@ -944,6 +950,11 @@
 				"import": "./dist/components/water-dialog/index.js",
 				"default": "./dist/components/water-dialog/index.js"
 			},
+			"./water-input": {
+				"types": "./dist/components/water-input/index.d.ts",
+				"import": "./dist/components/water-input/index.js",
+				"default": "./dist/components/water-input/index.js"
+			},
 			"./water-menu": {
 				"types": "./dist/components/water-menu/index.d.ts",
 				"import": "./dist/components/water-menu/index.js",
@@ -1060,6 +1071,7 @@
 			"./components/upload-tile.css": "./dist/components/upload-tile.css",
 			"./components/water-button.css": "./dist/components/water-button.css",
 			"./components/water-dialog.css": "./dist/components/water-dialog.css",
+			"./components/water-input.css": "./dist/components/water-input.css",
 			"./components/water-menu.css": "./dist/components/water-menu.css",
 			"./components/water-row.css": "./dist/components/water-row.css",
 			"./components/water-search.css": "./dist/components/water-search.css",

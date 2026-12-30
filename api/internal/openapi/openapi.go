@@ -118,6 +118,7 @@ func build() (*openapi3.T, error) {
 	registerChatPaths(t)
 	registerAdminChatBadgePaths(t)
 	registerChatChannelPaths(t)
+	registerChatRoomPaths(t)
 	registerAdminChatFederationPaths(t)
 	registerLinkCardPaths(t)
 	registerCustomEmojiPaths(t)

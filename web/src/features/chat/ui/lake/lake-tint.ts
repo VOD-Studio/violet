@@ -11,6 +11,7 @@ const STEP = 3;
 
 interface Tint {
 	add: (element: HTMLElement) => () => void;
+	refresh: () => void;
 }
 
 const tints = new WeakMap<Element, Tint>();
@@ -56,6 +57,7 @@ function createTint(root: HTMLElement): Tint {
 	);
 	const resize = new ResizeObserver(schedule);
 	return {
+		refresh: schedule,
 		add(element) {
 			if (all.size === 0) {
 				root.addEventListener("scroll", schedule, { passive: true });
@@ -90,4 +92,9 @@ export function lakeTintRef(element: HTMLElement | null): (() => void) | undefin
 		tints.set(root, tint);
 	}
 	return tint.add(element);
+}
+
+/** 气泡不靠滚动换了位置（弹簧停下）后重新取色。 */
+export function refreshLakeTint(root: Element) {
+	tints.get(root)?.refresh();
 }

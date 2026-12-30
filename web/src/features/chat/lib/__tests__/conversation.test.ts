@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../model/types";
-import { formatRelativeTime, messagePreview } from "../conversation";
+import { canStartPoll, formatRelativeTime, messagePreview } from "../conversation";
 
 function imageMessage(content?: string): ChatMessage {
 	return {
@@ -117,4 +117,14 @@ describe("formatRelativeTime", () => {
 		vi.setSystemTime(new Date("2026-09-29T00:30:00"));
 		expect(formatRelativeTime("2026-09-28T23:30:00")).toMatch(/^\d{1,2}:\d{2}$/);
 	});
+});
+
+it("跨站房间只有持有它的站点能发起投票", () => {
+	const federation = { local_room_id: "c_1", federated: true, read_only: false };
+	expect(canStartPoll({ kind: "room" })).toBe(true);
+	expect(canStartPoll({ kind: "direct" })).toBe(false);
+	expect(canStartPoll({ kind: "room", federation: { ...federation, role: "owner" } })).toBe(true);
+	expect(canStartPoll({ kind: "room", federation: { ...federation, role: "mirror" } })).toBe(
+		false,
+	);
 });

@@ -6,6 +6,7 @@ import {
 	WaterContextMenuItem,
 	WaterContextMenuTrigger,
 	WaterDialog,
+	WaterInput,
 	WaterMenu,
 	WaterMenuContent,
 	WaterMenuItem,
@@ -13,6 +14,7 @@ import {
 	WaterSearch,
 	WaterSegments,
 	WaterSwitch,
+	WaterTextarea,
 } from "@violet/ui";
 import { WaterRow } from "@violet/ui/water-row";
 
@@ -28,6 +30,8 @@ export function WaterConsumer() {
 		<h1>新外观组件</h1>
 		<section aria-label="列表" style={{ maxWidth: "22rem" }}>
 			<WaterSearch aria-label="搜索" placeholder="搜索" value={query} onValueChange={setQuery} />
+			<WaterInput aria-label="名称" placeholder="名称" />
+			<WaterTextarea aria-label="简介" placeholder="简介" />
 			<WaterSegments<Filter> label="类型" value={filter} onValueChange={setFilter} segments={[{ value: "all", label: "全部" }, { value: "unread", label: "未读" }]} />
 			{["书房", "茶会"].filter((name) => name.includes(query)).map((name) => (
 				<WaterRow key={name} title={name} meta="12:30" detail="晚安" aria-current={current === name ? "true" : undefined} onClick={() => setCurrent(name)} />

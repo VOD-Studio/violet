@@ -1,5 +1,6 @@
 import type { ReactionItem } from "./types";
 
+/** 读屏名称：表情名、人数和你有没有回应。 */
 export function reactionLabel(item: ReactionItem) {
 	const label = `${item.name}，${item.count} 人`;
 	if (item.self) {
@@ -8,6 +9,7 @@ export function reactionLabel(item: ReactionItem) {
 	return label;
 }
 
+/** 谁回应了：先写「你」，再写至多两个名字，其余给人数。 */
 export function reactionPeople(item: ReactionItem) {
 	const names: string[] = [];
 	const others = Math.max(0, item.count - Number(item.self));
@@ -41,12 +43,5 @@ export function isTextEmoji(content: unknown) {
 		typeof content === "string" &&
 		content.length > 2 &&
 		!/\p{Extended_Pictographic}/u.test(content)
-	);
-}
-
-export function reducedMotion(element: HTMLElement) {
-	return Boolean(
-		element.closest('[data-motion="reduce"]') ||
-			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
 	);
 }

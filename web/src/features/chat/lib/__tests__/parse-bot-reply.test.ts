@@ -6,7 +6,29 @@ const full: BotReply = {
 	status: "thinking",
 	revision: 3,
 	updated_at: "2026-12-24T00:00:00Z",
+	model: "某模型",
+	tokens: 1200,
+	duration_ms: 3000,
+	stoppable: true,
+	stopped_by_user: true,
+	problem: "没连上",
+	choices: [{ title: "周六", detail: "人少" }],
+	approval: { id: "a", title: "推送", command: "git push", expires_at: "2026-12-24T00:01:00Z" },
+	picks: {
+		compare: ["人均"],
+		items: [{ kind: "place", title: "小食堂", url: "https://a.example", values: ["22"] }],
+	},
 	tool_calls: [
+		{
+			id: "r",
+			name: "跑测试",
+			icon: "run",
+			status: "completed",
+			output: "ok",
+			omitted: 4,
+			files: [{ path: "a.go", added: 1, removed: 0, diff: "+x" }],
+			plan: [{ title: "先看" }, { title: "再改", status: "running" }],
+		},
 		{
 			id: "t",
 			kind: "think",
@@ -37,6 +59,16 @@ it("推送里的每一项都留下来", () => {
 
 it("丢掉格式不对的内容", () => {
 	expect(parseBotReply({ ...full, status: "unknown" })).toBeUndefined();
+	const odd = parseBotReply({
+		...full,
+		tokens: "多",
+		choices: "周六",
+		approval: { id: "a" },
+		picks: { items: [{ kind: "gadget", title: "灯", url: "javascript:alert(1)" }, null] },
+	});
+	expect(odd).toMatchObject({ picks: { items: [{ kind: "thing", title: "灯" }] } });
+	expect(odd?.picks?.items[0].url).toBeUndefined();
+	expect([odd?.tokens, odd?.choices, odd?.approval]).toEqual([undefined, undefined, undefined]);
 	const [call] =
 		parseBotReply({
 			...full,

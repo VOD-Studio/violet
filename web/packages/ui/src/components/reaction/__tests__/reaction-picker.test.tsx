@@ -1,5 +1,4 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type EmojiPickerItem, EmojiPickerPanel } from "../../emoji-picker";
 import { ReactionBar } from "..";
@@ -13,11 +12,8 @@ const recent: EmojiPickerItem[] = Array.from({ length: 10 }, (_, index) => ({
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
 function FullPicker({ close, onSelect }: { close: () => void; onSelect: (id: string) => void }) {
-	const [group, setGroup] = useState("faces");
 	return (
 		<EmojiPickerPanel
-			activeGroup={group}
-			onGroupChange={setGroup}
 			groups={[
 				{
 					id: "faces",
@@ -139,10 +135,7 @@ describe("ReactionBar 添加与键盘", () => {
 		expect(screen.getAllByRole("dialog")).toHaveLength(1);
 		expect(screen.getByRole("dialog", { name: "选择回应" }).id).toBe(controls);
 		expect(screen.queryByRole("toolbar")).toBeNull();
-		const grid = screen.getByRole("listbox");
-		act(() => grid.focus());
-		fireEvent.keyDown(grid, { key: "Home" });
-		fireEvent.keyDown(grid, { key: "Enter" });
+		fireEvent.click(screen.getByRole("button", { name: "表情0" }));
 		expect(onSelect).toHaveBeenCalledExactlyOnceWith("system:0");
 		expect(add.getAttribute("aria-expanded")).toBe("false");
 		expect(screen.queryByRole("toolbar")).toBeNull();
@@ -184,7 +177,7 @@ describe("ReactionBar 添加与键盘", () => {
 		fireEvent.click(more);
 		const picker = screen.getByRole("dialog", { name: "选择回应" });
 		expect(messages.contains(picker)).toBe(false);
-		const option = within(picker).getByRole("option", { name: "表情0" });
+		const option = within(picker).getByRole("button", { name: "表情0" });
 		fireEvent.pointerDown(option);
 		fireEvent.click(option);
 		expect(onSelect).toHaveBeenCalledExactlyOnceWith("system:0");
@@ -219,7 +212,7 @@ describe("ReactionBar 添加与键盘", () => {
 		expect(screen.getByRole("tab", { name: "动物" }).getAttribute("aria-selected")).toBe(
 			"true",
 		);
-		expect(screen.getByRole("option", { name: "猫咪" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "猫咪" })).toBeTruthy();
 	});
 
 	it("请求禁用期间关闭已打开面板，不允许旧快捷操作继续触发", () => {

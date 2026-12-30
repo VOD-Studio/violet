@@ -1,0 +1,1 @@
+ALTER TABLE chat_bots ALTER COLUMN show_thinking SET DEFAULT FALSE;

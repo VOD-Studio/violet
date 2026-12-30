@@ -341,6 +341,7 @@ vi.mock("../api/queries", () => ({
 	useChatReadPositions: () => ({ data: mockPositions }),
 }));
 
+import { ChatAvatar } from "../ChatAvatar";
 import { ChatWorkspace } from "../ChatWorkspace";
 import { ConversationPanel } from "../ConversationPanel";
 
@@ -649,10 +650,17 @@ describe("ChatWorkspace", () => {
 	});
 
 	it("聊天用户头像链接到对应的公开个人主页", () => {
-		render(<ChatWorkspace />, { wrapper: createWrapper() });
-
-		const profileLinks = screen.getAllByRole("link", { name: "dfy 的个人主页" });
-		expect(profileLinks[0]?.getAttribute("href")).toBe("/users/dfy");
+		render(
+			<ChatAvatar
+				user={{ id: "u_dfy", username: "dfy", display_name: "dfy", avatar_url: "" }}
+			/>,
+			{
+				wrapper: createWrapper(),
+			},
+		);
+		expect(screen.getByRole("link", { name: "dfy 的个人主页" }).getAttribute("href")).toBe(
+			"/users/dfy",
+		);
 	});
 
 	function renderRoom() {
@@ -889,7 +897,7 @@ describe("ChatWorkspace", () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
 		fireEvent.click(screen.getByRole("button", { name: "消息操作" }));
-		fireEvent.click(await screen.findByRole("menuitem", { name: "回复消息" }));
+		fireEvent.click(await screen.findByRole("menuitem", { name: "回复" }));
 		await screen.findByRole("button", { name: "取消回复" });
 		fireEvent.input(screen.getByRole("textbox", { name: "消息内容" }), {
 			target: { textContent: "这是回复" },
@@ -1086,14 +1094,12 @@ describe("ChatWorkspace", () => {
 	it("从统一搜索结果发起私聊", () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
-		fireEvent.change(screen.getByRole("searchbox", { name: "搜索会话、用户或群聊" }), {
+		fireEvent.change(screen.getByRole("searchbox", { name: "搜索会话和人" }), {
 			target: { value: "alice" },
 		});
 
 		expect(screen.getByText("Alice")).toBeTruthy();
-		const profileLink = screen.getByRole("link", { name: "Alice 的个人主页" });
-		expect(profileLink.getAttribute("href")).toBe("/users/alice");
-		fireEvent.click(screen.getByRole("button", { name: "发起与Alice的私聊" }));
+		fireEvent.click(screen.getByRole("button", { name: "和 Alice 聊天" }));
 
 		expect(mockCreateMutateAsync).toHaveBeenCalledWith({
 			kind: "direct",
@@ -1104,13 +1110,13 @@ describe("ChatWorkspace", () => {
 	it("从新建对话中选择多个成员创建群聊", async () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
-		fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
-		fireEvent.change(screen.getByRole("searchbox", { name: "搜索成员" }), {
+		fireEvent.click(screen.getByRole("button", { name: "发起聊天" }));
+		fireEvent.change(screen.getByRole("searchbox", { name: "搜名字或用户名" }), {
 			target: { value: "a" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "选择 Alice" }));
-		fireEvent.click(screen.getByRole("button", { name: "选择 Bob" }));
-		fireEvent.click(screen.getByRole("button", { name: "创建群聊" }));
+		fireEvent.click(screen.getByRole("button", { name: /^Alice/ }));
+		fireEvent.click(screen.getByRole("button", { name: /^Bob/ }));
+		fireEvent.click(screen.getByRole("button", { name: "建群，连你 3 个人" }));
 
 		await waitFor(() => {
 			expect(mockCreateMutateAsync).toHaveBeenCalledWith({
@@ -1149,7 +1155,7 @@ describe("ChatWorkspace", () => {
 	it("返回列表再进入会话仍保留未发送正文与引用", async () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 		fireEvent.click(screen.getByRole("button", { name: "消息操作" }));
-		fireEvent.click(await screen.findByRole("menuitem", { name: "回复消息" }));
+		fireEvent.click(await screen.findByRole("menuitem", { name: "回复" }));
 		await screen.findByRole("button", { name: "取消回复" });
 		const editor = screen.getByRole("textbox", { name: "消息内容" });
 		editor.textContent = "尚未发送的草稿";
@@ -1212,7 +1218,7 @@ describe("ChatWorkspace", () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
 		expect(screen.getByTestId("chat-load-older-sentinel")).toBeTruthy();
-		expect(screen.getByText("加载更早的消息…")).toBeTruthy();
+		expect(screen.getByText("正在加载更早的消息")).toBeTruthy();
 	});
 
 	it("历史读完后按消息日期显示分隔，不把建群日期当作消息日期", () => {
@@ -1262,7 +1268,7 @@ describe("ChatWorkspace", () => {
 				{ wrapper: createWrapper() },
 			);
 			const banner = screen.getByRole("status");
-			expect(banner.textContent).toContain("你已被禁言，暂时无法发言");
+			expect(banner.textContent).toContain("你被禁言了");
 			expect(banner.textContent).toContain("请勿刷屏");
 			expect(screen.queryByRole("textbox")).toBeNull();
 		} finally {

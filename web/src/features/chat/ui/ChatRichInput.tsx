@@ -6,6 +6,7 @@ import { isStickerEmoji } from "@features/emojis/model/emoji-catalog";
 import { EmojiPicker } from "@features/emojis/ui/EmojiPicker";
 import { RichTextInput, type RichTextInputProps } from "@shared/ui/rich-text-input/RichTextInput";
 import { useMemo } from "react";
+import { useChatMotion } from "../hooks/use-chat-motion";
 
 interface ChatRichInputProps
 	extends Omit<RichTextInputProps, "emojis" | "active" | "uploadFile" | "renderEmojiPicker"> {
@@ -22,6 +23,7 @@ export function ChatRichInput({
 }: ChatRichInputProps) {
 	const { data: emojiGroups } = useAllEmojis();
 	const emojis = useMemo(() => toInlineEmojis(emojiGroups ?? []), [emojiGroups]);
+	const motion = useChatMotion();
 	const { uploadFile } = useChunkedUpload({ purpose: uploadPurpose, shrinkImages: true });
 	return (
 		<RichTextInput
@@ -31,12 +33,15 @@ export function ChatRichInput({
 			renderEmojiPicker={({ onSelect, ...pickerProps }) => (
 				<EmojiPicker
 					{...pickerProps}
+					align="end"
+					className="chat-lake"
 					shouldCloseOnSelect={(emoji) =>
 						Boolean(onInstantEmoji && isStickerEmoji(emoji)) ||
 						pickerProps.closeOnSelect
 					}
-					onSelect={(emoji) => {
+					onSelect={(emoji, element) => {
 						if (onInstantEmoji && isStickerEmoji(emoji)) {
+							motion?.launchFrom(element);
 							onInstantEmoji(emoji);
 							return;
 						}

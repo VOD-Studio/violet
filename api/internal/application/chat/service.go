@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,11 +53,13 @@ type Service struct {
 	botRepo                 domainchat.BotRepository
 	channelBotOptions       func(context.Context) ([]BotRef, error)
 	localBotCommands        LocalBotCommands
+	botReplyControl         BotReplyControl
 	federatedBotCommands    FederatedBotCommands
 	botCommandsMu           sync.Mutex
 	botCommandsCache        map[botCommandsKey]*botCommandsEntry
 	observer                MessageObserver
 	channels                domainchat.ChannelRepository
+	rooms                   domainchat.RoomRepository
 	presence                PresenceReader
 	settings                domainchat.UserSettingsRepository
 	presenceMu              sync.Mutex
@@ -68,6 +71,7 @@ type Service struct {
 	federationMedia         func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
 	federationMediaBatch    func(context.Context, uuid.UUID, []uuid.UUID) (map[uuid.UUID][]v1.MediaItem, error)
 	federationReactionMedia func(context.Context, uuid.UUID, uuid.UUID, string) (v1.MediaItem, bool, error)
+	federationAction        func(context.Context, uuid.UUID, uuid.UUID, FederationRichAction) ([]domainchat.Event, error)
 	federationPoll          func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 	federationCard          func(context.Context, uuid.UUID, uuid.UUID) (*FederationCard, error)
 	asyncPush               bool
@@ -183,6 +187,8 @@ type SendMessageInput struct {
 	ReplyToID domainshared.ID
 	// IdempotencyKey 客户端发送幂等键。
 	IdempotencyKey string
+	// sameTurn 与上一条是同一次操作，慢速模式不再计时。
+	sameTurn bool
 }
 
 // EditMessageInput 编辑消息入参。
@@ -276,6 +282,13 @@ type BotToolCallDTO struct {
 	Sources []domainchat.BotSource `json:"sources,omitempty"`
 	// Tasks 分给几个助手同时去做的事。
 	Tasks []domainchat.BotStepTask `json:"tasks,omitempty"`
+	// Plan 是这一步列出的计划。
+	Plan []domainchat.BotPlanItem `json:"plan,omitempty"`
+	// Output 是命令输出的末尾，Omitted 是前面省略的行数。
+	Output  string `json:"output,omitempty"`
+	Omitted int    `json:"omitted,omitempty"`
+	// Files 是这一步改动的文件。
+	Files []domainchat.BotFileChange `json:"files,omitempty"`
 	// Status running、completed 或 failed；已存记录恒有值。
 	Status string `json:"status"`
 	// Arguments 调用参数原文。
@@ -295,8 +308,25 @@ type BotReplyDTO struct {
 	ThinkingDefaultExpanded bool   `json:"thinking_default_expanded"`
 	// ToolCalls 工具调用累计快照；为空时省略。
 	ToolCalls []BotToolCallDTO `json:"tool_calls,omitempty"`
-	Revision  int64            `json:"revision"`
-	UpdatedAt string           `json:"updated_at"`
+	// Model 与 Tokens 是用的模型和用量，MofuBot 没有给出时省略。
+	Model  string `json:"model,omitempty"`
+	Tokens int64  `json:"tokens,omitempty"`
+	// DurationMS 一共用了多久，没有给出时省略。
+	DurationMS int64 `json:"duration_ms,omitempty"`
+	// Stoppable 表示还在写，并且写它的服务接受停下。
+	Stoppable bool `json:"stoppable,omitempty"`
+	// StoppedByUser 表示是有人让它停下的。
+	StoppedByUser bool `json:"stopped_by_user,omitempty"`
+	// Problem 没有写完的原因。
+	Problem string `json:"problem,omitempty"`
+	// Choices 是反问时给出的现成答案。
+	Choices []domainchat.BotChoice `json:"choices,omitempty"`
+	// Approval 是正在等提出要求的人同意的一件事。
+	Approval *domainchat.BotApproval `json:"approval,omitempty"`
+	// Picks 是推荐的几样东西。
+	Picks     *domainchat.BotPicks `json:"picks,omitempty"`
+	Revision  int64                `json:"revision"`
+	UpdatedAt string               `json:"updated_at"`
 }
 
 // MediaDTO 图片媒体读模型。
@@ -370,8 +400,8 @@ type MemberDTO struct {
 
 // MessageDTO 消息读模型。
 type MessageDTO struct {
-	// Poll is set for a Kizuna poll and carries the owner site's current tally.
-	Poll *FederationPoll `json:"poll,omitempty"`
+	// Poll 消息里的投票；不是投票时省略。
+	Poll *PollDTO `json:"poll,omitempty"`
 	// Card is set for a permission request or an action confirmation posted for a bot.
 	Card *FederationCard `json:"card,omitempty"`
 	// ClientMessageID 原始发送幂等键；仅发送者可见，用于合并本地待发送消息。
@@ -403,8 +433,12 @@ type MessageDTO struct {
 	ReplyTo *MessageReferenceDTO `json:"reply_to,omitempty"`
 	// Reactions 消息的聚合表情反应。
 	Reactions []MessageReactionDTO `json:"reactions"`
-	// IsDeleted 是否已被管理员删除。
+	// ForwardedFrom 转发来源的最初作者；不是转发或没带来源时省略。
+	ForwardedFrom *UserDTO `json:"forwarded_from,omitempty"`
+	// IsDeleted 是否已撤回或被管理员删除。
 	IsDeleted bool `json:"is_deleted"`
+	// IsRecalled 是否由发送者自己撤回。
+	IsRecalled bool `json:"is_recalled,omitempty"`
 	// DeletedAt 删除时间。
 	DeletedAt *string `json:"deleted_at,omitempty"`
 	// EditedAt 最后编辑时间；空值表示从未编辑。
@@ -442,8 +476,10 @@ type MessageReferenceDTO struct {
 	Content string `json:"content,omitempty"`
 	// Media 被引用图片的首图媒体预览。
 	Media *MediaDTO `json:"media,omitempty"`
-	// IsDeleted 原消息是否已被管理员删除。
+	// IsDeleted 原消息是否已撤回或被管理员删除。
 	IsDeleted bool `json:"is_deleted"`
+	// IsRecalled 原消息是否由发送者自己撤回。
+	IsRecalled bool `json:"is_recalled,omitempty"`
 }
 
 // ConversationDTO 会话读模型。
@@ -460,12 +496,22 @@ type ConversationDTO struct {
 	ArchivedAt *string `json:"archived_at,omitempty"`
 	// Owner 房主资料。
 	Owner UserDTO `json:"owner"`
+	// OnlyAdminsSpeak 房间里只有房主、房管和自动账号能发言与点回应。
+	OnlyAdminsSpeak bool `json:"only_admins_speak"`
+	// SlowModeSeconds 普通成员两次发言之间至少隔这么多秒，0 为不限。
+	SlowModeSeconds int `json:"slow_mode_seconds"`
+	// JoinApproval 普通成员邀请的人要等房主或房管同意。
+	JoinApproval bool `json:"join_approval"`
+	// Removed 当前用户被移出后只能翻之前的消息；仍是成员时省略。
+	Removed *RemovedDTO `json:"removed,omitempty"`
 	// Members 当前有效成员。
 	Members []MemberDTO `json:"members,omitempty"`
 	// LastMessage 最近一条消息。
 	LastMessage *MessageDTO `json:"last_message,omitempty"`
 	// UnreadCount 当前用户未读数。
 	UnreadCount int64 `json:"unread_count"`
+	// IsPinned 当前用户是否把会话置顶。
+	IsPinned bool `json:"is_pinned"`
 	// UnreadMentionCount 当前用户未读消息中提及自己（含 @所有人）的条数。
 	UnreadMentionCount int64 `json:"unread_mention_count"`
 	// CreatedAt 创建时间。
@@ -527,7 +573,7 @@ func (s *Service) ListConversations(ctx context.Context, userID domainshared.ID,
 	result.Items = items
 	if result.HasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		result.NextCursor = encodeConversationCursor(domainchat.ConversationCursor{UpdatedAt: last.UpdatedAt, ID: last.ID()})
+		result.NextCursor = encodeConversationCursor(domainchat.ConversationCursor{Pinned: items[len(items)-1].IsPinned, UpdatedAt: last.UpdatedAt, ID: last.ID()})
 	}
 	return result, nil
 }
@@ -563,6 +609,12 @@ func (s *Service) CreateConversation(ctx context.Context, in CreateConversationI
 		if len(participants) == 0 {
 			return ConversationDTO{}, domainshared.BadRequest("房间至少需要一名其他成员")
 		}
+	case domainchat.ConversationSaved:
+		saved, err := s.SavedConversation(ctx, in.UserID)
+		if err != nil {
+			return ConversationDTO{}, err
+		}
+		return s.conversationDTO(ctx, saved, in.UserID, true)
 	default:
 		return ConversationDTO{}, domainshared.BadRequest("非法会话类型")
 	}
@@ -625,7 +677,7 @@ func (s *Service) CreateConversation(ctx context.Context, in CreateConversationI
 
 // GetConversation 获取当前用户可见的会话详情。
 func (s *Service) GetConversation(ctx context.Context, userID, conversationID domainshared.ID) (ConversationDTO, error) {
-	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
+	conversation, err := s.readableConversation(ctx, conversationID, userID)
 	if err != nil {
 		return ConversationDTO{}, err
 	}
@@ -657,56 +709,43 @@ func (s *Service) RenameConversation(ctx context.Context, in RenameConversationI
 	return s.conversationDTO(ctx, conversation, in.UserID, true)
 }
 
-// InviteMember 邀请成员加入房间；邀请成功即加入，通知作为提醒。
-func (s *Service) InviteMember(ctx context.Context, userID, conversationID, inviteeID domainshared.ID) error {
+// InviteMember 邀请成员加入房间，直接加入并收到提醒；房间要先同意时，普通成员的邀请改为等待
+// 房主或房管处理，pending 为 true。
+func (s *Service) InviteMember(ctx context.Context, userID, conversationID, inviteeID domainshared.ID) (pending bool, err error) {
 	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if conversation.Kind() == domainchat.ConversationChannel {
-		return domainchat.ErrChannelManaged
+		return false, domainchat.ErrChannelManaged
 	}
 	if conversation.Kind() != domainchat.ConversationRoom {
-		return domainshared.BadRequest("私聊不能邀请成员")
+		return false, domainshared.BadRequest("私聊不能邀请成员")
 	}
-	if _, err := s.repo.FindMember(ctx, conversationID, userID); err != nil {
-		return err
+	inviter, err := s.repo.FindMember(ctx, conversationID, userID)
+	if err != nil {
+		return false, err
 	}
 	invitee, err := s.users.FindByID(ctx, inviteeID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if inviteeID.Equal(userID) {
-		return domainshared.BadRequest("不能邀请自己")
+		return false, domainshared.BadRequest("不能邀请自己")
 	}
 	if invitee.IsShadow() {
-		return domainshared.Forbidden("远端用户须通过联邦房间邀请")
+		return false, domainshared.Forbidden("远端用户须通过联邦房间邀请")
 	}
 	if err := s.requireWritableFederationRoom(ctx, conversationID); err != nil {
-		return err
+		return false, err
 	}
-	if err := s.repo.SaveMember(domainchat.WithFederationActor(ctx, userID), mustMember(conversationID, inviteeID, domainchat.MemberMember, s.now())); err != nil {
-		return err
+	if existing, err := s.repo.FindMember(ctx, conversationID, inviteeID); err == nil && existing.IsActive() {
+		return false, domainshared.Conflict("对方已经在房间里了")
 	}
-	if err := s.saveSystemMessage(ctx, conversationID, userID, userToDTO(invitee).DisplayName+"已加入群聊"); err != nil {
-		return err
+	if conversation.Rules().JoinApproval && !inviter.Role().IsAdmin() {
+		return true, s.requestJoin(ctx, conversationID, userID, inviteeID)
 	}
-	members, err := s.repo.ListMembers(ctx, conversationID, false)
-	if err != nil {
-		return err
-	}
-	recipients := memberIDs(members)
-	events, err := s.repo.SaveEvent(ctx, []domainshared.ID{inviteeID}, domainchat.EventRoomInvited, map[string]any{"conversation_id": conversationID.String()})
-	if err != nil {
-		return err
-	}
-	s.publishRoomInvites(ctx, conversation, userID, []domainshared.ID{inviteeID})
-	changed, err := s.repo.SaveEvent(ctx, recipients, domainchat.EventMemberChanged, map[string]any{"conversation_id": conversationID.String(), "user_id": inviteeID.String()})
-	if err != nil {
-		return err
-	}
-	s.notifyEvents(ctx, append(events, changed...))
-	return nil
+	return false, s.admitMember(ctx, conversation, userID, userID, invitee)
 }
 
 func (s *Service) publishRoomInvites(ctx context.Context, conversation *domainchat.Conversation, inviterID domainshared.ID, inviteeIDs []domainshared.ID) {
@@ -740,8 +779,9 @@ func (s *Service) publishChannelMentions(ctx context.Context, conversation *doma
 	}
 }
 
-// RemoveMember 房主或房间管理员移除成员。
-func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targetID domainshared.ID) error {
+// RemoveMember 房主或房间管理员移出成员。被移出的人还能翻之前的消息，直到自己从列表拿掉。
+func (s *Service) RemoveMember(ctx context.Context, in RemoveMemberInput) error {
+	userID, conversationID, targetID := in.ActorID, in.ConversationID, in.TargetUserID
 	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
 	if err != nil {
 		return err
@@ -776,8 +816,20 @@ func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targ
 	if err := s.requireAuthoritativeFederationRoom(ctx, conversationID); err != nil {
 		return err
 	}
-	if err := s.repo.RemoveMember(domainchat.WithFederationActor(ctx, userID), conversationID, targetID, s.now()); err != nil {
+	if in.Ban && (target.IsShadow() || target.IsBot()) {
+		return domainshared.BadRequest("只有本站的成员能加进不能再加入的名单")
+	}
+	if err := s.repo.RemoveMember(ctx, domainchat.RemoveMemberInput{
+		ConversationID: conversationID, UserID: targetID, ActorID: userID,
+		KeepReadable: !target.IsBot() && !target.IsShadow(), Ban: in.Ban, At: s.now(),
+	}); err != nil {
 		return err
+	}
+	s.logRoom(ctx, conversationID, userID, domainchat.RoomActionRemove, &targetID, removalDetail(in))
+	if in.ClearMessages {
+		if err := s.clearMessages(ctx, conversationID, targetID, userID); err != nil {
+			return err
+		}
 	}
 	if err := s.saveSystemMessage(ctx, conversationID, userID, userToDTO(target).DisplayName+"已被移出群聊"); err != nil {
 		return err
@@ -808,8 +860,15 @@ func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targ
 // LeaveConversation 当前用户离开会话；房主离开时先把房主职责转给最早加入的成员。
 func (s *Service) LeaveConversation(ctx context.Context, userID, conversationID domainshared.ID) error {
 	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
+	if s.rooms != nil && errors.Is(err, domainchat.ErrConversationNotFound) {
+		// 已经被移出，离开就是把它从自己的列表拿掉。
+		return s.rooms.DismissRemoved(ctx, conversationID, userID)
+	}
 	if err != nil {
 		return err
+	}
+	if conversation.Kind() == domainchat.ConversationSaved {
+		return domainshared.BadRequest("收藏不能离开")
 	}
 	member, err := s.repo.FindMember(ctx, conversationID, userID)
 	if err != nil {
@@ -854,7 +913,7 @@ func (s *Service) LeaveConversation(ctx context.Context, userID, conversationID 
 			return err
 		}
 	}
-	if err := s.repo.LeaveMember(domainchat.WithFederationActor(ctx, userID), conversationID, userID, now); err != nil {
+	if err := s.repo.LeaveMember(domainchat.WithFederationActor(ctx, userID), conversationID, userID, member.Role(), now); err != nil {
 		return err
 	}
 	leaverName := userToDTO(leaver).DisplayName
@@ -881,14 +940,15 @@ func (s *Service) LeaveConversation(ctx context.Context, userID, conversationID 
 
 // ListMembers 列出当前会话成员。
 func (s *Service) ListMembers(ctx context.Context, userID, conversationID domainshared.ID) ([]MemberDTO, error) {
-	if _, err := s.repo.FindByIDForMember(ctx, conversationID, userID); err != nil {
+	conversation, err := s.readableConversation(ctx, conversationID, userID)
+	if err != nil {
 		return nil, err
 	}
 	members, err := s.repo.ListMembers(ctx, conversationID, false)
 	if err != nil {
 		return nil, err
 	}
-	return s.membersToDTO(ctx, members, userID)
+	return s.membersToDTO(ctx, readableMembers(conversation, members), userID)
 }
 
 // SetConversationMuted 设置当前用户的会话通知静音状态。
@@ -980,7 +1040,11 @@ func (s *Service) validateMessageReactionTarget(ctx context.Context, userID, con
 	if s.reactions == nil {
 		return nil, nil, domainshared.Internal("聊天消息反应未配置", nil)
 	}
-	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
+	find := s.readableConversation
+	if write {
+		find = s.repo.FindByIDForMember
+	}
+	conversation, err := find(ctx, conversationID, userID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -988,13 +1052,16 @@ func (s *Service) validateMessageReactionTarget(ctx context.Context, userID, con
 		return nil, nil, domainchat.ErrChannelArchived
 	}
 	if write {
-		if err := s.ensureMemberNotSilenced(ctx, conversationID, userID); err != nil {
+		if err := s.ensureMaySpeak(ctx, conversation, userID); err != nil {
 			return nil, nil, err
 		}
 	}
 	message, err := s.repo.FindMessage(ctx, conversationID, messageID)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !conversation.Shows(message) {
+		return nil, nil, domainchat.ErrMessageNotFound
 	}
 	if message.DeletedAt() != nil || message.Type() == domainchat.MessageSystem {
 		return nil, nil, domainshared.BadRequest("该消息不支持表情")
@@ -1020,14 +1087,15 @@ func (s *Service) publishMessageReactionUpdated(ctx context.Context, conversatio
 
 // ListMessages 列出消息历史。
 func (s *Service) ListMessages(ctx context.Context, userID, conversationID domainshared.ID, cursorValue string, limit int) (ListResult[MessageDTO], error) {
-	if _, err := s.repo.FindByIDForMember(ctx, conversationID, userID); err != nil {
+	conversation, err := s.readableConversation(ctx, conversationID, userID)
+	if err != nil {
 		return ListResult[MessageDTO]{}, err
 	}
 	cursor, err := decodeMessageCursor(cursorValue)
 	if err != nil {
 		return ListResult[MessageDTO]{}, err
 	}
-	return s.listMessagePage(ctx, userID, conversationID, cursor, limit)
+	return s.listMessagePage(ctx, userID, conversationID, cursorFor(conversation, cursor), limit)
 }
 
 // listMessagePage 读取一页消息；调用方负责判定查看者能否读这个会话。
@@ -1037,6 +1105,11 @@ func (s *Service) listMessagePage(ctx context.Context, userID, conversationID do
 	if err != nil {
 		return ListResult[MessageDTO]{}, err
 	}
+	return s.messagePage(ctx, userID, conversationID, rows, limit)
+}
+
+// messagePage 把多取了一条的查询结果组装成一页消息。
+func (s *Service) messagePage(ctx context.Context, userID, conversationID domainshared.ID, rows []*domainchat.Message, limit int) (ListResult[MessageDTO], error) {
 	result := ListResult[MessageDTO]{Items: make([]MessageDTO, 0, min(len(rows), limit))}
 	if len(rows) > limit {
 		result.HasMore = true
@@ -1085,6 +1158,12 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	}
 	if err := s.requireWritableFederationRoom(ctx, in.ConversationID); err != nil {
 		return MessageDTO{}, err
+	}
+	if !in.sameTurn {
+		var err error
+		if ctx, err = s.ensureTurn(ctx, conversation, in.UserID); err != nil {
+			return MessageDTO{}, err
+		}
 	}
 	var replyToID *domainshared.ID
 	if !in.ReplyToID.IsZero() {
@@ -1155,20 +1234,23 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	if err != nil {
 		return MessageDTO{}, err
 	}
-	members, err := s.repo.ListMembers(ctx, in.ConversationID, false)
+	return s.deliverMessage(ctx, conversation, message, files, mentioned)
+}
+
+// deliverMessage 保存构造好的新消息并通知成员；files 是消息引用的媒体，mentioned 是正文提到的成员。
+func (s *Service) deliverMessage(ctx context.Context, conversation *domainchat.Conversation, message *domainchat.Message, files []*domainupload.File, mentioned []domainshared.ID) (MessageDTO, error) {
+	members, err := s.repo.ListMembers(ctx, message.ConversationID(), false)
 	if err != nil {
 		return MessageDTO{}, err
 	}
-	for _, member := range members {
-		if member.IsActive() && member.UserID().Equal(in.UserID) && member.IsSilenced() {
-			return MessageDTO{}, silencedError(member)
-		}
+	if err := s.refuseSpeaker(ctx, conversation, members, message.SenderID()); err != nil {
+		return MessageDTO{}, err
 	}
 	recipients := memberIDs(members)
 	if hasMentionAll(message.Content()) {
 		mentioned = make([]domainshared.ID, 0, len(members))
 		for _, member := range members {
-			if member.IsActive() && member.UserID() != in.UserID {
+			if member.IsActive() && member.UserID() != message.SenderID() {
 				mentioned = append(mentioned, member.UserID())
 			}
 		}
@@ -1234,12 +1316,12 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 				}
 			}
 		}
-		if existing, findErr := s.repo.FindMessageByIdempotency(ctx, in.ConversationID, in.UserID, in.IdempotencyKey); findErr == nil {
-			return s.messageDTO(ctx, existing, in.UserID)
+		if existing, findErr := s.repo.FindMessageByIdempotency(ctx, message.ConversationID(), message.SenderID(), message.IdempotencyKey()); findErr == nil {
+			return s.messageDTO(ctx, existing, message.SenderID())
 		}
 		return MessageDTO{}, err
 	}
-	dto, dtoErr := s.newMessageDTOWithReadState(ctx, message, in.UserID)
+	dto, dtoErr := s.newMessageDTOWithReadState(ctx, message, message.SenderID())
 	if dtoErr == nil {
 		s.notifyCreatedMessage(ctx, events, message, dto)
 	} else {
@@ -1261,9 +1343,7 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		s.observeMessage(ctx, conversation, message, mentioned)
 		return MessageDTO{}, dtoErr
 	}
-	if s.observer != nil {
-		s.observer.MessageSaved(conversation, dto, mentioned, false)
-	}
+	s.tellObserver(conversation, dto, mentioned, false)
 	return dto, nil
 }
 
@@ -1291,7 +1371,7 @@ func (s *Service) observeMessage(ctx context.Context, conversation *domainchat.C
 		log.Warn().Err(err).Str("message_id", message.ID().String()).Msg("消息快照组装失败")
 		return
 	}
-	s.observer.MessageSaved(conversation, dto, mentioned, false)
+	s.tellObserver(conversation, dto, mentioned, false)
 }
 
 // MarkRead 更新用户在会话中的阅读位置。
@@ -1482,13 +1562,21 @@ func (s *Service) attachReadState(ctx context.Context, dto *MessageDTO, message 
 	return nil
 }
 
-// DeleteMessage 管理员删除违规消息。
-func (s *Service) DeleteMessage(ctx context.Context, adminID, conversationID, messageID domainshared.ID) error {
+// DeleteMessage 撤回自己的消息；canManage 时可以删除任何人的，不必在会话里。
+func (s *Service) DeleteMessage(ctx context.Context, actorID, conversationID, messageID domainshared.ID, canManage bool) error {
+	if !canManage {
+		if _, err := s.repo.FindByIDForMember(ctx, conversationID, actorID); err != nil {
+			return err
+		}
+	}
 	message, err := s.repo.FindMessage(ctx, conversationID, messageID)
 	if err != nil {
 		return err
 	}
-	if err := message.Delete(adminID, s.now()); err != nil {
+	if !canManage && !message.SenderID().Equal(actorID) {
+		return domainshared.Forbidden("只能撤回自己的消息")
+	}
+	if err := message.Delete(actorID, s.now()); err != nil {
 		return err
 	}
 	members, err := s.repo.ListMembers(ctx, conversationID, false)
@@ -1531,7 +1619,7 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	if conversation.IsArchived() {
 		return MessageDTO{}, domainchat.ErrChannelArchived
 	}
-	if err := s.ensureMemberNotSilenced(ctx, in.ConversationID, in.UserID); err != nil {
+	if err := s.ensureMaySpeak(ctx, conversation, in.UserID); err != nil {
 		return MessageDTO{}, err
 	}
 	message, err := s.repo.FindMessage(ctx, in.ConversationID, in.MessageID)
@@ -1541,7 +1629,7 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	if message.SenderID() != in.UserID {
 		return MessageDTO{}, domainshared.Forbidden("只能编辑自己的消息")
 	}
-	if poll, err := s.messageFederationPoll(ctx, message); err != nil {
+	if poll, err := s.messagePoll(ctx, message, in.UserID); err != nil {
 		return MessageDTO{}, err
 	} else if poll != nil {
 		return MessageDTO{}, domainshared.BadRequest("投票可结束或撤回")
@@ -1635,7 +1723,7 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	}
 	dto, err := s.messageDTOWithReadState(ctx, message, in.UserID)
 	if err == nil && s.observer != nil {
-		s.observer.MessageSaved(conversation, dto, nil, true)
+		s.tellObserver(conversation, dto, nil, true)
 	}
 	return dto, err
 }
@@ -1766,6 +1854,7 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 		return ConversationDTO{}, err
 	}
 	dto := ConversationDTO{ID: conversation.ID().String(), Kind: string(conversation.Kind()), Title: conversation.Title(), Description: conversation.Description(), ArchivedAt: formatOptionalTime(conversation.ArchivedAt()), Owner: userToDTO(owner), CreatedAt: conversation.CreatedAt.Format(time.RFC3339Nano), UpdatedAt: conversation.UpdatedAt.Format(time.RFC3339Nano)}
+	s.fillRoomDTO(ctx, &dto, conversation)
 	if s.federationRoom != nil {
 		room, err := s.federationRoom(ctx, conversation.ID().UUID())
 		if err != nil {
@@ -1786,7 +1875,7 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 			dto.UnreadMentionCount = counts[conversation.ID().String()]
 		}
 	}
-	latest, err := s.repo.ListMessages(ctx, conversation.ID(), nil, 1)
+	latest, err := s.repo.ListMessages(ctx, conversation.ID(), cursorFor(conversation, nil), 1)
 	if err != nil {
 		return ConversationDTO{}, err
 	}
@@ -1801,6 +1890,12 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 		members, err := s.repo.ListMembers(ctx, conversation.ID(), false)
 		if err != nil {
 			return ConversationDTO{}, err
+		}
+		members = readableMembers(conversation, members)
+		for _, member := range members {
+			if member.UserID().Equal(userID) {
+				dto.IsPinned = member.PinnedAt() != nil
+			}
 		}
 		dto.Members, err = s.membersToDTO(ctx, members, userID)
 		if err != nil {
@@ -2000,7 +2095,7 @@ func botToolCallDTOs(calls []domainchat.BotToolCall) []BotToolCallDTO {
 	out := make([]BotToolCallDTO, 0, len(calls))
 	for _, call := range calls {
 		out = append(out, BotToolCallDTO{
-			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Tasks: call.Tasks, Status: string(call.Status),
+			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Tasks: call.Tasks, Plan: call.Plan, Output: call.Output, Omitted: call.Omitted, Files: call.Files, Status: string(call.Status),
 			Arguments: call.Arguments, Result: call.Result, Error: call.Error, DurationMS: call.DurationMS,
 		})
 	}
@@ -2633,7 +2728,7 @@ func min(a, b int) int {
 }
 
 func encodeConversationCursor(cursor domainchat.ConversationCursor) string {
-	raw := cursor.UpdatedAt.UTC().Format(time.RFC3339Nano) + cursorSep + cursor.ID.String()
+	raw := cursor.UpdatedAt.UTC().Format(time.RFC3339Nano) + cursorSep + cursor.ID.String() + cursorSep + strconv.FormatBool(cursor.Pinned)
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }
 
@@ -2646,7 +2741,7 @@ func decodeConversationCursor(value string) (*domainchat.ConversationCursor, err
 		return nil, domainshared.BadRequest("非法的分页游标")
 	}
 	parts := strings.Split(string(raw), cursorSep)
-	if len(parts) != 2 {
+	if len(parts) != 3 {
 		return nil, domainshared.BadRequest("非法的分页游标")
 	}
 	updatedAt, err := time.Parse(time.RFC3339Nano, parts[0])
@@ -2657,7 +2752,11 @@ func decodeConversationCursor(value string) (*domainchat.ConversationCursor, err
 	if err != nil {
 		return nil, domainshared.BadRequest("非法的分页游标")
 	}
-	return &domainchat.ConversationCursor{UpdatedAt: updatedAt, ID: id}, nil
+	pinned, err := strconv.ParseBool(parts[2])
+	if err != nil {
+		return nil, domainshared.BadRequest("非法的分页游标")
+	}
+	return &domainchat.ConversationCursor{Pinned: pinned, UpdatedAt: updatedAt, ID: id}, nil
 }
 
 type contactCursor struct {

@@ -17,7 +17,6 @@ import { EditUserDialog } from "@features/admin-users/ui/EditUserDialog";
 import { InviteDialog } from "@features/admin-users/ui/InviteDialog";
 import { MergeUsersDialog } from "@features/admin-users/ui/MergeUsersDialog";
 import { PeopleTabPanel, PeopleTabs, PeopleTabsList } from "@features/admin-users/ui/PeopleTabs";
-import { UserBadgesDialog } from "@features/admin-users/ui/UserBadgesDialog";
 import { UserRoleCell } from "@features/admin-users/ui/UserRoleCell";
 import { UserRowMenu } from "@features/admin-users/ui/UserRowMenu";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
@@ -74,8 +73,6 @@ function AdminUsers() {
 	const [editDialogOpen, setEditDialogOpen] = useState(false);
 	const [editingUser, setEditingUser] = useState<AdminUserDTO | null>(null);
 	const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-	const [badgesDialogOpen, setBadgesDialogOpen] = useState(false);
-	const [badgesUser, setBadgesUser] = useState<AdminUserDTO | null>(null);
 	const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
 	const [mergeTarget, setMergeTarget] = useState<AdminUserDTO | null>(null);
 	const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
@@ -299,10 +296,6 @@ function AdminUsers() {
 							setEditingUser(row);
 							setEditDialogOpen(true);
 						}}
-						onBadges={() => {
-							setBadgesUser(row);
-							setBadgesDialogOpen(true);
-						}}
 						onMerge={() => {
 							setMergeTarget(row);
 							setMergeDialogOpen(true);
@@ -525,15 +518,6 @@ function AdminUsers() {
 					user={editingUser}
 					currentUserId={currentUserId}
 					isOperatorRoot={isOperatorRoot}
-				/>
-			)}
-
-			{/* 聊天徽章授予对话框 */}
-			{badgesUser && (
-				<UserBadgesDialog
-					open={badgesDialogOpen}
-					onOpenChange={setBadgesDialogOpen}
-					user={badgesUser}
 				/>
 			)}
 

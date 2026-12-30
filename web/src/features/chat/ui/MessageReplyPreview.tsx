@@ -26,7 +26,9 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 								? "分享了一首歌曲"
 								: "文本消息";
 	const content = reference.is_deleted
-		? "消息已删除"
+		? reference.is_recalled
+			? "消息已撤回"
+			: "消息已删除"
 		: stripPlaceholdersForPreview(reference.content ?? "").trim() || fallback;
 	const className =
 		"mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-[11px] bg-(--chat-quote,--alpha(var(--foreground)/5%)) px-2.75 py-1.5 text-left text-sm leading-normal text-foreground";

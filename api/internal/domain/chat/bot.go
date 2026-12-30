@@ -134,7 +134,7 @@ type Bot struct {
 	avatarID *domainshared.ID
 	// enabled 是否启用。
 	enabled bool
-	// showThinking 历史回复里的思考内容是否展示给会话成员。
+	// showThinking 思考过程是否展示给会话成员，关闭时步骤里也不留痕迹。默认展示。
 	showThinking bool
 	// thinkingDefaultExpanded 思考内容在会话成员端是否默认展开。
 	thinkingDefaultExpanded bool
@@ -155,6 +155,8 @@ func NewBot(id, userID domainshared.ID, name string, avatarID *domainshared.ID, 
 		name:     name,
 		avatarID: avatarID,
 		enabled:  true,
+
+		showThinking: true,
 	}
 	b.SetID(id)
 	b.CreatedAt = now
@@ -275,7 +277,16 @@ func (b *Bot) SetDescription(description string, now time.Time) error {
 	return nil
 }
 
-// ShowThinking 返回思考内容的展示策略。
+// SetThinking 修改思考过程的展示方式。同值调用是幂等空操作。
+func (b *Bot) SetThinking(show, defaultExpanded bool, now time.Time) {
+	if b.showThinking == show && b.thinkingDefaultExpanded == defaultExpanded {
+		return
+	}
+	b.showThinking, b.thinkingDefaultExpanded = show, defaultExpanded
+	b.UpdatedAt = now
+}
+
+// ShowThinking 返回思考过程的展示策略。
 func (b *Bot) ShowThinking() bool { return b.showThinking }
 
 // ThinkingDefaultExpanded 返回思考内容的默认展开状态。

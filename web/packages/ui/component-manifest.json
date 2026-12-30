@@ -502,6 +502,13 @@
 			"documentation": "web/packages/ui/docs/components/water.md"
 		},
 		{
+			"name": "water-input",
+			"status": "foundation",
+			"entry": "src/components/water-input/index.ts",
+			"css": "src/components/water-input/water-input.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
+		},
+		{
 			"name": "water-menu",
 			"status": "foundation",
 			"entry": "src/components/water-menu/index.ts",

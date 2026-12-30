@@ -22,6 +22,12 @@ const isTyping = (target: EventTarget | null) =>
 	target instanceof HTMLElement &&
 	(target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
+/** 预览上面又开了别的弹窗，按键归它。 */
+export const inOtherDialog = (target: EventTarget | null) => {
+	const dialog = target instanceof Element ? target.closest('[role="dialog"]') : null;
+	return dialog !== null && dialog.getAttribute("aria-label") !== "图片预览";
+};
+
 /**
  * 管理循环导航、图像变换与预览期间的键盘操作。
  *
@@ -161,6 +167,7 @@ export function useImagePreviewControls({
 		const handleKeyDown = (e: KeyboardEvent) => {
 			// 刷新、页面缩放等浏览器快捷键照常使用
 			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			if (inOtherDialog(e.target)) return;
 			if (e.key !== "Escape" && isTyping(e.target)) return;
 			switch (e.key) {
 				case "Escape":

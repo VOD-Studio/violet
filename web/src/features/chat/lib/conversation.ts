@@ -12,8 +12,14 @@ export function isGroupKind(kind: ChatConversation["kind"]): boolean {
 	return kind === "room" || kind === "channel";
 }
 
+/** 能不能发起投票。跨站房间的投票只能由持有房间的站点发起。 */
+export function canStartPoll({ kind, federation }: Pick<ChatConversation, "kind" | "federation">) {
+	return isGroupKind(kind) && (!federation?.federated || federation.role === "owner");
+}
+
 export function conversationLabel(conversation: ChatConversation, currentUserID?: string) {
-	if (conversation.kind === "channel") return `# ${conversation.title}`;
+	if (conversation.kind === "saved") return "收藏";
+	if (conversation.kind === "channel") return `#${conversation.title}`;
 	if (conversation.title) return conversation.title;
 	const participants =
 		conversation.members?.filter((member) => member.user.id !== currentUserID) ?? [];
@@ -41,7 +47,8 @@ export function conversationTargetUser(
 }
 
 export function messagePreview(message: ChatMessage) {
-	if (message.is_deleted) return "消息已删除";
+	if (message.is_deleted) return message.is_recalled ? "撤回了一条消息" : "消息已删除";
+	if (message.poll) return `投票：${message.poll.question}`;
 	if (message.type === "music_share") {
 		return "分享了一首歌曲";
 	}
@@ -122,4 +129,12 @@ export function contentMentionsUser(
 		if (id === "all" || id === target) return true;
 	}
 	return false;
+}
+
+/** 置顶的会话挪到最前面，其余顺序不变。 */
+export function pinnedFirst(conversations: readonly ChatConversation[]): ChatConversation[] {
+	return [
+		...conversations.filter(({ is_pinned }) => is_pinned),
+		...conversations.filter(({ is_pinned }) => !is_pinned),
+	];
 }

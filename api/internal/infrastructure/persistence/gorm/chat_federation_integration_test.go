@@ -85,7 +85,7 @@ func TestChatFederationAccountDeletionAfterLeaving(t *testing.T) {
 		FederationRoomID: "01J9Z8FORMERMEMBER@site-a.example", OwnerDomain: domain, Role: v1.FederationRoleOwner,
 	})
 	require.NoError(t, err)
-	require.NoError(t, rooms.LeaveMember(chat.WithFederationActor(ctx, formerMember), room.ID(), formerMember, time.Now()))
+	require.NoError(t, rooms.LeaveMember(chat.WithFederationActor(ctx, formerMember), room.ID(), formerMember, chat.MemberMember, time.Now()))
 
 	before, err := federation.Outbox(ctx, "", 50, 0)
 	require.NoError(t, err)
@@ -687,17 +687,17 @@ func TestChatFederationBotImageOutbound(t *testing.T) {
 	for i, content := range []string{"可以，它耐阴", ""} {
 		reply, err := chat.NewBotReplyMessage(room.ID(), bot, fmt.Sprintf("bot-reply-%d", i), time.Now(), nil)
 		require.NoError(t, err)
-		require.NoError(t, reply.AdvanceBotReply("", steps, chat.BotReplyThinking, time.Now()))
+		require.NoError(t, reply.AdvanceBotReply(chat.BotReplyUpdate{Content: "", Steps: steps, Status: chat.BotReplyThinking}, time.Now()))
 		_, err = rooms.SaveMessage(ctx, reply, []shared.ID{owner}, nil)
 		require.NoError(t, err)
-		require.NoError(t, reply.AdvanceBotReply("可以，", steps, chat.BotReplyStreaming, time.Now()))
+		require.NoError(t, reply.AdvanceBotReply(chat.BotReplyUpdate{Content: "可以，", Steps: steps, Status: chat.BotReplyStreaming}, time.Now()))
 		_, err = rooms.UpdateBotReply(ctx, reply, nil)
 		require.NoError(t, err)
 		outbox, err = federation.Outbox(ctx, next, 50, 0)
 		require.NoError(t, err)
 		require.Empty(t, outbox.Events)
 
-		require.NoError(t, reply.AdvanceBotReply(content, steps, chat.BotReplyCompleted, time.Now()))
+		require.NoError(t, reply.AdvanceBotReply(chat.BotReplyUpdate{Content: content, Steps: steps, Status: chat.BotReplyCompleted, Details: chat.BotReplyDetails{Model: "模\x00型", Tokens: 12}}, time.Now()))
 		_, err = rooms.UpdateBotReply(ctx, reply, nil)
 		require.NoError(t, err)
 		_, err = rooms.UpdateBotReply(ctx, reply, nil)
@@ -706,6 +706,7 @@ func TestChatFederationBotImageOutbound(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, content, stored.Content())
 		require.Equal(t, chat.BotReplyCompleted, stored.BotReply().Status())
+		require.Equal(t, chat.BotReplyDetails{Model: "模型", Tokens: 12}, stored.BotReply().Details())
 		require.Equal(t, "先查一下", stored.BotReply().ToolCalls()[0].Text)
 		outbox, err = federation.Outbox(ctx, next, 50, 0)
 		require.NoError(t, err)

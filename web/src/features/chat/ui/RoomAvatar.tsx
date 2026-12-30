@@ -1,4 +1,4 @@
-import { Avatar, type AvatarSize } from "@violet/ui";
+import { Avatar } from "@violet/ui";
 import { cn } from "cn";
 import { UsersRound } from "lucide-react";
 import { memo, useState } from "react";
@@ -6,10 +6,10 @@ import type { ChatMember, ChatUser } from "../model/types";
 import { avatarFallbackColorClass } from "./ChatAvatar";
 
 export interface RoomAvatarProps {
-	/** 群成员列表，最多取前 4 位拼成圆角方形马赛克头像。 */
+	/** 群成员列表，取前两位叠成一对圆形头像。 */
 	members?: readonly ChatMember[];
 	/** 头像容器边长（px），默认 48。 */
-	size?: Extract<AvatarSize, number>;
+	size?: number;
 	className?: string;
 }
 
@@ -18,7 +18,7 @@ function userInitial(user: ChatUser): string {
 	return Array.from(text)[0]?.toUpperCase() || "?";
 }
 
-function MemberTile({ user, compact }: { user: ChatUser; compact: boolean }) {
+function MemberTile({ user, size }: { user: ChatUser; size: number }) {
 	const [broken, setBroken] = useState(false);
 	if (user.avatar_url && !broken) {
 		return (
@@ -37,60 +37,51 @@ function MemberTile({ user, compact }: { user: ChatUser; compact: boolean }) {
 		<span
 			aria-hidden="true"
 			className={cn(
-				"flex size-full items-center justify-center font-semibold text-primary-foreground select-none",
+				"flex size-full items-center justify-center leading-none font-semibold text-primary-foreground select-none",
 				avatarFallbackColorClass(user.username || user.id),
-				compact ? "text-[10px] leading-none" : "text-xs leading-none",
 			)}
+			style={{ fontSize: Math.round(size * 0.42) }}
 		>
 			{userInitial(user)}
 		</span>
 	);
 }
 
-/**
- * 群聊圆角方形拼接头像：最多展示 4 位成员，按 1 / 2 / 3（左大右二）/ 4（2×2）铺满画幅，
- * 避免圆形外框裁切九宫格边角造成的杂乱观感；无成员时回退群组图标。
- */
+/** 群聊头像：两位成员的圆头像错开叠在一起；只有一位时就是一个圆，没有成员时回退群组图标。 */
 export const RoomAvatar = memo(function RoomAvatar({
 	members = [],
 	size = 48,
 	className,
 }: RoomAvatarProps) {
 	if (members.length === 0) {
-		return <Avatar size={size} icon={<UsersRound className="size-5" />} alt="" />;
+		return (
+			<Avatar
+				size={48}
+				style={{ width: size, height: size }}
+				icon={<UsersRound className="size-5" />}
+				alt=""
+			/>
+		);
 	}
-
-	const items = members.slice(0, 4);
-	const count = items.length;
-	const single = count === 1;
-	const compact = count >= 3;
-
+	const pair = members.slice(0, 2);
+	const diameter = pair.length === 1 ? size : Math.round(size * 0.66);
 	return (
 		<span
 			aria-hidden="true"
 			data-room-avatar=""
 			style={{ width: size, height: size }}
-			className={cn(
-				"inline-grid shrink-0 overflow-hidden rounded-xl bg-secondary/80 ring-1 ring-inset ring-border/60",
-				single ? "grid-cols-1 grid-rows-1 p-0" : "gap-0.5 p-0.5",
-				count === 2 && "grid-cols-2 grid-rows-1",
-				count >= 3 && "grid-cols-2 grid-rows-2",
-				className,
-			)}
+			className={cn("relative block shrink-0", className)}
 		>
-			{items.map((member, index) => (
+			{pair.map((member, index) => (
 				<span
 					key={member.user.id}
+					style={{ width: diameter, height: diameter }}
 					className={cn(
-						"block size-full overflow-hidden",
-						single ? "rounded-xl" : "rounded-sm",
-						count === 3 && index === 0 && "row-span-2",
+						"absolute overflow-hidden rounded-full",
+						index === 0 ? "top-0 left-0" : "right-0 bottom-0",
 					)}
 				>
-					<MemberTile
-						user={member.user}
-						compact={compact && !(count === 3 && index === 0)}
-					/>
+					<MemberTile user={member.user} size={diameter} />
 				</span>
 			))}
 		</span>

@@ -35,3 +35,24 @@ export function composerNeck(split: number, width: number) {
 	const arc = `A${n(bend)} ${n(bend)} 0 0 0`;
 	return `M${n(left + dx)} ${n(r - dy)}${arc} ${n(right - dx)} ${n(r - dy)}V${n(r + dy)}${arc} ${n(left + dx)} ${n(r + dy)}Z`;
 }
+
+/**
+ * 消息飞出去时输入栏上沿鼓起的一块。
+ *
+ * @param height - 鼓多高，回弹时可为负，此时不画
+ * @param at - 鼓在离左边多远的地方
+ * @param width - 输入栏的宽度
+ */
+export function composerBump(height: number, at: number, width: number) {
+	if (height < 0.3) return "";
+	const from = COMPOSER_RADIUS;
+	const to = width - COMPOSER_RADIUS;
+	const center = Math.min(to - 60, Math.max(from + 60, at));
+	const n = (value: number) => Math.round(value * 100) / 100;
+	let edge = "";
+	for (let step = -20; step <= 20; step++) {
+		const x = center + step * 7;
+		if (x > from && x < to) edge += `L${n(x)} ${n(-height * Math.exp(-((step / 7.2) ** 2)))}`;
+	}
+	return `M${from} 2${edge}L${n(to)} 2Z`;
+}

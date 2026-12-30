@@ -1,9 +1,4 @@
-import type {
-	AppearanceAsset,
-	AvatarFrameAsset,
-	BubbleThemeAsset,
-	ChatAppearance,
-} from "./appearance";
+import type { AppearanceAsset, AvatarFrameAsset, BubbleTheme, ChatAppearance } from "./appearance";
 
 /** 不可变兜底:新用户、未知或已下架主题一律回到原始样式。 */
 export const EMPTY_APPEARANCE: Readonly<ChatAppearance> = Object.freeze({
@@ -13,18 +8,13 @@ export const EMPTY_APPEARANCE: Readonly<ChatAppearance> = Object.freeze({
 	badge_ids: [],
 });
 
-/** 空 ID 的既有默认样式继续表示季节;不迁移或替换用户已选主题。 */
-export const BASIC_BUBBLE_THEMES = [
-	{ id: "", name: "季节" },
-	{ id: "basic-ink", name: "墨色" },
-	{ id: "basic-paper", name: "纸片" },
-	{ id: "basic-washi", name: "和纸" },
-] as const;
-
-/** 基础款与贴图款使用同一个服务端 bubble_theme_id 字段。 */
-export const BASIC_BUBBLE_BY_ID = new Map<string, (typeof BASIC_BUBBLE_THEMES)[number]>(
-	BASIC_BUBBLE_THEMES.map((item) => [item.id, item]),
-);
+/** 没有角饰的几种气泡，只换水的颜色；空 ID 是默认的湖水。 */
+const BASIC_BUBBLE_THEMES: readonly BubbleTheme[] = [
+	{ id: "", name: "湖水" },
+	{ id: "basic-ink", name: "墨色", fill: "#243640", ink: "#ffffff" },
+	{ id: "basic-paper", name: "纸片", fill: "#ffffff", ink: "#1b2a31" },
+	{ id: "basic-washi", name: "和纸", fill: "#f1e8d8", ink: "#3f372a" },
+];
 
 /** 已核对 RUA 头像框;ID 须与服务端目录保持同步。 */
 export const AVATAR_FRAMES: readonly AvatarFrameAsset[] = [
@@ -202,115 +192,92 @@ export const AVATAR_CHARMS: readonly AppearanceAsset[] = [
 	},
 ];
 
-/** 已核对 RUA 气泡主题;ID 须与服务端目录保持同步。 */
-export const BUBBLE_THEMES: readonly BubbleThemeAsset[] = [
+/** 全部气泡，按选择时的顺序；ID 须与服务端目录保持同步。 */
+export const BUBBLE_THEMES: readonly BubbleTheme[] = [
+	...BASIC_BUBBLE_THEMES,
 	{
 		id: "game-night",
 		name: "夜间联机",
-		image: "/chat-appearance/bubbles/game-night/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/game-night/ornament.png",
 		ink: "#f0f3ff",
 		fill: "#343c58",
-		slice: 48,
 	},
 	{
 		id: "ivory-lace",
 		name: "珍珠蕾丝",
-		image: "/chat-appearance/bubbles/ivory-lace/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/ivory-lace/ornament.png",
 		ink: "#49424e",
 		fill: "#fffefc",
-		slice: 48,
 	},
 	{
 		id: "library-page",
 		name: "书页留白",
-		image: "/chat-appearance/bubbles/library-page/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/library-page/ornament.png",
 		ink: "#4d413d",
 		fill: "#fffaf0",
-		slice: 48,
 	},
 	{
 		id: "moon-letter",
 		name: "月光信笺",
-		image: "/chat-appearance/bubbles/moon-letter/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/moon-letter/ornament.png",
 		ink: "#443949",
 		fill: "#fffdf8",
-		slice: 48,
 	},
 	{
 		id: "navy-ribbon",
 		name: "缎带私语",
-		image: "/chat-appearance/bubbles/navy-ribbon/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/navy-ribbon/ornament.png",
 		ink: "#353b57",
 		fill: "#fdfbff",
-		slice: 48,
 	},
 	{
 		id: "opal-window",
 		name: "月光石窗",
-		image: "/chat-appearance/bubbles/opal-window/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/opal-window/ornament.png",
 		ink: "#39485b",
 		fill: "#f5fbff",
-		slice: 48,
 	},
 	{
 		id: "sakura-letter",
 		name: "樱色来信",
-		image: "/chat-appearance/bubbles/sakura-letter/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/sakura-letter/ornament.png",
 		ink: "#65414e",
 		fill: "#fffafb",
-		slice: 48,
 	},
 	{
 		id: "sleepy-cat",
 		name: "猫咪软枕",
-		image: "/chat-appearance/bubbles/sleepy-cat/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/sleepy-cat/ornament.png",
 		ink: "#554256",
 		fill: "#fffcfd",
-		slice: 48,
 	},
 	{
 		id: "star-orbit",
 		name: "星轨低语",
-		image: "/chat-appearance/bubbles/star-orbit/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/star-orbit/ornament.png",
 		ink: "#faf2ff",
 		fill: "#393253",
-		slice: 48,
 	},
 	{
 		id: "tea-time",
 		name: "奶油茶会",
-		image: "/chat-appearance/bubbles/tea-time/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/tea-time/ornament.png",
 		ink: "#514033",
 		fill: "#fffcf2",
-		slice: 48,
 	},
 	{
 		id: "velvet-night",
 		name: "午夜丝绒",
-		image: "/chat-appearance/bubbles/velvet-night/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/velvet-night/ornament.png",
 		ink: "#f8f0e3",
 		fill: "#303749",
-		slice: 48,
 	},
 	{
 		id: "violet-garden",
 		name: "紫藤花窗",
-		image: "/chat-appearance/bubbles/violet-garden/frame-9slice.png",
 		ornament: "/chat-appearance/bubbles/violet-garden/ornament.png",
 		ink: "#493a62",
 		fill: "#fbf8ff",
-		slice: 48,
 	},
 ];
 

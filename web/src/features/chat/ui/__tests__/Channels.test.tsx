@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatChannel, ChatConversation, ChatMessage } from "../../model/types";
@@ -14,6 +15,7 @@ vi.mock("../../api/channels", () => ({
 	useChannelPreview: () => ({ data: { data: state.preview }, isLoading: false, isError: false }),
 	useJoinChatChannel: () => ({ mutate: state.join, isPending: false }),
 }));
+vi.mock("../ChatAvatar", () => ({ ChatAvatar: () => null }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const channel = (id: string, overrides: Partial<ChatChannel> = {}): ChatChannel => ({
@@ -47,7 +49,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ChannelDirectory", () => {
-	it("已加入的频道用会话行，其余列在发现频道里，点开进入预览", () => {
+	it("已加入的频道用会话行，其余列在还可以加入里，点开进入预览", () => {
 		const onPreview = vi.fn();
 		const onSelect = vi.fn();
 		render(
@@ -60,12 +62,12 @@ describe("ChannelDirectory", () => {
 				onPreview={onPreview}
 			/>,
 		);
-		expect(screen.getByText("# 公告")).toBeTruthy();
-		const discover = screen.getByRole("region", { name: "发现频道" });
-		expect(discover.textContent).toContain("# 大厅");
+		expect(screen.getByText("#公告")).toBeTruthy();
+		const discover = screen.getByRole("region", { name: "还可以加入" });
+		expect(discover.textContent).toContain("#大厅");
 		expect(discover.textContent).toContain("23 人");
-		expect(discover.textContent).not.toContain("# 公告");
-		fireEvent.click(screen.getByRole("button", { name: /# 大厅/ }));
+		expect(discover.textContent).not.toContain("#公告");
+		fireEvent.click(screen.getByRole("button", { name: /#大厅/ }));
 		expect(onPreview).toHaveBeenCalledWith("lobby");
 	});
 
@@ -83,9 +85,9 @@ describe("ChannelDirectory", () => {
 				onPreview={onPreview}
 			/>,
 		);
-		const discover = screen.getByRole("region", { name: "发现频道" });
-		expect(discover.textContent).not.toContain("# 公告");
-		fireEvent.click(screen.getByRole("button", { name: /# 公告/ }));
+		const discover = screen.getByRole("region", { name: "还可以加入" });
+		expect(discover.textContent).not.toContain("#公告");
+		fireEvent.click(screen.getByRole("button", { name: /#公告/ }));
 		expect(onSelect).toHaveBeenCalledWith("notice");
 		expect(onPreview).not.toHaveBeenCalled();
 	});
@@ -103,7 +105,7 @@ describe("ChannelDirectory", () => {
 				onPreview={vi.fn()}
 			/>,
 		);
-		const row = screen.getByRole("button", { name: /# 公告/ });
+		const row = screen.getByRole("button", { name: /#公告/ });
 		expect(row.textContent).toContain("已归档");
 		fireEvent.click(row);
 		expect(onSelect).toHaveBeenCalledWith("notice");
@@ -148,15 +150,23 @@ describe("ChannelPreviewPanel", () => {
 				options.onSuccess({ id: "lobby" }),
 		);
 		const onJoined = vi.fn();
-		render(<ChannelPreviewPanel channelID="lobby" onBack={vi.fn()} onJoined={onJoined} />);
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				<ChannelPreviewPanel
+					channelID="lobby"
+					currentUserID="me"
+					onBack={vi.fn()}
+					onJoined={onJoined}
+				/>
+			</QueryClientProvider>,
+		);
 
-		expect(screen.getByRole("heading", { name: "# 大厅" })).toBeTruthy();
-		expect(screen.getByText(/23 人在场 · 随便聊/)).toBeTruthy();
-		const items = screen.getAllByRole("listitem");
-		expect(items[0].textContent).toContain("Momo加入了频道");
-		expect(items[1].textContent).toContain("大家好");
+		expect(screen.getByRole("heading", { name: "#大厅" })).toBeTruthy();
+		expect(screen.getByText(/23 人，随便聊/)).toBeTruthy();
+		const history = screen.getByRole("region", { name: "频道最近的消息" }).textContent ?? "";
+		expect(history.indexOf("Momo加入了频道")).toBeLessThan(history.indexOf("大家好"));
 
-		fireEvent.click(screen.getByRole("button", { name: "加入频道" }));
+		fireEvent.click(screen.getByRole("button", { name: "加入" }));
 		await waitFor(() => expect(onJoined).toHaveBeenCalledWith("lobby"));
 		expect(state.join).toHaveBeenCalledWith("lobby", expect.anything());
 	});

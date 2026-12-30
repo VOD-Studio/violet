@@ -1,14 +1,14 @@
 import type { ImageUploadTask } from "@shared/lib/image-upload-task";
-import {
-	formatFileSize,
-	getExtension,
-	getFileInfo,
-} from "@shared/ui/file-preview/utils/mime-utils";
+import { formatFileSize, getExtension } from "@shared/ui/file-preview/utils/mime-utils";
 import { formatTime } from "@shared/ui/video-preview/utils/format";
 import { iconProps } from "@violet/ui";
-import { RotateCw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { cn } from "cn";
+import { Plus, RotateCw, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import type { DraftFile } from "../hooks/use-chat-draft";
+import { FilePage } from "./FilePage";
+import { FillingDrop } from "./FillingDrop";
 
 type UploadState = { status: "uploading" | "done" | "failed"; progress: number };
 
@@ -36,8 +36,16 @@ function useUpload(task: ImageUploadTask) {
 	return { ...state, retry: () => setAttempt((current) => current + 1) };
 }
 
-/** 盖在图标上的上传进度，失败时在同一位置换成重试。 */
-function UploadMark({ name, upload }: { name: string; upload: ReturnType<typeof useUpload> }) {
+/** 盖在预览上的上传进度，失败时在同一位置换成重试。 */
+function UploadMark({
+	name,
+	upload,
+	video,
+}: {
+	name: string;
+	upload: ReturnType<typeof useUpload>;
+	video: boolean;
+}) {
 	if (upload.status === "done") return null;
 	if (upload.status === "failed") {
 		return (
@@ -46,7 +54,7 @@ function UploadMark({ name, upload }: { name: string; upload: ReturnType<typeof 
 				aria-label={`重新上传 ${name}`}
 				title="上传失败，点击重试"
 				onClick={upload.retry}
-				className="absolute top-2.5 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-destructive text-destructive-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+				className="absolute top-2.5 left-1/2 z-1 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-destructive text-destructive-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
 			>
 				<RotateCw {...iconProps(16)} />
 			</button>
@@ -59,46 +67,41 @@ function UploadMark({ name, upload }: { name: string; upload: ReturnType<typeof 
 			aria-valuemin={0}
 			aria-valuemax={100}
 			aria-valuenow={upload.progress}
-			className="absolute top-2.5 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-(--image-overlay-strong) text-(--image-overlay-foreground)"
+			className={cn(
+				"absolute inset-0 grid place-items-center rounded-2xl",
+				video && "bg-(--image-overlay) text-(--image-overlay-foreground)",
+			)}
 		>
-			<svg aria-hidden="true" viewBox="0 0 24 24" className="size-full -rotate-90">
-				<circle
-					cx={12}
-					cy={12}
-					r={7}
-					fill="none"
-					stroke="currentColor"
-					strokeWidth={2.5}
-					className="opacity-30"
-				/>
-				<circle
-					cx={12}
-					cy={12}
-					r={7}
-					fill="none"
-					stroke="currentColor"
-					strokeWidth={2.5}
-					strokeLinecap="round"
-					pathLength={100}
-					strokeDasharray={`${Math.max(4, upload.progress)} 100`}
-					className="transition-[stroke-dasharray] duration-300 motion-reduce:transition-none"
-				/>
-			</svg>
+			{/* 文件的进度直接灌在纸里 */}
+			{video && <FillingDrop level={upload.progress / 100} />}
 		</span>
 	);
 }
 
-function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }) {
+interface DraftTileProps {
+	item: DraftFile;
+	/** 同时放进来的几个依次弹出，这是其中第几个。 */
+	order: number;
+	onRemove: () => void;
+}
+
+function DraftTile({ item, order, onRemove }: DraftTileProps) {
 	const { file, previewURL } = item.task;
 	const upload = useUpload(item.task);
 	const [duration, setDuration] = useState<number>();
-	const { icon: Icon } = getFileInfo(file.type, file.name);
+	const still = useReducedMotion();
+	const [delay] = useState(still ? 0 : order * 0.04);
 	const extension = getExtension(file.name).toUpperCase();
 	const video = item.kind === "video";
 	return (
-		<li
+		<motion.li
+			layout="position"
+			initial={{ scale: still ? 1 : 0.2 }}
+			animate={{ scale: 1 }}
+			exit={{ scale: still ? 1 : 0, opacity: 0, transition: { duration: 0.12 } }}
+			transition={{ type: "spring", stiffness: 380, damping: 21, delay }}
 			title={`${file.name} · ${formatFileSize(file.size)}`}
-			className="relative size-18.5 shrink-0 animate-in duration-200 fade-in zoom-in-95 motion-reduce:animate-none"
+			className="relative size-18.5 shrink-0"
 		>
 			{video ? (
 				<>
@@ -119,7 +122,12 @@ function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }
 				</>
 			) : (
 				<div className="flex size-full flex-col items-center justify-center gap-1 rounded-2xl bg-muted p-1">
-					<Icon aria-hidden="true" className="size-7 text-primary" />
+					<FilePage
+						name={file.name}
+						mimeType={file.type}
+						level={upload.status === "done" ? undefined : upload.progress / 100}
+						className="h-8 w-6.5"
+					/>
 					<span className="max-w-full truncate px-0.5 text-[11px] text-muted-foreground">
 						{file.name}
 					</span>
@@ -130,7 +138,7 @@ function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }
 					</span>
 				</div>
 			)}
-			<UploadMark name={file.name} upload={upload} />
+			<UploadMark name={file.name} upload={upload} video={video} />
 			<button
 				type="button"
 				aria-label={`移除 ${file.name}`}
@@ -139,7 +147,7 @@ function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }
 			>
 				<X {...iconProps(14)} />
 			</button>
-		</li>
+		</motion.li>
 	);
 }
 
@@ -147,18 +155,39 @@ function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }
 export function ComposerFiles({
 	files,
 	onRemove,
+	onAdd,
 }: {
 	files: readonly DraftFile[];
 	onRemove: (id: string) => void;
+	onAdd: () => void;
 }) {
+	const shown = useRef(0);
+	const settled = Math.min(shown.current, files.length);
+	useEffect(() => {
+		shown.current = files.length;
+	}, [files.length]);
 	return (
-		<ul
-			aria-label="待发送的视频和文件"
-			className="flex gap-2 overflow-x-auto px-3.5 pt-3 pb-0.5"
-		>
-			{files.map((item) => (
-				<DraftTile key={item.id} item={item} onRemove={() => onRemove(item.id)} />
-			))}
-		</ul>
+		<div className="flex gap-2 overflow-x-auto px-3.5 pt-3 pb-0.5">
+			<ul aria-label="待发送的视频和文件" className="flex gap-2">
+				<AnimatePresence>
+					{files.map((item, index) => (
+						<DraftTile
+							key={item.id}
+							item={item}
+							order={Math.max(0, index - settled)}
+							onRemove={() => onRemove(item.id)}
+						/>
+					))}
+				</AnimatePresence>
+			</ul>
+			<button
+				type="button"
+				aria-label="再加几个"
+				onClick={onAdd}
+				className="grid h-18.5 w-11.5 shrink-0 place-items-center rounded-2xl text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+			>
+				<Plus {...iconProps(20)} />
+			</button>
+		</div>
 	);
 }

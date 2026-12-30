@@ -7,7 +7,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"violet-api/internal/domain/permission"
 	"violet-api/internal/middleware"
 	"violet-api/internal/openapi"
 )
@@ -550,6 +549,13 @@ func registerChatRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/members/{userId}/speaking", h.SetBotSpeaking)
 		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/members/{userId}/silence", h.SetMemberSilenced)
 		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/members/{userId}/role", h.SetMemberRole)
+		r.With(d.SessionAuth).Get("/conversations/{conversationId}/management", h.GetManagement)
+		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/rules", h.SetRoomRules)
+		r.With(d.SessionAuth).Put("/conversations/{conversationId}/owner", h.TransferOwner)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/join-requests/{userId}", h.DecideJoinRequest)
+		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/bans/{userId}", h.UnbanMember)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/report", h.ReportMessage)
+		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/messages/{messageId}/report", h.ResolveReports)
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}/messages", h.ListMessages)
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}/messages/{messageId}/reactions", h.ListMessageReactions)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/reactions", h.AddMessageReaction)
@@ -564,8 +570,21 @@ func registerChatRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/mute", h.SetMuted)
 		r.With(d.SessionAuth).Get("/settings", h.GetSettings)
 		r.With(d.SessionAuth).Patch("/settings", h.UpdateSettings)
-		r.With(d.SessionAuth, middleware.RequirePermission(d.PermissionChecker, permission.ChatManage.String())).
-			Delete("/conversations/{conversationId}/messages/{messageId}", h.DeleteMessage)
+		// 发送者撤回自己的，chat:manage 能删任何人的，由应用层判定。
+		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/messages/{messageId}", h.DeleteMessage)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/forward", h.ForwardMessage)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/collect", h.CollectMessage)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/stop", h.StopBotReply)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/picks/{index}/collect", h.CollectBotPick)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/approvals/{approvalId}", h.DecideBotApproval)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/polls", h.CreatePoll)
+		r.With(d.SessionAuth).Put("/conversations/{conversationId}/messages/{messageId}/vote", h.VotePoll)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/close-poll", h.ClosePoll)
+		r.With(d.SessionAuth).Get("/conversations/{conversationId}/pins", h.ListPins)
+		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/pins", h.UnpinMessage)
+		r.With(d.SessionAuth).Put("/conversations/{conversationId}/pins/{messageId}", h.PinMessage)
+		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/pins/{messageId}", h.UnpinMessage)
+		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/pin", h.SetPinned)
 	})
 }
 

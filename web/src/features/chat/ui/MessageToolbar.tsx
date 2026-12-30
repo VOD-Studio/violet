@@ -1,8 +1,8 @@
+import { formatDateTime, formatTime } from "@shared/lib/date";
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { Ellipsis, Reply, SmilePlus } from "lucide-react";
 import { type RefObject, useState } from "react";
-import { BubbleTimestamp } from "./bubble-shell";
 
 /** 气泡旁的固定按钮，对齐气泡下沿，只淡入淡出，不跟着指针跑。 */
 export interface MessageToolbarProps {
@@ -111,7 +111,13 @@ export function MessageToolbar({
 						>
 							<Ellipsis {...iconProps(20)} />
 						</button>
-						<BubbleTimestamp className="px-2" time={time} />
+						<time
+							className="px-2 text-xs leading-4 tabular-nums text-muted-foreground"
+							dateTime={time}
+							title={formatDateTime(time, "long-minute")}
+						>
+							{formatTime(time)}
+						</time>
 					</>
 				)}
 			</div>

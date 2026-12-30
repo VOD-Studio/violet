@@ -16,6 +16,7 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type MessageActions, MessageActionsProvider } from "../../hooks/use-message-actions";
 import type { OutgoingMessage } from "../../model/chat-outbox";
 import type { ChatMessage, ChatReadPosition, ConversationKind } from "../../model/types";
 import { MessageBubble, type MessageBubbleProps } from "../MessageBubble";
@@ -194,7 +195,7 @@ describe("MessageBubble", () => {
 		expect(screen.getByText("peer.example")).toBeTruthy();
 	});
 
-	it("歌曲只有空白配文时独立展示，引用不算配文", () => {
+	it("歌曲只有空白配文时气泡里只有引用和卡片", () => {
 		const { container } = renderBubble({
 			...imageMessage(" \n "),
 			type: "music_share",
@@ -210,10 +211,12 @@ describe("MessageBubble", () => {
 		});
 		expect(screen.getByText("听什么")).toBeTruthy();
 		expect(screen.getByText("雨の日")).toBeTruthy();
-		expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+		const bubble = container.querySelector("[data-chat-bubble]");
+		expect(bubble?.getAttribute("data-fill")).toBe("cards");
+		expect(bubble?.textContent).toContain("听什么");
 	});
 
-	it.each([undefined, "请看"])("站内推文只按发送者配文决定气泡：%s", (content) => {
+	it.each([undefined, "请看"])("站内推文放在气泡里，没有配文时收窄留白：%s", (content) => {
 		renderBubble({
 			...imageMessage(content),
 			type: "tweet_share",
@@ -221,8 +224,8 @@ describe("MessageBubble", () => {
 			shared_tweet: { id: "t1", author: sender, content: "推文正文", is_deleted: false },
 		});
 		const bubble = screen.getByText("推文正文").closest("[data-chat-bubble]");
+		expect(bubble?.getAttribute("data-fill")).toBe(content ? null : "cards");
 		if (content) expect(bubble?.textContent).toContain(content);
-		else expect(bubble).toBeNull();
 	});
 
 	it("Bot 历史文本使用独立卡片，凭据状态不影响身份标识", () => {
@@ -408,7 +411,7 @@ describe("MessageBubble 消息编辑", () => {
 	it("自己的消息有编辑入口，他人消息没有", async () => {
 		renderBubble(textMessage());
 		await openMessageActions();
-		expect(screen.getByRole("menuitem", { name: "编辑消息" })).toBeTruthy();
+		expect(screen.getByRole("menuitem", { name: "编辑" })).toBeTruthy();
 		cleanup();
 
 		renderBubble(
@@ -417,7 +420,7 @@ describe("MessageBubble 消息编辑", () => {
 			}),
 		);
 		await openMessageActions();
-		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "编辑" })).toBeNull();
 	});
 
 	it("音乐与推文分享卡片不提供编辑入口", async () => {
@@ -435,7 +438,7 @@ describe("MessageBubble 消息编辑", () => {
 			}),
 		);
 		await openMessageActions();
-		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "编辑" })).toBeNull();
 		cleanup();
 
 		renderBubble(
@@ -446,14 +449,14 @@ describe("MessageBubble 消息编辑", () => {
 			}),
 		);
 		await openMessageActions();
-		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "编辑" })).toBeNull();
 	});
 
 	it("点击编辑进入内联编辑模式，Esc 退出还原气泡", async () => {
 		const { container } = renderBubble(textMessage());
 
 		await openMessageActions();
-		fireEvent.click(screen.getByRole("menuitem", { name: "编辑消息" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "编辑" }));
 		const editor = await screen.findByRole("textbox");
 		expect(screen.getByLabelText("保存编辑")).toBeTruthy();
 
@@ -467,7 +470,7 @@ describe("MessageBubble 消息编辑", () => {
 		renderBubble(textMessage());
 
 		await openMessageActions();
-		fireEvent.click(screen.getByRole("menuitem", { name: "编辑消息" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "编辑" }));
 		const editor = await screen.findByRole("textbox");
 		await waitFor(() => expect(document.activeElement).toBe(editor));
 
@@ -511,14 +514,14 @@ describe("MessageBubble 已读回执", () => {
 		renderBubble(receiptMessage());
 		expect(screen.getByRole("button", { name: "Bob读到这里" })).toBeTruthy();
 		await openMessageActions();
-		expect(screen.getByText("已读")).toBeTruthy();
+		expect(screen.getByText(/，已读/)).toBeTruthy();
 
 		cleanup();
 		receiptMocks.positions = [readTo("2026-08-25T07:30:00Z")];
 		renderBubble(receiptMessage());
 		expect(screen.queryByRole("button", { name: /读到这里/ })).toBeNull();
 		await openMessageActions();
-		expect(screen.getByText("未读")).toBeTruthy();
+		expect(screen.getByText(/，未读/)).toBeTruthy();
 	});
 
 	it("他人消息不显示谁读到了", async () => {
@@ -533,7 +536,7 @@ describe("MessageBubble 已读回执", () => {
 		receiptMocks.positions = [readTo("2026-08-25T08:30:00Z")];
 		renderBubble(receiptMessage(), () => {}, "room");
 		fireEvent.click(screen.getByRole("button", { name: "Bob读到这里" }));
-		expect(await screen.findByText("1 人已读")).toBeTruthy();
+		expect(await screen.findByText("1 人读过")).toBeTruthy();
 		expect(screen.getByText("Bob")).toBeTruthy();
 	});
 });
@@ -593,7 +596,7 @@ it("联邦图片消息使用含 @domain 的媒体 ID 渲染为图片而非 mailt
 	expect(container.textContent).not.toContain("![img:");
 });
 
-it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈现并支持打开整组预览", () => {
+it("单图与多图放在留白收窄的气泡里，多图以堆叠切换呈现并支持打开整组预览", () => {
 	const onImage = vi.fn();
 	const onImages = vi.fn();
 	const { container, rerender } = render(
@@ -612,7 +615,7 @@ it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈�
 		/>,
 	);
 	expect(container.querySelector('[data-chat-standalone-media="image"]')).not.toBeNull();
-	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+	expect(container.querySelector("[data-chat-bubble]")?.getAttribute("data-fill")).toBe("media");
 	fireEvent.click(screen.getByRole("button", { name: "查看图片" }));
 	expect(onImage).toHaveBeenCalledWith(media, expect.any(HTMLElement));
 
@@ -633,7 +636,7 @@ it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈�
 		/>,
 	);
 	expect(container.querySelector('[data-chat-standalone-media="gallery"]')).not.toBeNull();
-	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+	expect(container.querySelector("[data-chat-bubble]")?.getAttribute("data-fill")).toBe("media");
 	expect(container.querySelector("[data-photo-stack]")).not.toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "聊天图片 1" }));
 	expect(onImages).toHaveBeenCalledWith([media, mediaB], 0, expect.any(HTMLElement));
@@ -742,7 +745,7 @@ it("只发 1–4 个表情时脱去气泡并按两档放大，超过 4 个或混
 	expect(fedStickerView.container.querySelector("[data-chat-bubble]")).toBeNull();
 });
 
-it("自动账号的图片、贴纸和单独的表情与普通成员一样不套气泡", () => {
+it("自动账号的贴纸和单独的表情与普通成员一样不套气泡", () => {
 	const bot = { ...sender, is_bot: true };
 	const show = (message: ChatMessage) => {
 		const { container, unmount } = render(
@@ -775,7 +778,7 @@ it("自动账号的图片、贴纸和单独的表情与普通成员一样不套�
 		revision: 1,
 		updated_at: new Date().toISOString(),
 	};
-	expect(show({ ...imageMessage(""), media: [media] })).toEqual({ kind: "image", bubble: false });
+	expect(show({ ...imageMessage(""), media: [media] })).toEqual({ kind: "image", bubble: true });
 	expect(show({ ...imageMessage(""), media: [{ ...media, emoji_size: "sticker" }] })).toEqual({
 		kind: "sticker",
 		bubble: false,
@@ -895,7 +898,7 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 	expect(container.textContent).not.toContain("![img:fed-emoji-1]");
 });
 
-it("文字与链接混发时卡片置入气泡并隐藏裸 URL，三个以上链接无气泡并叠成一摞", () => {
+it("文字与链接混发时卡片置入气泡并隐藏裸 URL，只有链接时气泡收窄留白，三个以上叠成一摞", () => {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	client.setQueryData(["external-tweets", "2131630131819217303"], {
 		id: "ext-1",
@@ -967,7 +970,9 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，三个以上链
 		);
 		expect(screen.getAllByAltText("聊天图片")).toHaveLength(1);
 		expect(screen.getByText("Example")).toBeTruthy();
-		expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+		expect(container.querySelector("[data-chat-bubble]")?.getAttribute("data-fill")).toBe(
+			"media",
+		);
 	}
 
 	const multiLinksOnly: ChatMessage = {
@@ -991,8 +996,8 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，三个以上链
 			/>
 		</QueryClientProvider>,
 	);
-	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
-	expect(container.querySelector('[data-chat-link-cards="standalone"]')).not.toBeNull();
+	expect(container.querySelector("[data-chat-bubble]")?.getAttribute("data-fill")).toBe("cards");
+	expect(container.querySelector('[data-chat-link-cards="bubble"]')).not.toBeNull();
 	expect(container.querySelector("[data-chat-link-deck]")).not.toBeNull();
 	expect(screen.getByText("Violet blog platform")).toBeTruthy();
 
@@ -1129,6 +1134,46 @@ describe("MessageBubble 移动端消息操作", () => {
 		expect(await screen.findByRole("menu")).toBeTruthy();
 	});
 
+	it("别人的消息能选个原因举报，Esc 先退回菜单；自己的不能", async () => {
+		const report = vi.fn();
+		const actions: MessageActions = {
+			forward: vi.fn(),
+			pinnedIDs: new Set(),
+			canStopAny: false,
+			openWork: vi.fn(),
+			report,
+		};
+		const bubble = (viewer: string) => (
+			<MessageActionsProvider value={actions}>
+				<MessageBubble
+					animateIn={false}
+					conversationKind="room"
+					currentUserID={viewer}
+					emoteMap={{}}
+					highlighted={false}
+					message={plainMessage()}
+					onImage={() => {}}
+					showSender
+					showSenderName
+				/>
+			</MessageActionsProvider>
+		);
+		const { unmount } = render(bubble("viewer"));
+		const open = () => fireEvent.contextMenu(screen.getByTestId("chat-message-m_touch"));
+		open();
+		fireEvent.click(await screen.findByRole("menuitem", { name: "举报" }));
+		fireEvent.keyDown(screen.getByRole("menuitem", { name: "广告或骗钱" }), { key: "Escape" });
+		fireEvent.click(screen.getByRole("menuitem", { name: "举报" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "骂人或骚扰" }));
+		expect(report.mock.calls[0][0].id).toBe("m_touch");
+		expect(report.mock.calls[0][1]).toBe("骂人或骚扰");
+		unmount();
+		render(bubble(plainMessage().sender.id));
+		open();
+		await screen.findByRole("menu");
+		expect(screen.queryByRole("menuitem", { name: "举报" })).toBeNull();
+	});
+
 	it("焦点在消息上时回车开菜单、R 回复、E 停在回应上，Esc 把焦点还给消息", async () => {
 		const onReply = vi.fn();
 		render(
@@ -1150,9 +1195,7 @@ describe("MessageBubble 移动端消息操作", () => {
 		fireEvent.keyDown(article, { key: "r" });
 		expect(onReply).toHaveBeenCalledOnce();
 		fireEvent.keyDown(article, { key: "Enter" });
-		expect(document.activeElement).toBe(
-			await screen.findByRole("menuitem", { name: "回复消息" }),
-		);
+		expect(document.activeElement).toBe(await screen.findByRole("menuitem", { name: "回复" }));
 		fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
 		expect(document.activeElement).toBe(article);
 		await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());

@@ -1,6 +1,6 @@
 # 新外观组件
 
-`Water*` 是「湖面」新外观的一组通用控件：`WaterButton`、`WaterSearch`、`WaterSegments`、`WaterMenu`、`WaterContextMenu`、`WaterDialog`、`WaterSwitch`、`WaterRow`。它们与旧组件分开命名、同时存在，页面逐个换过来；同类旧组件没有消费方以后再删。新页面和正在按新设计改的页面用这一组，没有改版的页面仍用旧组件，同一个页面里不混用。
+`Water*` 是「湖面」新外观的一组通用控件：`WaterButton`、`WaterInput`、`WaterTextarea`、`WaterSearch`、`WaterSegments`、`WaterMenu`、`WaterContextMenu`、`WaterDialog`、`WaterSwitch`、`WaterRow`。它们与旧组件分开命名、同时存在，页面逐个换过来；同类旧组件没有消费方以后再删。新页面和正在按新设计改的页面用这一组，没有改版的页面仍用旧组件，同一个页面里不混用。
 
 颜色只取语义 token，没有写死湖面的色值。需要局部配色的页面在容器上重绑 token；菜单和弹窗挂到 `body`，要把同一个类名传给 `className`。
 
@@ -19,6 +19,7 @@ import { WaterButton, WaterDialog, WaterSwitch } from "@violet/ui";
 | 组件 | 契约 |
 | --- | --- |
 | `WaterButton` | `variant` 为 solid（默认）、soft、ghost、danger，`size` 为 md（42）、sm（36）。`iconOnly` 是正圆，必须有 `aria-label`。`loading` 时仍可聚焦、点击和提交被忽略。`asChild` 用于链接。ghost 带 `aria-pressed` 或 `aria-expanded` 为真时显示底色，悬停底色可用 `--v-water-button-hover` 换掉。 |
+| `WaterInput`、`WaterTextarea` | 原生 input 和 textarea，属性与 `ref` 原样透传。出错传 `aria-invalid`，提示文字由页面写。多行的高度跟着内容走，超过 12rem 内部滚动。放在同色底上时用 `className` 换底色。 |
 | `WaterSearch` | 受控。`className` 与 `style` 落外框，其余原生属性和 `ref` 落 input。有字时出现清空按钮，清空后焦点留在输入框。不做防抖。 |
 | `WaterSegments` | 原生单选组，各段等宽，2 到 5 段。选中的底先到的一头快、后面一头慢。 |
 | `WaterMenu`、`WaterContextMenu` | Radix 菜单，键盘行为由 Radix 提供，汉字按拼音首字母跳转。`WaterMenuItem` 的图标直接写成第一个子元素，`danger` 用于收不回来的动作。自己定位的菜单可以直接用 `.v-water-menu` 和 `.v-water-menu__item`。 |

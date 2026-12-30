@@ -145,7 +145,15 @@ export async function prepareChat(
 			]);
 		if (path.endsWith("/members")) return reply(route, members);
 		if (path.endsWith("/messages"))
-			return reply(route, [...messages, ...newer].reverse(), true);
+			return reply(
+				route,
+				[...messages, ...newer]
+					.filter((item) =>
+						String(item.content).includes(url.searchParams.get("q") ?? ""),
+					)
+					.reverse(),
+				true,
+			);
 		if (path.endsWith("/contacts") || path === "/api/v1/chat/users")
 			return reply(route, [peer], true);
 		if (path === "/api/v1/chat/appearance") return reply(route, appearance);

@@ -35,14 +35,14 @@ export interface AvatarFrameAsset extends AppearanceAsset {
 	scale: number;
 }
 
-/** 九宫格气泡皮肤,装饰独立定位,附可读文字色。 */
-export interface BubbleThemeAsset extends AppearanceAsset {
-	/** 独立透明装饰,不得随消息内容拉伸。 */
-	ornament: string;
-	/** 针对该底板校准过的文字色。 */
-	ink: string;
-	/** 九宫格图缺失时可读的兜底底色。 */
-	fill: string;
-	/** 切片尺寸,按源 PNG 的像素计。 */
-	slice: number;
+/** 一种气泡：同样的水形，换颜色，贴图款在外角上多一个装饰。 */
+export interface BubbleTheme {
+	id: string;
+	name: string;
+	/** 水的颜色；省略时跟着湖面走，深浅色各有一套。 */
+	fill?: string;
+	/** 在这个底色上看得清的字色。 */
+	ink?: string;
+	/** 落在第一条外角上的小图。 */
+	ornament?: string;
 }

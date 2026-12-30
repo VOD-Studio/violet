@@ -65,13 +65,24 @@ export const renameChatConversation = (id: string, title: string) =>
 
 export const inviteChatMember = (id: string, userId: string) =>
 	apiPost<null>(`/chat/conversations/${id}/members`, { user_id: userId });
-export const removeChatMember = (id: string, userId: string) =>
-	apiDelete<null>(`/chat/conversations/${id}/members/${userId}`);
+
+/** 移出时一并删掉他的消息、以后不能再加入，都不能只靠重新邀请恢复。 */
+export interface RemoveMemberOptions {
+	clear_messages?: boolean;
+	ban?: boolean;
+}
+
+export const removeChatMember = (id: string, userId: string, options: RemoveMemberOptions = {}) =>
+	apiDelete<null>(`/chat/conversations/${id}/members/${userId}`, { params: options });
 
 export const setChatMuted = (id: string, muted: boolean) =>
 	apiPatch<{ conversation_id: string; is_muted: boolean }>(`/chat/conversations/${id}/mute`, {
 		muted,
 	});
+
+/** 放到自己的列表最前面，至多 10 个。 */
+export const setConversationPinned = (id: string, pinned: boolean) =>
+	apiPatch<null>(`/chat/conversations/${id}/pin`, { pinned });
 
 export const deleteChatMessage = (conversationID: string, messageID: string) =>
 	apiDelete<null>(`/chat/conversations/${conversationID}/messages/${messageID}`);

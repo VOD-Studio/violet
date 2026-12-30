@@ -1,14 +1,13 @@
+import { TEXT_EMOJI_TYPE } from "@entities/emoji/model/combinable";
 import { emojiKey } from "@entities/emoji/model/recent";
 import { emojiDisplayName, toEmojiToken } from "@entities/emoji/model/token";
 import type { Emoji, EmojiGroup } from "@entities/emoji/model/types";
 import { isImageURL } from "@shared/lib/url";
 import type { EmojiPickerGroup, EmojiPickerItem, EmojiPickerSection } from "@violet/ui";
-import { Clock, Heart, Smile } from "lucide-react";
+import { Clock, Heart } from "lucide-react";
 import type { ReactNode } from "react";
 import {
-	type EmojiDensity,
 	type EmojiDirectory,
-	getEmojiDensity,
 	getEmojiGroupDensity,
 	getEmojiUnavailableReason,
 } from "../model/emoji-catalog";
@@ -17,6 +16,8 @@ import { EmojiContent } from "./EmojiContent";
 interface PickerGroupOptions {
 	selectedIds?: ReadonlySet<number>;
 	uploadAction?: ReactNode;
+	/** 收藏没加载出来时的说明和重试，代替空状态。 */
+	personalError?: ReactNode;
 }
 
 /** 占位符与实际插入共用实体编码，禁用原因与选择规则共用目录策略。 */
@@ -39,36 +40,27 @@ function createRecentGroup(
 	recent: readonly Emoji[],
 	selectedIds?: ReadonlySet<number>,
 ): EmojiPickerGroup {
-	const itemsByDensity: Record<EmojiDensity, EmojiPickerItem[]> = {
-		small: [],
-		large: [],
-		text: [],
-	};
-	for (const emoji of recent) {
-		const density = getEmojiDensity(emoji);
-		itemsByDensity[density].push(toEmojiPickerItem(emoji, selectedIds));
-	}
+	const isText = (emoji: Emoji) => emoji.meta?.type === TEXT_EMOJI_TYPE;
+	const toItem = (emoji: Emoji) => toEmojiPickerItem(emoji, selectedIds);
+	const texts = recent.filter(isText).map(toItem);
 	const sections: EmojiPickerSection[] = [
-		{ id: "small", label: "小表情", density: "small", items: itemsByDensity.small },
-		{ id: "large", label: "大表情", density: "large", items: itemsByDensity.large },
-		{ id: "text", label: "颜文字", density: "text", items: itemsByDensity.text },
-	];
-	const populatedSections = sections.filter((section) => section.items.length > 0);
-	if (populatedSections.length === 0) {
-		populatedSections.push({
+		{
 			id: "recent",
-			label: "最近使用",
+			label: "最近用过",
 			density: "small",
-			items: [],
-			emptyMessage: "选过的表情会出现在这里，回应和写评论共用最近记录。",
-		});
+			items: recent.filter((emoji) => !isText(emoji)).map(toItem),
+			emptyMessage: texts.length === 0 ? "用过的表情会出现在这里" : undefined,
+		},
+	];
+	// 颜文字塞不进小格，另起一段
+	if (texts.length > 0) {
+		sections.push({ id: "recent-text", label: "最近的颜文字", density: "text", items: texts });
 	}
 	return {
 		id: "recent",
-		label: "最近使用",
-		// EmojiPicker.dc.html 的组页签图形为 17px，不使用通用图标档位。
-		icon: <Clock size={17} strokeWidth={1.75} />,
-		sections: populatedSections,
+		label: "最近用过",
+		icon: <Clock strokeWidth={1.8} />,
+		sections,
 	};
 }
 
@@ -76,31 +68,32 @@ function createPersonalGroup(
 	personal: NonNullable<EmojiDirectory["personal"]>,
 	options: PickerGroupOptions,
 ): EmojiPickerGroup {
-	const { owned, favorited } = personal;
+	const { owned, favorited, limit } = personal;
+	const used = owned.length + favorited.length;
+	const full = limit !== undefined && used >= limit;
+	const toItem = (emoji: Emoji) => toEmojiPickerItem(emoji, options.selectedIds);
 	const sections: EmojiPickerSection[] = [
 		{
 			id: "owned",
 			label: "我上传的",
+			note: limit === undefined ? undefined : `${used} / ${limit}`,
 			density: "large",
-			items: owned.map((emoji) => toEmojiPickerItem(emoji, options.selectedIds)),
-			action: options.uploadAction,
+			items: owned.map(toItem),
+			action: full || options.personalError ? undefined : options.uploadAction,
+			footnote: full ? "放满了，删掉几个才能再加" : options.personalError,
 		},
-	];
-	if (owned.length === 0 && favorited.length === 0) {
-		sections[0].emptyMessage = "上传图片，或者在正文里右键收藏别人用过的表情";
-	}
-	if (favorited.length > 0) {
-		sections.push({
+		{
 			id: "favorites",
 			label: "我收藏的",
 			density: "large",
-			items: favorited.map((emoji) => toEmojiPickerItem(emoji, options.selectedIds)),
-		});
-	}
+			items: favorited.map(toItem),
+			emptyMessage: options.personalError ? undefined : "看到别人发的喜欢，右键就能收进来",
+		},
+	];
 	return {
 		id: "mine",
 		label: "收藏",
-		icon: <Heart size={17} strokeWidth={1.75} />,
+		icon: <Heart strokeWidth={1.8} />,
 		sections,
 	};
 }
@@ -108,16 +101,17 @@ function createPersonalGroup(
 function createPublicGroup(group: EmojiGroup, selectedIds?: ReadonlySet<number>): EmojiPickerGroup {
 	const id = String(group.id);
 	const cover = group.cover_url;
+	// 没有封面的分组用自己的第一张表情
 	let icon: ReactNode;
 	if (cover && isImageURL(cover)) {
 		icon = <img src={cover} alt="" />;
-	} else if (group.source === "system") {
-		// 内置分组没有封面：与「最近」「我的」页签同为 17px 线性图标。
-		icon = <Smile size={17} strokeWidth={1.75} />;
+	} else if (getEmojiGroupDensity(group) === "text") {
+		icon = "^^";
 	}
 	return {
 		id,
 		label: group.name,
+		note: group.source === "bilibili" ? "来自 B 站" : undefined,
 		icon,
 		sections: [
 			{

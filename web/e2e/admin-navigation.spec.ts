@@ -55,7 +55,7 @@ test("桌面分区预览不换页，进入写作临时让出空间，后退恢�
 });
 
 test("权限与成员之间切页和后退，不重挂目录、不重播行入场", async ({ page, context }) => {
-	await page.setViewportSize({ width: 1280, height: 570 });
+	await page.setViewportSize({ width: 1280, height: 520 });
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	await operator(context, ["*"]);
 	await openClientPage(page, "/admin/permissions");
@@ -64,7 +64,7 @@ test("权限与成员之间切页和后退，不重挂目录、不重播行入�
 	const permissions = menu.getByRole("link", { name: /^权限定义/ });
 	const settings = menu.getByRole("link", { name: "设置", exact: true });
 	const personas = menu.getByRole("link", { name: /^人设/ });
-	await menu.locator("summary").filter({ hasText: "人设与聊天" }).click();
+	await menu.locator("summary").filter({ hasText: "人设与简历" }).click();
 	await expect(personas).toBeVisible();
 	await expect.poll(() => rowGap(members, permissions)).toBeCloseTo(4);
 	await expect.poll(() => rowGap(permissions, settings)).toBeCloseTo(4);
@@ -435,7 +435,7 @@ for (const width of [1280, 390]) {
 		});
 		await expect(panel).toBeVisible();
 		await expect(panel.getByText("成员与权限")).toHaveCount(0);
-		const group = panel.locator("summary").filter({ hasText: "人设与聊天" });
+		const group = panel.locator("summary").filter({ hasText: "人设与简历" });
 		await group.focus();
 		await page.keyboard.press("Enter");
 		await page.keyboard.press("Tab");

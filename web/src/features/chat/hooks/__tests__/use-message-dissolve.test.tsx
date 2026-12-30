@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../model/types";
 import { useMessageDissolve } from "../use-message-dissolve";
@@ -18,7 +18,8 @@ const deleted: ChatMessage = { ...message, content: "", is_deleted: true };
 
 function Row({ message: incoming }: { message: ChatMessage }) {
 	const ref = useRef<HTMLElement>(null);
-	const shown = useMessageDissolve(incoming, ref);
+	const list = useMemo(() => [incoming], [incoming]);
+	const [shown] = useMessageDissolve(list, () => ref.current);
 	return (
 		<article ref={ref}>
 			<div data-chat-message-body>
@@ -30,8 +31,6 @@ function Row({ message: incoming }: { message: ChatMessage }) {
 	);
 }
 
-const cancel = vi.fn();
-const animate = vi.fn(() => ({ cancel }));
 let reduced = false;
 let onScreen = true;
 
@@ -43,7 +42,6 @@ beforeEach(() => {
 	vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 20));
 	const context = { clearRect() {}, setTransform() {}, beginPath() {}, arc() {}, fill() {} };
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
-	Object.assign(Element.prototype, { animate });
 	Object.assign(document, {
 		elementFromPoint: () => (onScreen ? document.querySelector("p") : document.body),
 	});
@@ -53,27 +51,23 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
-	animate.mockClear();
-	cancel.mockClear();
-	Reflect.deleteProperty(Element.prototype, "animate");
 	Reflect.deleteProperty(document, "elementFromPoint");
 });
 
-it("看得见的消息被删除时先碎成尘埃，再换成删除后的样子，尘埃散完画布自己清掉", () => {
-	const { container, rerender } = render(<Row message={message} />);
+const sprays = () => document.querySelectorAll("[data-chat-particles]");
+
+it("看得见的消息被删除时先碎成水珠，再换成删除后的样子，水珠散完画布自己清掉", () => {
+	const { rerender } = render(<Row message={message} />);
 	rerender(<Row message={deleted} />);
 	expect(screen.getByText("晚安")).toBeTruthy();
-	expect(container.querySelector("canvas")).not.toBeNull();
+	expect(sprays()).toHaveLength(1);
 	// 动画期间消息列表重新拉取，不重来也不中断
 	rerender(<Row message={{ ...deleted }} />);
-	expect(container.querySelectorAll("canvas")).toHaveLength(1);
-	act(() => vi.advanceTimersByTime(400));
+	expect(sprays()).toHaveLength(1);
+	act(() => vi.advanceTimersByTime(90));
 	expect(screen.getByText("已删除")).toBeTruthy();
-	const body = container.querySelector<HTMLElement>("[data-chat-message-body]");
-	expect(body?.style.pointerEvents).toBe("");
-	expect(cancel).toHaveBeenCalledOnce();
-	act(() => vi.advanceTimersByTime(2000));
-	expect(container.querySelector("canvas")).toBeNull();
+	act(() => vi.advanceTimersByTime(3000));
+	expect(sprays()).toHaveLength(0);
 });
 
 it("不在屏幕上、减少动态效果或本来就是已删除时直接显示结果", () => {
@@ -91,16 +85,16 @@ it("不在屏幕上、减少动态效果或本来就是已删除时直接显示�
 	second.unmount();
 
 	reduced = false;
-	const third = render(<Row message={deleted} />);
+	render(<Row message={deleted} />);
 	expect(screen.getByText("已删除")).toBeTruthy();
-	expect(third.container.querySelector("canvas")).toBeNull();
-	expect(animate).not.toHaveBeenCalled();
+	expect(sprays()).toHaveLength(0);
 });
 
-it("动画途中移出列表时停下，不留计时器", () => {
+it("动画途中移出列表时不留计时器，水珠照样散完", () => {
 	const { rerender, unmount } = render(<Row message={message} />);
 	rerender(<Row message={deleted} />);
 	unmount();
-	expect(cancel).toHaveBeenCalledOnce();
 	act(() => vi.advanceTimersByTime(3000));
+	expect(sprays()).toHaveLength(0);
+	expect(vi.getTimerCount()).toBe(0);
 });

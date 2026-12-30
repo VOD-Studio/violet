@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatDraftProvider } from "../../hooks/use-chat-draft";
 import type { ChatMember, ChatMessage, ChatUser } from "../../model/types";
-import { MessageComposer } from "../MessageComposer";
+import { MessageComposer, type MessageComposerProps } from "../MessageComposer";
 import { MessageEditComposer } from "../MessageEditComposer";
 
 const sendMocks = vi.hoisted(() => ({
@@ -222,12 +222,13 @@ function typeInto(box: HTMLElement, text: string) {
 	fireEvent.input(box);
 }
 
-const composerElement = () => (
+const composerElement = (props: Partial<MessageComposerProps> = {}) => (
 	<MessageComposer
 		conversationID="c_1"
 		currentUserID={selfID}
 		onCancelReply={() => {}}
 		replyTarget={null}
+		{...props}
 	/>
 );
 const renderComposer = () => render(composerElement());
@@ -244,6 +245,20 @@ afterEach(() => {
 	sendMocks.upload.mockReset();
 	activeMembers = members;
 	messagePages = undefined;
+});
+
+it("慢速模式没到时间时写明还要等多久，草稿留着；一次只能发一条", () => {
+	const until = Date.now() + 8000;
+	const { rerender } = render(composerElement({ slowMode: { until } }));
+	const input = screen.getByRole("textbox", { name: "消息内容" });
+	expect(input.dataset.placeholder).toMatch(/^慢速模式，[78] 秒后能再发$/);
+	typeInto(input, "太快了");
+	fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+	expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
+	expect(input.textContent).toContain("太快了");
+	rerender(composerElement({ slowMode: { until: 0 } }));
+	fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+	expect(sendMocks.mutateAsync).toHaveBeenCalledOnce();
 });
 
 describe("MessageComposer", () => {
@@ -361,6 +376,18 @@ describe("MessageComposer", () => {
 });
 
 describe("MessageComposer 输入操作", () => {
+	it("能发起投票时附件面板才有投票", () => {
+		const { rerender } = render(composerElement({ conversationKind: "room" }));
+		const open = () =>
+			fireEvent.keyDown(screen.getByRole("button", { name: "添加附件" }), {
+				key: "ArrowDown",
+			});
+		open();
+		expect(screen.queryByRole("menuitem", { name: "投票" })).toBeNull();
+		rerender(composerElement({ conversationKind: "room", canPoll: true }));
+		expect(screen.getByRole("menuitem", { name: "投票" })).toBeTruthy();
+	});
+
 	it("附件面板的图片和视频共用一个文件选择器", () => {
 		render(
 			<MessageComposer

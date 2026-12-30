@@ -18,13 +18,16 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
+import { pinnedFirst } from "../lib/conversation";
 import { useChatAlertStore } from "../model/chat-alert-store";
 import {
 	type ChatSendRequest,
 	enqueueChatMessage,
 	reconcileChatOutbox,
 } from "../model/chat-outbox";
+import { markMessageDeleted } from "../model/message-cache";
 import { isLaterPosition } from "../model/read-positions";
+import { forgetRemoved } from "../model/removed-messages";
 import type {
 	ChatConversation,
 	ChatMessage,
@@ -55,12 +58,14 @@ import {
 	inviteChatMember,
 	leaveChatConversation,
 	markChatRead,
+	type RemoveMemberOptions,
 	removeChatMember,
 	removeChatMessageReaction,
 	renameChatConversation,
 	saveChatPushSubscription,
 	setBotSpeaking,
 	setChatMuted,
+	setConversationPinned,
 	setMemberRole,
 	setMemberSilenced,
 	updateChatSettings,
@@ -111,7 +116,7 @@ export const useAllChatConversations = () => {
 				if (!merged.has(item.id)) merged.set(item.id, item);
 			}
 		}
-		return [...merged.values()];
+		return pinnedFirst([...merged.values()]);
 	}, [recent.data, all.data]);
 	return { ...recent, data: conversations };
 };
@@ -330,8 +335,12 @@ export const useLeaveChatConversation = () => {
 export const useRemoveChatMember = () => {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: ({ id, userId }: { id: string; userId: string }) =>
-			removeChatMember(id, userId),
+		mutationFn: ({
+			id,
+			userId,
+			...options
+		}: RemoveMemberOptions & { id: string; userId: string }) =>
+			removeChatMember(id, userId, options),
 		onSuccess: (_, variables) => {
 			qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
 			qc.invalidateQueries({ queryKey: chatKeys.members(variables.id) });
@@ -351,6 +360,19 @@ export const useSetChatMuted = () => {
 	});
 };
 
+export const useSetConversationPinned = () => {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) =>
+			setConversationPinned(id, pinned),
+		onSuccess: (_, { id }) => {
+			qc.invalidateQueries({ queryKey: chatKeys.conversation(id) });
+			qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
+		onError: (error) => toast.error("没改成功", { description: error.message }),
+	});
+};
+
 export const useDeleteChatMessage = () => {
 	const qc = useQueryClient();
 	return useMutation({
@@ -360,10 +382,16 @@ export const useDeleteChatMessage = () => {
 		}: {
 			conversationID: string;
 			messageID: string;
+			/** 自己发的消息，留下的说明不同。 */
+			recall: boolean;
 		}) => deleteChatMessage(conversationID, messageID),
-		onSuccess: (_, variables) => {
-			qc.invalidateQueries({ queryKey: chatKeys.messages(variables.conversationID) });
+		onSuccess: (_, { conversationID, messageID, recall }) => {
+			markMessageDeleted(qc, conversationID, messageID, recall);
 			qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
+		onError: (_, { messageID, recall }) => {
+			forgetRemoved(messageID);
+			toast.error(recall ? "没撤回成功，看看网络再试一次" : "没删掉，看看网络再试一次");
 		},
 	});
 };

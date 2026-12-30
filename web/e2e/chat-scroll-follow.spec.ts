@@ -30,7 +30,7 @@ const trackReactionFrames = async (anchor: Locator, message: Locator, expectedCo
 						Math.abs(element.getBoundingClientRect().top - initialTop),
 					);
 					settledFrames =
-						target.querySelectorAll(".v-reaction__chip").length === expectedCount
+						target.querySelectorAll("[data-chat-bud]").length === expectedCount
 							? settledFrames + 1
 							: 0;
 					if (settledFrames >= 6) return { maximumShift, initialTop, positions };
@@ -40,6 +40,14 @@ const trackReactionFrames = async (anchor: Locator, message: Locator, expectedCo
 		}),
 		{ messageTestID: await message.getAttribute("data-testid"), expectedCount },
 	);
+
+/** 让位的弹簧停下；还在动时点击，Playwright 会改换滚动位置重试。 */
+const settled = (list: Locator) =>
+	expect(
+		list.locator(
+			"[data-chat-group][style*=translate], article[style*=translate], [data-chat-bud][style*=scale]",
+		),
+	).toHaveCount(0);
 
 for (const width of [1440, 390]) {
 	test(`新增和取消回应向上消化高度并保留下方消息 ${width}`, async ({ page }, testInfo) => {
@@ -74,7 +82,7 @@ for (const width of [1440, 390]) {
 			}
 			const frames = await trackReactionFrames(anchor, message, 1);
 			await picker.getByRole("button", { name: /鼓掌/ }).click();
-			await expect(message.locator(".v-reaction__chip")).toHaveCount(1);
+			await expect(message.locator("[data-chat-bud]")).toHaveCount(1);
 			const sampled = await frames.evaluate((probe) => probe.result);
 			expect(sampled.maximumShift, JSON.stringify(sampled)).toBeLessThanOrEqual(1);
 			await frames.dispose();
@@ -102,6 +110,9 @@ for (const width of [1440, 390]) {
 			.toBeLessThan(bottomTop - 150);
 		const reading = page.getByTestId("chat-message-m29");
 		const following = page.getByTestId("chat-message-m30");
+		// 输入栏浮在列表上，悬停会把被它挡住的消息滚出来，先做完再记位置
+		await settled(list);
+		await reading.hover();
 		const readingBefore = await reading.locator("[data-chat-bubble]").boundingBox();
 		const followingBefore = await following.locator("[data-chat-bubble]").boundingBox();
 		if (!readingBefore || !followingBefore) throw new Error("缺少连续历史消息");
@@ -133,9 +144,13 @@ for (const width of [1440, 390]) {
 		await expect
 			.poll(async () => Math.abs((await bottomDistance(list)) - historyDistance))
 			.toBeLessThanOrEqual(1);
+		await settled(list);
 		const removalFrames = await trackReactionFrames(following, reading, 0);
-		await reading.locator(".v-reaction__chip").click();
-		await expect(reading.locator(".v-reaction__chip")).toHaveCount(0);
+		// 直接点坐标；locator 的点击重试时会自己滚动列表，盖住要量的位移
+		const bud = await reading.locator("[data-chat-bud]").boundingBox();
+		if (!bud) throw new Error("缺少要取消的回应");
+		await page.mouse.click(bud.x + bud.width / 2, bud.y + bud.height / 2);
+		await expect(reading.locator("[data-chat-bud]")).toHaveCount(0);
 		const removalSampled = await removalFrames.evaluate((probe) => probe.result);
 		expect(removalSampled.maximumShift, JSON.stringify(removalSampled)).toBeLessThanOrEqual(1);
 		await removalFrames.dispose();

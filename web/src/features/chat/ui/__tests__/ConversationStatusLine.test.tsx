@@ -63,10 +63,10 @@ it("群聊显示在线人数与在场角色数，角色不计入在线", () => {
 			]}
 		/>,
 	);
-	expect(screen.getByText("2 人在线 · 2 位灵伴在场")).toBeTruthy();
+	expect(screen.getByText("2 人在线，2 位灵伴也在")).toBeTruthy();
 });
 
-it("没有角色时不显示角色段，静音时追加已静音", () => {
+it("没有角色时只写在线人数，静音不占这一行", () => {
 	render(
 		<ConversationStatusLine
 			conversation={conversation("room")}
@@ -77,7 +77,7 @@ it("没有角色时不显示角色段，静音时追加已静音", () => {
 			]}
 		/>,
 	);
-	expect(screen.getByText("1 人在线 · 已静音")).toBeTruthy();
+	expect(screen.getByText("1 人在线")).toBeTruthy();
 });
 
 it("私信按对方状态显示在线或离线，对方是角色时显示角色", () => {
@@ -110,7 +110,7 @@ it("私信按对方状态显示在线或离线，对方是角色时显示角色"
 			]}
 		/>,
 	);
-	expect(screen.getByText("灵伴")).toBeTruthy();
+	expect(screen.getByText("一直都在")).toBeTruthy();
 });
 
 it("实时事件覆盖成员读模型里的在线状态", () => {
@@ -154,12 +154,12 @@ it("有人输入时在顶栏副标题展示输入中状态，过期后恢复在�
 		);
 		expect(screen.getByText("1 人在线")).toBeTruthy();
 		act(() => useChatTypingStore.getState().setTyping("c1", "amy"));
-		expect(screen.getByRole("status").textContent).toBe("amy正在输入…");
+		expect(screen.getByRole("status").textContent).toBe("amy正在输入");
 		act(() => {
 			useChatTypingStore.getState().setTyping("c1", "bob");
 			useChatTypingStore.getState().setTyping("c1", "carol");
 		});
-		expect(screen.getByRole("status").textContent).toBe("amy、bob等 3 人正在输入…");
+		expect(screen.getByRole("status").textContent).toBe("amy、bob等 3 人正在输入");
 		act(() => vi.advanceTimersByTime(6000));
 		expect(screen.getByText("1 人在线")).toBeTruthy();
 	} finally {
@@ -180,20 +180,20 @@ it("连接中立即提示，更新持续一会儿才提示", () => {
 		);
 		const { rerender } = render(line(false));
 		act(() => useChatStreamStore.getState().setStatus("reconnecting"));
-		expect(screen.getByText("连接中…")).toBeTruthy();
+		expect(screen.getByText("连接中")).toBeTruthy();
 		act(() => useChatStreamStore.getState().setStatus("open"));
 
 		rerender(line(true));
 		act(() => vi.advanceTimersByTime(500));
-		expect(screen.queryByText("更新中…")).toBeNull();
+		expect(screen.queryByText("更新中")).toBeNull();
 		rerender(line(false));
 		act(() => vi.advanceTimersByTime(1000));
 		rerender(line(true));
-		expect(screen.queryByText("更新中…")).toBeNull();
+		expect(screen.queryByText("更新中")).toBeNull();
 		act(() => vi.advanceTimersByTime(800));
-		expect(screen.getByText("更新中…")).toBeTruthy();
+		expect(screen.getByText("更新中")).toBeTruthy();
 		rerender(line(false));
-		expect(screen.queryByText("更新中…")).toBeNull();
+		expect(screen.queryByText("更新中")).toBeNull();
 	} finally {
 		vi.useRealTimers();
 	}

@@ -48,7 +48,8 @@ function getCachedEmojiDirectory(
 		cached &&
 		sameItems(cached.groups, publicGroups) &&
 		sameItems(cached.owned, owned) &&
-		sameItems(cached.favorited, favorited)
+		sameItems(cached.favorited, favorited) &&
+		cached.directory.personal?.limit === personal?.limit
 	) {
 		return cached.directory;
 	}

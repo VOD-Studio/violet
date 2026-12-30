@@ -79,7 +79,8 @@ func (r *moderationRepo) SetMemberRole(_ context.Context, _, userID domainshared
 	return domainchat.ErrMemberNotFound
 }
 
-func (r *moderationRepo) RemoveMember(_ context.Context, _, userID domainshared.ID, now time.Time) error {
+func (r *moderationRepo) RemoveMember(_ context.Context, in domainchat.RemoveMemberInput) error {
+	userID, now := in.UserID, in.At
 	for _, member := range r.members {
 		if member.UserID().Equal(userID) && member.IsActive() {
 			member.Leave(now)
@@ -252,9 +253,9 @@ func TestSetMemberRole_AndAdminRemoveHierarchy(t *testing.T) {
 	require.NoError(t, err)
 
 	// 房间管理员不能移除房主
-	assert.Error(t, svc.RemoveMember(ctx, admin, convID, owner))
+	assert.Error(t, svc.RemoveMember(ctx, RemoveMemberInput{ActorID: admin, ConversationID: convID, TargetUserID: owner}))
 	// 房间管理员可以移除普通成员
-	assert.NoError(t, svc.RemoveMember(ctx, admin, convID, guest))
+	assert.NoError(t, svc.RemoveMember(ctx, RemoveMemberInput{ActorID: admin, ConversationID: convID, TargetUserID: guest}))
 }
 
 func TestModeration_ChannelPermissionAndMirrorRoomRejection(t *testing.T) {

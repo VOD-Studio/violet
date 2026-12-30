@@ -5,7 +5,7 @@ const box = (y: number, width: number) => ({ x: 0, y, width, height: 40 });
 
 it("挨着的气泡之间有水颈，隔开或没有重叠时没有", () => {
 	expect(neckPath(box(0, 120), box(43, 60), false)).toMatch(/^M.*Z$/);
-	expect(neckPath(box(0, 120), box(47, 60), false)).toBe("");
+	expect(neckPath(box(0, 120), box(63, 60), false)).toBe("");
 	expect(neckPath(box(0, 120), { ...box(43, 60), x: 115 }, false)).toBe("");
 });
 

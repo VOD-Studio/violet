@@ -11,7 +11,6 @@ import (
 	appchat "violet-api/internal/application/chat"
 	appappearance "violet-api/internal/application/chatappearance"
 	domainchat "violet-api/internal/domain/chat"
-	"violet-api/internal/domain/permission"
 	domainshared "violet-api/internal/domain/shared"
 	"violet-api/internal/interfaces/http/response"
 	"violet-api/internal/middleware"
@@ -191,8 +190,13 @@ func (h *Handler) InviteMember(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	if err := h.svc.InviteMember(r.Context(), userID, conversationID, inviteeID); err != nil {
+	pending, err := h.svc.InviteMember(r.Context(), userID, conversationID, inviteeID)
+	if err != nil {
 		response.RespondError(w, r, err)
+		return
+	}
+	if pending {
+		response.RespondMessage(w, http.StatusAccepted, "等房主或房管同意")
 		return
 	}
 	response.RespondMessage(w, http.StatusCreated, "成员已加入房间")
@@ -259,7 +263,7 @@ func (h *Handler) SetMemberSilenced(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, domainshared.BadRequest("请指定是否禁言"))
 		return
 	}
-	canManageChannel := h.perm != nil && h.perm.HasPermission(middleware.GetUserRole(r.Context()), middleware.GetUserIsRoot(r.Context()), permission.ChatManage.String())
+	canManageChannel := h.canManageChat(r)
 	member, err := h.svc.SetMemberSilenced(r.Context(), appchat.SetMemberSilencedInput{
 		ActorID:          userID,
 		ConversationID:   conversationID,
@@ -313,7 +317,7 @@ func (h *Handler) SetMemberRole(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, member)
 }
 
-// RemoveMember 房主移除成员。
+// RemoveMember 房主或房管移出成员，可以一并删掉他的消息、不再允许加入。
 func (h *Handler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 	userID, err := currentUserID(r)
 	if err != nil {
@@ -330,7 +334,11 @@ func (h *Handler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	if err := h.svc.RemoveMember(r.Context(), userID, conversationID, targetID); err != nil {
+	query := r.URL.Query()
+	if err := h.svc.RemoveMember(r.Context(), appchat.RemoveMemberInput{
+		ActorID: userID, ConversationID: conversationID, TargetUserID: targetID,
+		ClearMessages: query.Get("clear_messages") == "true", Ban: query.Get("ban") == "true",
+	}); err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
@@ -368,12 +376,19 @@ func (h *Handler) ListMessages(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	result, err := h.svc.ListMessages(r.Context(), userID, conversationID, r.URL.Query().Get("cursor"), response.ParseLimit(r, 20, 50))
+	query := r.URL.Query()
+	limit := response.ParseLimit(r, 20, 50)
+	var result appchat.ListResult[appchat.MessageDTO]
+	if query.Has("q") || query.Has("kind") {
+		result, err = h.svc.SearchMessages(r.Context(), userID, conversationID, query.Get("q"), domainchat.MessageKind(query.Get("kind")), query.Get("cursor"), limit)
+	} else {
+		result, err = h.svc.ListMessages(r.Context(), userID, conversationID, query.Get("cursor"), limit)
+	}
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondCursor(w, result.Items, response.ParseLimit(r, 20, 50), result.HasMore, result.NextCursor)
+	response.RespondCursor(w, result.Items, limit, result.HasMore, result.NextCursor)
 }
 
 // ListMessageReactions 获取聊天消息反应。
@@ -690,30 +705,6 @@ func (h *Handler) SetTyping(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.SetTyping(r.Context(), appchat.SetTypingInput{UserID: userID, ConversationID: conversationID, IsTyping: req.IsTyping}); err != nil {
-		response.RespondError(w, r, err)
-		return
-	}
-	response.RespondNoContent(w)
-}
-
-// DeleteMessage 管理员删除违规消息。
-func (h *Handler) DeleteMessage(w http.ResponseWriter, r *http.Request) {
-	adminID, err := currentUserID(r)
-	if err != nil {
-		response.RespondError(w, r, err)
-		return
-	}
-	conversationID, err := parsePathID(chi.URLParam(r, "conversationId"))
-	if err != nil {
-		response.RespondError(w, r, err)
-		return
-	}
-	messageID, err := parsePathID(chi.URLParam(r, "messageId"))
-	if err != nil {
-		response.RespondError(w, r, err)
-		return
-	}
-	if err := h.svc.DeleteMessage(r.Context(), adminID, conversationID, messageID); err != nil {
 		response.RespondError(w, r, err)
 		return
 	}

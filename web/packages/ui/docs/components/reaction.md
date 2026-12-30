@@ -54,7 +54,6 @@ interface ReactionItem {
 以下适配器把宿主持有的目录与业务回调交给两个展示组件，不查询数据，也不维护第二份回应数据。目录里的 `selected` 应由宿主根据最新回应投影。
 
 ```tsx
-import { useState } from "react";
 import {
 	EmojiPickerPanel,
 	ReactionBar,
@@ -80,7 +79,6 @@ function ArticleReactions({
 	onAdd,
 	pending,
 }: ArticleReactionsProps) {
-	const [group, setGroup] = useState(groups[0]?.id ?? "");
 	return (
 		<ReactionBar
 			items={items}
@@ -91,8 +89,6 @@ function ArticleReactions({
 			renderPicker={({ close }) => (
 				<EmojiPickerPanel
 					groups={groups}
-					activeGroup={group}
-					onGroupChange={setGroup}
 					onSelect={(item) => {
 						onAdd(item.id);
 						close();
@@ -119,7 +115,7 @@ function ArticleReactions({
 - 回应是原生按钮，Tab 聚焦，Enter/Space 激活；只读项可聚焦读取名单，但没有切换操作。
 - 添加按钮保留 `aria-expanded` 与稳定的 `aria-controls`。展开后触发器退出 Tab 序列，焦点进入快捷条首项。
 - 常用条只有一个 Tab 停靠位；左右键循环，Home/End 到两端，Enter/Space 使用原生按钮行为。已回应项显示对勾，不重复选择。
-- 「更多表情」以不同 `key` 的 MorphingPopoverContent 接替快捷条，仍是同一个 MorphingPopover 根和最初的添加按钮，外形从旧条真实接力到完整面板。完整选择器保留自己的网格、标签与键盘契约。
+- 「更多表情」以不同 `key` 的 MorphingPopoverContent 接替快捷条，仍是同一个 MorphingPopover 根和最初的添加按钮，外形从旧条真实接力到完整面板。完整选择器保留自己的搜索、标签与键盘契约。
 - 快捷条与完整选择器均通过 Portal 挂到触发器文档的 body，固定定位跟随原添加按钮，不参与消息滚动祖先的 scrollable overflow；换块和退场仍走相同几何动画。面板继承页面根主题，源作用域的 `data-motion="reduce"` 在开合期间继续生效。
 - 完整面板选择后直接缩回 28px 原按钮，关闭期间保留完整内容，不先切回快捷条。关闭途中重新打开保留正在收回的块；完整关闭后再次打开从快捷条开始。
 - Esc、点外面和焦点离开关闭；点到外部可聚焦控件时不抢焦点。正常关闭回到添加按钮，不再弹出普通「添加回应」提示。

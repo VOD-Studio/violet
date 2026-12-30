@@ -135,8 +135,11 @@ func TestSendBotMessageDoesNotMarkProactiveOrFailedSend(t *testing.T) {
 func TestHistoricalBotReplyKeepsThinkingPolicy(t *testing.T) {
 	svc, repo, conversationID, humanID, botUserID, _ := newBotReadService(t)
 	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
-	calls := []domainchat.BotToolCall{{ID: "call_1", Name: "web_search", Status: domainchat.BotToolCallRunning}}
-	reply := domainchat.ReconstructBotReply(domainchat.BotReplyFailed, "先查一下", calls, 3, now)
+	calls := []domainchat.BotToolCall{
+		{ID: "think_1", Kind: domainchat.BotStepThink, Name: "思考", Text: "想一想", Status: domainchat.BotToolCallCompleted},
+		{ID: "call_1", Name: "web_search", Status: domainchat.BotToolCallRunning},
+	}
+	reply := domainchat.ReconstructBotReply(domainchat.BotReplyFailed, "先查一下", calls, domainchat.BotReplyDetails{}, 3, now)
 	message := domainchat.ReconstructMessage(domainshared.NewID(), conversationID, botUserID, domainchat.MessageText, "第一段",
 		nil, nil, nil, "old-reply", nil, nil, nil, reply, nil, now, now)
 	repo.listed = []*domainchat.Message{message}
@@ -150,12 +153,12 @@ func TestHistoricalBotReplyKeepsThinkingPolicy(t *testing.T) {
 			t.Fatalf("历史消息读取失败: %+v %v", page, err)
 		}
 		got := page.Items[0]
-		want := ""
+		want, steps := "", 1
 		if visible {
-			want = "先查一下"
+			want, steps = "先查一下", 2
 		}
 		if got.Content != "第一段" || got.BotReply == nil || got.BotReply.Status != "failed" || got.BotReply.Thinking != want ||
-			!got.BotReply.ThinkingDefaultExpanded || len(got.BotReply.ToolCalls) != 1 {
+			!got.BotReply.ThinkingDefaultExpanded || len(got.BotReply.ToolCalls) != steps {
 			t.Fatalf("visible=%v 时历史回复错误: %+v %+v", visible, got, got.BotReply)
 		}
 	}

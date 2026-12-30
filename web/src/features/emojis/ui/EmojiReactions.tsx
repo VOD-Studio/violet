@@ -1,7 +1,7 @@
 import type { Emoji } from "@entities/emoji/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 import { EmojiPickerPanel, type EmojiPickerPanelProps, ReactionBar } from "@violet/ui";
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { toast } from "sonner";
 import { useEmojiCatalog } from "../hooks/use-emoji-catalog";
 import { EmojiContent } from "./EmojiContent";
@@ -99,14 +99,19 @@ export function useReactionChoices({
 		onAdd(emoji.id);
 		return true;
 	};
-	const renderPicker = (close: () => void) => (
+	/** `onPick` 在回应真正加上或取消之后调用，`element` 是被点的表情。 */
+	const renderPicker = (
+		close: () => void,
+		onPick?: (id: string, element: HTMLElement) => void,
+	) => (
 		<LazyReactionEmojiPicker
 			allowSelected={allowSelected}
 			catalog={catalog}
 			recent={recent}
 			selectedIds={selectedIds}
-			onSelect={(id) => {
+			onSelect={(id, element) => {
 				if (add(id)) {
+					onPick?.(id, element);
 					close();
 				}
 			}}
@@ -213,21 +218,12 @@ function LazyReactionEmojiPicker({
 	catalog: ReturnType<typeof useEmojiCatalog>;
 	recent: readonly Emoji[];
 	selectedIds: ReadonlySet<number>;
-	onSelect: (id: string) => void;
+	onSelect: (id: string, element: HTMLElement) => void;
 }) {
 	const groups = useMemo(
 		() => createEmojiPickerGroups(catalog.directory, recent, { selectedIds }),
 		[catalog.directory, recent, selectedIds],
 	);
-	const [group, setGroup] = useState<string | null>(null);
-	const scroll = useRef(new Map<string, number>());
-	// 本机没有最近记录时直接落在第一个有表情的分组，而不是空的「最近使用」。
-	const fallbackGroup =
-		recent.length > 0
-			? "recent"
-			: (groups.find((entry) => entry.id !== "recent")?.id ?? "recent");
-	const activeGroup =
-		group !== null && groups.some((entry) => entry.id === group) ? group : fallbackGroup;
 	let status: EmojiPickerPanelProps["status"] = "ready";
 	if (catalog.publicQuery.isLoading) {
 		status = "loading";
@@ -238,10 +234,6 @@ function LazyReactionEmojiPicker({
 		<EmojiPickerPanel
 			allowSelected={allowSelected}
 			groups={groups}
-			activeGroup={activeGroup}
-			onGroupChange={setGroup}
-			scrollTop={scroll.current.get(activeGroup) ?? 0}
-			onScrollTopChange={(value) => scroll.current.set(activeGroup, value)}
 			status={status}
 			errorMessage={
 				catalog.publicQuery.error instanceof Error
@@ -249,7 +241,7 @@ function LazyReactionEmojiPicker({
 					: undefined
 			}
 			onRetry={() => void catalog.publicQuery.refetch()}
-			onSelect={(item) => onSelect(item.id)}
+			onSelect={(item, element) => onSelect(item.id, element)}
 		/>
 	);
 }

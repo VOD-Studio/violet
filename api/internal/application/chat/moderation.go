@@ -66,7 +66,7 @@ func (s *Service) SetMemberSilenced(ctx context.Context, in SetMemberSilencedInp
 	if err != nil {
 		return MemberDTO{}, err
 	}
-	if conversation.Kind() == domainchat.ConversationDirect {
+	if !conversation.Kind().IsGroup() {
 		return MemberDTO{}, domainshared.BadRequest("私聊不支持禁言")
 	}
 	if conversation.IsArchived() {
@@ -154,6 +154,14 @@ func (s *Service) SetMemberSilenced(ctx context.Context, in SetMemberSilencedInp
 		return MemberDTO{}, err
 	}
 	s.notifyEvents(ctx, events)
+	action, duration := domainchat.RoomActionUnmute, ""
+	if in.Silenced {
+		action = domainchat.RoomActionMute
+		if in.DurationSeconds != nil {
+			duration = formatChineseDuration(*in.DurationSeconds)
+		}
+	}
+	s.logRoom(ctx, in.ConversationID, in.ActorID, action, &in.TargetUserID, duration)
 	if in.Silenced {
 		s.notifyMemberModerated(MemberModerationEvent{
 			EventID:          domainshared.NewID().String(),
@@ -240,6 +248,11 @@ func (s *Service) SetMemberRole(ctx context.Context, in SetMemberRoleInput) (Mem
 			return MemberDTO{}, err
 		}
 		s.notifyEvents(ctx, events)
+		action := domainchat.RoomActionPromote
+		if in.Role == domainchat.MemberMember {
+			action = domainchat.RoomActionDemote
+		}
+		s.logRoom(ctx, in.ConversationID, in.ActorID, action, &in.TargetUserID, "")
 	}
 	updated, err := s.repo.FindMember(ctx, in.ConversationID, in.TargetUserID)
 	if err != nil {
@@ -266,19 +279,6 @@ func (s *Service) requireAuthoritativeFederationRoom(ctx context.Context, id dom
 	}
 	if room.Federated && room.Role == v1.FederationRoleMirror {
 		return domainshared.Forbidden("镜像房间的成员由持有方站点管理")
-	}
-	return nil
-}
-
-func (s *Service) ensureMemberNotSilenced(ctx context.Context, conversationID, userID domainshared.ID) error {
-	members, err := s.repo.ListMembers(ctx, conversationID, false)
-	if err != nil {
-		return err
-	}
-	for _, member := range members {
-		if member.IsActive() && member.UserID().Equal(userID) && member.IsSilenced() {
-			return silencedError(member)
-		}
 	}
 	return nil
 }

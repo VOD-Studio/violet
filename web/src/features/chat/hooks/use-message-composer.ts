@@ -45,6 +45,8 @@ export interface UseMessageComposerOptions {
 	replyTarget: ChatMessage | null;
 	onCancelReply: () => void;
 	onMessageSent?: () => void;
+	/** 慢速模式下现在不能发这么多条的原因，能发时没有。 */
+	hold?: (count: number) => string | undefined;
 }
 
 /** 引用预览查不到提及的人，先把占位符换成昵称。 */
@@ -97,6 +99,7 @@ export function useMessageComposer({
 	replyTarget,
 	onCancelReply,
 	onMessageSent,
+	hold,
 }: UseMessageComposerOptions): UseMessageComposerReturn {
 	const [content, setContent] = useChatDraftField(conversationID, "content");
 	const [images, setImages] = useChatDraftField(conversationID, "images");
@@ -198,6 +201,13 @@ export function useMessageComposer({
 		onMessageSent?.();
 	};
 
+	/** 还不能发时说明原因，草稿留着。 */
+	const held = (count = 1) => {
+		const reason = hold?.(count);
+		if (reason) toast.info(reason);
+		return reason !== undefined;
+	};
+
 	const sendMessage = () => {
 		if (submittedRef.current) {
 			return;
@@ -236,7 +246,6 @@ export function useMessageComposer({
 					]),
 			),
 		};
-		submittedRef.current = true;
 		const messages: Parameters<typeof post>[0] = [];
 		if (attachments.length >= 2 && !caption && imageSendMode === "separate") {
 			for (const image of attachments) {
@@ -261,6 +270,8 @@ export function useMessageComposer({
 				...(captioned ? { draft: textDraft } : {}),
 			});
 		}
+		if (held(messages.length)) return;
+		submittedRef.current = true;
 		post(messages);
 		setContent("");
 		setImages([]);
@@ -320,6 +331,7 @@ export function useMessageComposer({
 		]),
 	);
 	const sendMusicShare = (song: MusicSong, caption?: string) => {
+		if (held()) return;
 		const trimmedCaption = caption?.trim() ?? "";
 		post([
 			{
@@ -343,7 +355,7 @@ export function useMessageComposer({
 	};
 	const sendInstantEmoji = (emoji: Emoji) => {
 		const token = toEmojiToken(emoji);
-		if (!token) {
+		if (!token || held()) {
 			return;
 		}
 		post([

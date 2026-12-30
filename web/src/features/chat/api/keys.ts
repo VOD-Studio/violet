@@ -9,6 +9,12 @@ export const chatKeys = {
 	members: (id: string) => [...root, "conversation", id, "members"] as const,
 	commands: (id: string) => [...root, "conversation", id, "commands"] as const,
 	messages: (id: string) => [...root, "conversation", id, "messages"] as const,
+	search: (id: string, text: string) => [...root, "conversation", id, "search", text] as const,
+	/** 会话的图片和文件合集，省略 kind 时是全部合集。 */
+	collections: (id: string, kind?: string) =>
+		[...root, "conversation", id, "collections", ...(kind ? [kind] : [])] as const,
+	pins: (id: string) => [...root, "conversation", id, "pins"] as const,
+	management: (id: string) => [...root, "conversation", id, "management"] as const,
 	readPositions: (id: string) => [...root, "conversation", id, "read-positions"] as const,
 	unreadCount: () => [...root, "unread-count"] as const,
 	user: (username: string) => [...root, "user", username] as const,
