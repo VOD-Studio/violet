@@ -231,7 +231,7 @@ it("真实完整选择器新增携带 GIF 和本人名单，失败移除新项�
 	fireEvent.click(await screen.findByRole("button", { name: "更多表情" }));
 	const picker = await screen.findByRole("dialog", { name: "选择回应" });
 	fireEvent.click(within(picker).getByRole("tab", { name: "默认" }));
-	fireEvent.click(await within(picker).findByRole("option", { name: "赞" }));
+	fireEvent.click(await within(picker).findByRole("button", { name: "赞" }));
 	const button = await screen.findByRole("button", { name: "赞，1 人，你已回应" });
 	expect(button.querySelector("img")?.src).toContain("/like.gif");
 	expect(qc.getQueryData<AggregatedReaction[]>(key)?.[0].recent_users).toEqual([

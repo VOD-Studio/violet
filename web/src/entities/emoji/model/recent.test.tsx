@@ -8,20 +8,20 @@ afterEach(() => {
 	localStorage.removeItem(key);
 });
 
-it("输入与回应共享最近十六项，重复选择移到最前，不混淆自定义 UUID", () => {
+it("输入与回应共享最近二十四项，重复选择移到最前，不混淆自定义 UUID", () => {
 	const { result } = renderHook(useRecentEmojiKeys);
 	act(() => {
 		localStorage.removeItem(key);
 		window.dispatchEvent(new StorageEvent("storage", { key }));
-		for (let id = 1; id <= 20; id++) {
+		for (let id = 1; id <= 30; id++) {
 			rememberEmoji({ id, name: String(id), url: "" });
 		}
 		rememberEmoji({ id: 9, name: "9", url: "" });
 	});
-	expect(result.current).toHaveLength(16);
+	expect(result.current).toHaveLength(24);
 	expect(result.current[0]).toBe("system:9");
-	expect(result.current[1]).toBe("system:20");
-	expect(new Set(result.current).size).toBe(16);
+	expect(result.current[1]).toBe("system:30");
+	expect(new Set(result.current).size).toBe(24);
 	expect(JSON.parse(localStorage.getItem(key) ?? "[]")).toEqual(result.current);
 	const customCat = { id: -1, name: "猫", url: "", custom_emoji_id: "cat-uuid" };
 	const customDog = { id: -1, name: "狗", url: "", custom_emoji_id: "dog-uuid" };

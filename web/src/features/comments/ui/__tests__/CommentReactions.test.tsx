@@ -167,7 +167,7 @@ it("完整选择器新增回应立即携带本人名单和 GIF，失败移除新
 	fireEvent.click(await screen.findByRole("button", { name: "更多表情" }));
 	const picker = await screen.findByRole("dialog", { name: "选择回应" });
 	fireEvent.click(within(picker).getByRole("tab", { name: "默认" }));
-	fireEvent.click(await within(picker).findByRole("option", { name: "赞" }));
+	fireEvent.click(await within(picker).findByRole("button", { name: "赞" }));
 	const added = await screen.findByRole("button", { name: "赞，1 人，你已回应" });
 	expect(added.querySelector("img")?.src).toContain("/like.gif");
 	expect(qc.getQueryData<AggregatedReaction[]>(commentKeys.reactionList("c1"))?.[0]).toEqual(

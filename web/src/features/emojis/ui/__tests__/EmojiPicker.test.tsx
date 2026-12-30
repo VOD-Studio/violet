@@ -4,7 +4,7 @@ import { EmojiPicker } from "@features/emojis/ui/EmojiPicker";
 import { httpClient } from "@shared/api/http";
 import { useSessionStore } from "@shared/api/session";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError } from "axios";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -113,7 +113,7 @@ afterEach(() => {
 	localStorage.removeItem("violet:recent-emojis");
 });
 
-it("左右切组不回绕，选择表情后重开仍保留刚浏览的分组", async () => {
+it("各组连成一条列表，点标签跳组，选中后交出表情并收起", async () => {
 	const onSelect = vi.fn();
 	render(
 		<QueryClientProvider client={queryClient}>
@@ -121,22 +121,15 @@ it("左右切组不回绕，选择表情后重开仍保留刚浏览的分组", a
 		</QueryClientProvider>,
 	);
 	fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
-	fireEvent.click(await screen.findByRole("tab", { name: "默认" }));
-	await screen.findByRole("option", { name: "赞" });
-	fireEvent.click(screen.getByRole("button", { name: "下一组" }));
-	const happy = await screen.findByRole("option", { name: "开心" });
-	expect(screen.queryByRole("option", { name: "赞" })).toBeNull();
-	expect(screen.getByRole("button", { name: "下一组" }).getAttribute("aria-disabled")).toBe(
-		"true",
-	);
+	const happy = await screen.findByRole("button", { name: "开心" });
+	expect(screen.getByRole("button", { name: "赞" })).toBeTruthy();
+	// 没用过表情的人不停在空的「最近用过」
+	expect(screen.getByRole("tab", { name: "默认" }).getAttribute("aria-selected")).toBe("true");
+	fireEvent.click(screen.getByRole("tab", { name: "动态" }));
+	expect(screen.getByRole("tab", { name: "动态" }).getAttribute("aria-selected")).toBe("true");
 	fireEvent.click(happy);
-	expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
-	await waitFor(() => expect(screen.queryByRole("option", { name: "开心" })).toBeNull());
-
-	fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
-	await screen.findByRole("option", { name: "开心" });
-	fireEvent.click(screen.getByRole("button", { name: "上一组" }));
-	await screen.findByRole("option", { name: "赞" });
+	expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), expect.anything());
+	await waitFor(() => expect(screen.queryByRole("button", { name: "开心" })).toBeNull());
 });
 
 it.each([
@@ -172,29 +165,26 @@ it.each([
 	await screen.findByRole("tab", { name: "默认" });
 });
 
-it("方向键切组后在网格激活表情，连续插入不关闭", async () => {
+it("键盘选表情后焦点留在原处，连续插入不关闭", async () => {
+	const onSelect = vi.fn();
 	render(
 		<QueryClientProvider client={queryClient}>
-			<EmojiPicker onSelect={vi.fn()} closeOnSelect={false} />
+			<EmojiPicker onSelect={onSelect} closeOnSelect={false} />
 		</QueryClientProvider>,
 	);
 	fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
-	const first = await screen.findByRole("tab", { name: "默认" });
-	act(() => first.focus());
-	fireEvent.keyDown(first, { key: "ArrowRight" });
-	const second = screen.getByRole("tab", { name: "动态" });
-	expect(document.activeElement).toBe(second);
-	const happy = await screen.findByRole("option", { name: "开心" });
-	const grid = screen.getByRole("listbox");
-	act(() => grid.focus());
-	fireEvent.keyDown(grid, { key: "Home" });
-	expect(grid.getAttribute("aria-activedescendant")).toBe(happy.id);
-	fireEvent.keyDown(grid, { key: "Enter" });
+	const like = await screen.findByRole("button", { name: "赞" });
+	act(() => like.focus());
+	fireEvent.keyDown(like, { key: "ArrowDown" });
+	const happy = screen.getByRole("button", { name: "开心" });
+	expect(document.activeElement).toBe(happy);
+	fireEvent.click(happy);
+	expect(onSelect).toHaveBeenCalledOnce();
 	expect(screen.getByRole("dialog", { name: "表情选择器" })).toBeTruthy();
-	expect(document.activeElement).toBe(grid);
+	expect(document.activeElement).toBe(happy);
 });
 
-it("最近使用排第一，登录收藏分开显示自传与收藏，上传后可立即插入", async () => {
+it("最近用过排第一，登录收藏分开显示自传与收藏，上传后可立即插入", async () => {
 	useSessionStore.setState({ sessionActive: true, sessionVersion: 1 });
 	mine = {
 		owned: [{ id: "owned", name: "自传猫", url: "/owned.gif" }],
@@ -207,20 +197,22 @@ it("最近使用排第一，登录收藏分开显示自传与收藏，上传后�
 		</QueryClientProvider>,
 	);
 	fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
-	expect(screen.getAllByRole("tab")[0].getAttribute("aria-label")).toBe("最近使用");
+	await screen.findByRole("tab", { name: "收藏" });
+	expect(screen.getAllByRole("tab")[0].getAttribute("aria-label")).toBe("最近用过");
 	fireEvent.click(screen.getByRole("tab", { name: "收藏" }));
-	await screen.findByRole("option", { name: "收藏狗" });
-	expect(screen.getByRole("option", { name: "自传猫" })).toBeTruthy();
+	await screen.findByRole("button", { name: "收藏狗" });
+	expect(screen.getByRole("button", { name: "自传猫" })).toBeTruthy();
 	const input = screen.getByLabelText("选择表情图片");
 	fireEvent.change(input, {
 		target: { files: [new File(["gif"], "my_cat.gif", { type: "image/gif" })] },
 	});
 	expect(screen.queryByRole("textbox", { name: "表情名称" })).toBeNull();
-	const created = await screen.findByRole("option", { name: "mycat" });
+	const created = await screen.findByRole("button", { name: "mycat" });
 	expect(uploadedNames).toEqual(["my_cat.gif"]);
 	fireEvent.click(created);
 	expect(onSelect).toHaveBeenCalledWith(
 		expect.objectContaining({ name: "mycat", custom_emoji_id: "created", relation: "owned" }),
+		expect.anything(),
 	);
 });
 
@@ -234,7 +226,7 @@ it("仅系统表情的回应入口不显示个人分组，已选表情不可再�
 	);
 	fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
 	fireEvent.click(await screen.findByRole("tab", { name: "默认" }));
-	const selected = await screen.findByRole("option", { name: /赞.*已回应/ });
+	const selected = await screen.findByRole("button", { name: /赞.*已回应/ });
 	expect(screen.queryByRole("tab", { name: "收藏" })).toBeNull();
 	expect(screen.queryByRole("button", { name: "上传表情" })).toBeNull();
 	expect(selected.getAttribute("aria-disabled")).toBe("true");
@@ -270,10 +262,10 @@ it.each([
 	fireEvent.change(screen.getByLabelText("选择表情图片"), {
 		target: { files: [new File(["gif"], "保留动图.gif", { type: "image/gif" })] },
 	});
-	await screen.findByRole("option", { name: "保留动图" });
+	await screen.findByRole("button", { name: "保留动图" });
 });
 
-it("最近页连续点击同一位置不重排，关闭重开后再应用新的最近顺序", async () => {
+it("最近用过连续点击同一位置不重排，关闭重开后再应用新的最近顺序", async () => {
 	localStorage.setItem("violet:recent-emojis", JSON.stringify(["system:1", "system:2"]));
 	const onSelect = vi.fn();
 	render(
@@ -281,24 +273,28 @@ it("最近页连续点击同一位置不重排，关闭重开后再应用新的�
 			<EmojiPicker onSelect={onSelect} closeOnSelect={false} />
 		</QueryClientProvider>,
 	);
+	const recent = async () => {
+		const region = await screen.findByRole("region", { name: "最近用过" });
+		return within(region)
+			.getAllByRole("button")
+			.map((entry) => entry.getAttribute("aria-label"));
+	};
+	const pickSecond = () =>
+		fireEvent.click(
+			within(screen.getByRole("region", { name: "最近用过" })).getAllByRole("button")[1],
+		);
 	const trigger = screen.getByRole("button", { name: "添加表情" });
 	fireEvent.click(trigger);
-	await screen.findByRole("option", { name: "开心" });
-
-	fireEvent.click(screen.getAllByRole("option")[1]);
-	expect(
-		screen.getAllByRole("option").map((option) => option.getAttribute("aria-label")),
-	).toEqual(["赞", "开心"]);
-	fireEvent.click(screen.getAllByRole("option")[1]);
+	expect(await recent()).toEqual(["赞", "开心"]);
+	pickSecond();
+	expect(await recent()).toEqual(["赞", "开心"]);
+	pickSecond();
 	expect(onSelect.mock.calls.map(([emoji]) => emoji.id)).toEqual([2, 2]);
 
 	fireEvent.click(trigger);
 	await waitFor(() => expect(screen.queryByRole("dialog", { name: "表情选择器" })).toBeNull());
 	fireEvent.click(trigger);
-	await screen.findByRole("option", { name: "开心" });
-	expect(
-		screen.getAllByRole("option").map((option) => option.getAttribute("aria-label")),
-	).toEqual(["开心", "赞"]);
+	expect(await recent()).toEqual(["开心", "赞"]);
 });
 
 it("内置默认表情使用短名展示，同时提交带命名空间前缀的占位符", async () => {
@@ -329,10 +325,11 @@ it("内置默认表情使用短名展示，同时提交带命名空间前缀的�
 		);
 		fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
 		fireEvent.click(await screen.findByRole("tab", { name: "默认表情" }));
-		const option = await screen.findByRole("option", { name: "点赞" });
+		const option = await screen.findByRole("button", { name: "点赞" });
 		fireEvent.click(option);
 		expect(onSelect).toHaveBeenCalledWith(
 			expect.objectContaining({ id: 790, name: "[默认_点赞]" }),
+			expect.anything(),
 		);
 	} finally {
 		groups.splice(0, groups.length, ...original);
@@ -378,18 +375,24 @@ it("导入的 B 站付费/大会员表情分组不再上锁，并支持按表情
 		fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
 		fireEvent.click(await screen.findByRole("tab", { name: "大会员专属表情包" }));
 
-		const small = await screen.findByRole("option", { name: "tv_可爱" });
-		const big = await screen.findByRole("option", { name: "大会员_点赞" });
+		const small = await screen.findByRole("button", { name: "tv_可爱" });
+		const big = await screen.findByRole("button", { name: "大会员_点赞" });
 		expect(big.getAttribute("aria-disabled")).not.toBe("true");
 
 		// 小表情选完保持打开
 		fireEvent.click(small);
-		expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 902 }));
+		expect(onSelect).toHaveBeenLastCalledWith(
+			expect.objectContaining({ id: 902 }),
+			expect.anything(),
+		);
 		expect(screen.getByRole("dialog", { name: "表情选择器" })).toBeTruthy();
 
 		// 大表情选完立即关闭
 		fireEvent.click(big);
-		expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 901 }));
+		expect(onSelect).toHaveBeenLastCalledWith(
+			expect.objectContaining({ id: 901 }),
+			expect.anything(),
+		);
 		await waitFor(() =>
 			expect(screen.queryByRole("dialog", { name: "表情选择器" })).toBeNull(),
 		);

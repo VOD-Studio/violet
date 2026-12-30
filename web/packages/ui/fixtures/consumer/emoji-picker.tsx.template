@@ -51,7 +51,6 @@ export const emojiGroups: EmojiPickerGroup[] = [
 ];
 
 export function EmojiPickerConsumer() {
-	const [group, setGroup] = useState("small");
 	const [text, setText] = useState("");
 	return (
 		<main>
@@ -63,8 +62,6 @@ export function EmojiPickerConsumer() {
 			/>
 			<EmojiPickerPanel
 				groups={emojiGroups}
-				activeGroup={group}
-				onGroupChange={setGroup}
 				onSelect={(item) => setText((value) => value + item.placeholder)}
 			/>
 		</main>

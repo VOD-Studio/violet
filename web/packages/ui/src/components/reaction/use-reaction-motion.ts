@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
-import { displayCount, reducedMotion } from "./presentation";
+import { reducedMotion } from "../../lib/reduced-motion";
+import { displayCount } from "./presentation";
 import type { ReactionEntry } from "./use-reaction-presence";
 
 interface PresenceMotionOptions {

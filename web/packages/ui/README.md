@@ -125,7 +125,7 @@ Segmented 是带滑动指示器的分段控制：`orientation` 选横向或竖�
 
 `Sortable` 用于章节、图片与设置区块等手动排序列表：宿主持有 `items` 和 `onReorder`，每项提供稳定标识与可读名称。把手支持指针及空格/Enter 拿起、↑↓ 移动、Esc 取消，移动菜单提供上移和下移；160ms 落位后才提交，减弱动态直接完成。参见[排序契约](docs/components/sortable.md)，按需入口为 `@violet/ui/sortable` 和 `@violet/ui/components/sortable.css`。
 
-`EmojiPickerPanel` 以 `groups`、`activeGroup` 和 `onSelect` 组合表情分组与网格，提供三种密度、方向键导航、悬停预览、不可用说明及加载/错误/空态。它不管理登录、请求、本机记录或浮层开关；宿主通过 Popover 或 MorphingPopover 承载。同源规格见[表情面板契约](docs/components/emoji-picker.md)；最近使用、收藏上传与已回应状态在实际消费页验收。
+`EmojiPickerPanel` 把 `groups` 连成一条长列表，带搜索、跟着滚动走的分组标签和「看全部分组」，提供三种密度、方向键导航、不可用说明及加载/错误/空态；选值经 `onSelect` 交还宿主。它不管理登录、请求、本机记录或浮层开关；宿主通过 Popover 或 MorphingPopover 承载。同源规格见[表情面板契约](docs/components/emoji-picker.md)；最近使用、收藏上传与已回应状态在实际消费页验收。
 
 `ReactionBar` 受控展示人数与本人回应，复用名单 Tooltip、快捷选择和完整表情面板的 MorphingPopover 接力。宿主提供目录、最近记录、权限与请求；`maxSelected`、`collapseAfter` 分别控制本人上限与长集合折叠，失败回滚仍由宿主更新数据。从 `@violet/ui` 或 `@violet/ui/reaction` 导入，按需样式为 `@violet/ui/components/reaction.css`。见[回应条契约](docs/components/reaction.md)及独立 consumer 的 `?preview=reaction`。
 

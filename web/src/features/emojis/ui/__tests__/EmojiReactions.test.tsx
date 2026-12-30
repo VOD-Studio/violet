@@ -75,7 +75,11 @@ it("快捷入口读取公共最近八个系统表情，私人项不出现，已�
 	const dialog = await screen.findByRole("dialog", { name: "选择回应" });
 	expect(screen.getAllByRole("dialog")).toHaveLength(1);
 	fireEvent.click(within(dialog).getByRole("tab", { name: "默认" }));
-	fireEvent.click(await within(dialog).findByRole("option", { name: "表情9" }));
+	fireEvent.click(
+		within(within(dialog).getByRole("region", { name: "默认" })).getByRole("button", {
+			name: "表情9",
+		}),
+	);
 	expect(onAdd).toHaveBeenCalledExactlyOnceWith(9);
 	await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -106,11 +110,11 @@ it("本机没有最近记录时，快捷条用系统默认分组的前八个，�
 	expect(within(dialog).getByRole("tab", { name: "默认" }).getAttribute("aria-selected")).toBe(
 		"true",
 	);
-	// 内置分组没有封面：页签是线性图标，不是表情图片或文字。
-	const tab = within(dialog).getByRole("tab", { name: "默认" });
-	expect(tab.querySelector("svg")).not.toBeNull();
-	expect(tab.querySelector("img")).toBeNull();
-	fireEvent.click(await within(dialog).findByRole("option", { name: "表情9" }));
+	fireEvent.click(
+		within(within(dialog).getByRole("region", { name: "默认" })).getByRole("button", {
+			name: "表情9",
+		}),
+	);
 	expect(onAdd).toHaveBeenCalledExactlyOnceWith(9);
 });
 

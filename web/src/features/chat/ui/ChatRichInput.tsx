@@ -31,6 +31,8 @@ export function ChatRichInput({
 			renderEmojiPicker={({ onSelect, ...pickerProps }) => (
 				<EmojiPicker
 					{...pickerProps}
+					align="end"
+					className="chat-lake"
 					shouldCloseOnSelect={(emoji) =>
 						Boolean(onInstantEmoji && isStickerEmoji(emoji)) ||
 						pickerProps.closeOnSelect

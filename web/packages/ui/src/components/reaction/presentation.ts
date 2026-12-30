@@ -43,10 +43,3 @@ export function isTextEmoji(content: unknown) {
 		!/\p{Extended_Pictographic}/u.test(content)
 	);
 }
-
-export function reducedMotion(element: HTMLElement) {
-	return Boolean(
-		element.closest('[data-motion="reduce"]') ||
-			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-	);
-}
