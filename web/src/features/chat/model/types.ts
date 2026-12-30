@@ -196,7 +196,12 @@ export interface ChatMessage {
 		multi_select: boolean;
 		tally?: { option_id: string; votes: number }[];
 		total_voters: number;
+		/** 自己选中的选项，没投时为空；跨站的群里查不到，省略。 */
+		mine?: string[];
+		/** 各选项最近投票的至多三个人，键是选项 id；跨站的群里省略。 */
+		voters?: Record<string, ChatUser[]>;
 		closed: boolean;
+		/** 跨站的投票要等持有站点确认。 */
 		ready: boolean;
 	};
 	/** 外站机器人的权限申请或执行确认。 */

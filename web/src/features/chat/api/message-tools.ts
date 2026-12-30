@@ -2,7 +2,7 @@ import { apiDelete, apiGet, apiGetPaged, apiPost, apiPut } from "@shared/api/req
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { compareMessageOrder } from "../model/message-cache";
+import { compareMessageOrder, updateMessage } from "../model/message-cache";
 import type { ChatMessage, MessagePin } from "../model/types";
 import { chatKeys, chatQueryMeta } from "./keys";
 
@@ -113,3 +113,60 @@ export function useMessageSearch(conversationID: string, filter: MessageSearchFi
 }
 
 export type MessageSearchResult = ReturnType<typeof useMessageSearch>;
+
+export interface CreatePollInput {
+	question: string;
+	options: string[];
+	multi_select: boolean;
+}
+
+/** 本站的群里返回投票消息；跨站的群由持有站点发出来，晚一点才到。 */
+export const createChatPoll = (conversationID: string, input: CreatePollInput, key: string) =>
+	apiPost<ChatMessage | null>(`/chat/conversations/${conversationID}/polls`, input, {
+		headers: { "Idempotency-Key": key },
+	});
+
+/** 票数先按自己的选择改好；跨站的由持有站点计票，查不到自己投过什么，原样返回。 */
+export function withMyVote(message: ChatMessage, optionIDs: readonly string[]): ChatMessage {
+	const { poll } = message;
+	if (!poll?.mine) return message;
+	const before = new Set(poll.mine);
+	const after = new Set(optionIDs);
+	return {
+		...message,
+		poll: {
+			...poll,
+			mine: [...optionIDs],
+			total_voters: poll.total_voters + Number(after.size > 0) - Number(before.size > 0),
+			tally: poll.tally?.map(({ option_id, votes }) => ({
+				option_id,
+				votes: votes + Number(after.has(option_id)) - Number(before.has(option_id)),
+			})),
+		},
+	};
+}
+
+/** 投票，空数组收回自己的票。 */
+export const useVotePoll = (message: ChatMessage) => {
+	const qc = useQueryClient();
+	return useMutation({
+		// 连着点几下时按先后送达，最后一次算数
+		scope: { id: `chat-poll:${message.id}` },
+		mutationFn: (optionIDs: string[]) =>
+			apiPut<null>(`${messagePath(message)}/vote`, { option_ids: optionIDs }),
+		onMutate: (optionIDs) =>
+			updateMessage(qc, message.conversation_id, message.id, (item) =>
+				withMyVote(item, optionIDs),
+			),
+		onError: (error) => {
+			toast.error("没投上", { description: error.message });
+			void qc.invalidateQueries({ queryKey: chatKeys.messages(message.conversation_id) });
+		},
+	});
+};
+
+export const useClosePoll = (message: ChatMessage) =>
+	useMutation({
+		mutationFn: () => apiPost<null>(`${messagePath(message)}/close-poll`),
+		onError: (error) => toast.error("没结束成", { description: error.message }),
+	});

@@ -35,9 +35,7 @@ export const openFederatedDM = (address: string) =>
 	});
 
 type FederationAction =
-	| { kind: "pat" | "close"; target_id: string }
-	| { kind: "poll"; question: string; options: string[]; multi_select: boolean }
-	| { kind: "vote"; target_id: string; option_ids: string[] }
+	| { kind: "pat"; target_id: string }
 	| { kind: "card"; target_id: string; answer: CardAnswer };
 
 export const submitFederationAction = (roomID: string, action: FederationAction, txnID: string) =>

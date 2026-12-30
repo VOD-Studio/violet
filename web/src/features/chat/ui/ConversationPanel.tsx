@@ -84,10 +84,6 @@ export function ConversationPanel({
 	} = useChatMessages(conversation.id);
 	const { data: memberData } = useChatMembers(conversation.id);
 	const members = memberData ?? [];
-	const canClosePoll =
-		conversation.federation?.role === "owner" &&
-		!conversation.federation.read_only &&
-		members.some((member) => member.user.id === currentUserID && member.role === "owner");
 	const canManage = useHasPermission("chat:manage");
 	const deleteMessage = useDeleteChatMessage();
 	const lightboxesRef = useRef<ChatMediaLightboxesHandle>(null);
@@ -294,6 +290,13 @@ export function ConversationPanel({
 			onLand,
 		);
 	}, []);
+	// 跨站的群由持有站点的群主结束，本站的归管群的人
+	const canManageMessages = canPinMessages(conversation, currentMember?.role, canManage);
+	const canClosePoll = conversation.federation?.federated
+		? canManageMessages &&
+			conversation.federation.role === "owner" &&
+			currentMember?.role === "owner"
+		: canManageMessages;
 	const {
 		pins,
 		pinnedIDs,
@@ -301,7 +304,7 @@ export function ConversationPanel({
 		unpin,
 	} = useConversationPins({
 		conversation,
-		canPin: canPinMessages(conversation, currentMember?.role, canManage),
+		canPin: canManageMessages,
 		fly: flyToBar,
 	});
 	const actions = useMemo<MessageActions>(

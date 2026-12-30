@@ -38,7 +38,6 @@ import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageC
 import { ChatStandaloneMedia } from "./ChatStandaloneMedia";
 import { ChatVoice } from "./ChatVoice";
 import { FederationCard } from "./FederationCard";
-import { FederationPollCard } from "./FederationPoll";
 import { LakeBubble } from "./lake/LakeBubble";
 import { MessageBuds } from "./MessageBuds";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
@@ -48,6 +47,7 @@ import { MessageReaderMarks } from "./MessageReaders";
 import { MessageReplyPreview } from "./MessageReplyPreview";
 import { MessageToolbar } from "./MessageToolbar";
 import { MusicShareCard } from "./MusicShareCard";
+import { PollCard } from "./PollCard";
 import { TweetShareCard } from "./TweetShareCard";
 import { UserSiteBadges } from "./UserSiteBadges";
 
@@ -448,7 +448,11 @@ export const MessageBubble = memo(function MessageBubble({
 			media
 		);
 	const poll = message.poll && (
-		<FederationPollCard message={message} canClose={mine || canClosePoll} />
+		<PollCard
+			message={message}
+			canClose={(mine && !readOnly) || canClosePoll}
+			readOnly={readOnly}
+		/>
 	);
 	const isStickerOnly =
 		message.type === "image" &&

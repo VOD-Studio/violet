@@ -1,12 +1,13 @@
 import { WaterButton, WaterSegments } from "@violet/ui";
 import { cn } from "cn";
-import { ArrowUp, FileText, ImagePlay, Mic, Music } from "lucide-react";
+import { ArrowUp, ChartNoAxesColumn, FileText, ImagePlay, Mic, Music } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFileDrop } from "../hooks/use-file-drop";
 import { type UseMessageComposerOptions, useMessageComposer } from "../hooks/use-message-composer";
 import { useVoiceHold } from "../hooks/use-voice-hold";
 import { CHAT_FILE_ACCEPT, sortChatFiles } from "../lib/chat-file";
+import { isGroupKind } from "../lib/conversation";
 import { scatter } from "../lib/particles";
 import { ChatRichInput } from "./ChatRichInput";
 import { ComposerAttachments } from "./ComposerAttachments";
@@ -16,6 +17,7 @@ import { ComposerReply } from "./ComposerReply";
 import { FileDropOverlay } from "./FileDropOverlay";
 import { ComposerSkin } from "./lake/ComposerSkin";
 import { ShareMusicDialog } from "./ShareMusicDialog";
+import { PollDialog } from "./tools/PollDialog";
 import { VoiceHoldButton, VoiceRecorderBar } from "./VoiceRecorder";
 
 /** 输入栏：回复、待发的文件和文字在同一块底上，右端的圆钮录音或发送。 */
@@ -52,6 +54,7 @@ export function MessageComposer({
 	const mediaInputRef = useRef<HTMLInputElement>(null);
 	const actionRef = useRef<HTMLButtonElement>(null);
 	const recorderRef = useRef<HTMLDivElement>(null);
+	const [polling, setPolling] = useState(false);
 	const [musicDialogOpen, setMusicDialogOpen] = useState(false);
 	const { voice } = composer;
 	const drag = useFileDrop(dropTarget, composer.addFiles);
@@ -213,6 +216,15 @@ export function MessageComposer({
 												label: "音乐",
 												onSelect: () => setMusicDialogOpen(true),
 											},
+											...(isGroupKind(conversationKind)
+												? [
+														{
+															icon: ChartNoAxesColumn,
+															label: "投票",
+															onSelect: () => setPolling(true),
+														},
+													]
+												: []),
 										]}
 									/>
 								</div>
@@ -277,6 +289,12 @@ export function MessageComposer({
 					/>
 					{hold.holding && (
 						<VoiceHoldButton anchorRef={actionRef} voice={voice} hold={hold} />
+					)}
+					{polling && (
+						<PollDialog
+							conversationID={conversationID}
+							onClose={() => setPolling(false)}
+						/>
 					)}
 					<ShareMusicDialog
 						open={musicDialogOpen}

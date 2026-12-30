@@ -1,217 +1,101 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Checkbox, Input, iconProps, WaterButton, WaterDialog } from "@violet/ui";
+import { iconProps, WaterButton } from "@violet/ui";
 import { Check } from "lucide-react";
-import { useId, useState } from "react";
-import { toast } from "sonner";
-import { submitFederationAction } from "../api/federation";
-import { chatKeys } from "../api/keys";
+import { useState } from "react";
+import { useClosePoll, useVotePoll } from "../api/message-tools";
 import type { ChatMessage } from "../model/types";
+import { ChatAvatar } from "./ChatAvatar";
 import { PollLevel } from "./PollLevel";
 
-/** 发起联邦群投票。房间持有方负责计票与截止。 */
-export function FederationPollDialog({ roomID, onClose }: { roomID: string; onClose: () => void }) {
-	const formID = useId();
-	const multipleID = useId();
-	const [question, setQuestion] = useState("");
-	const [options, setOptions] = useState(["", ""]);
-	const [multiple, setMultiple] = useState(false);
-	const [txnID] = useState(() => crypto.randomUUID());
-	const client = useQueryClient();
-	const create = useMutation({
-		mutationFn: () =>
-			submitFederationAction(
-				roomID,
-				{ kind: "poll", question, options, multi_select: multiple },
-				txnID,
-			),
-		onSuccess: () => {
-			void client.invalidateQueries({ queryKey: chatKeys.messages(roomID) });
-			onClose();
-		},
-	});
-	return (
-		<WaterDialog
-			className="chat-lake"
-			open
-			onOpenChange={(open) => !open && !create.isPending && onClose()}
-			title="发起投票"
-			size="sm"
-			footer={
-				<WaterButton type="submit" form={formID} loading={create.isPending}>
-					发起投票
-				</WaterButton>
-			}
-		>
-			<form
-				id={formID}
-				className="grid gap-3"
-				onSubmit={(event) => {
-					event.preventDefault();
-					if (question.trim() && options.every((option) => option.trim()))
-						create.mutate();
-				}}
-			>
-				<Input
-					aria-label="投票问题"
-					placeholder="投票问题"
-					value={question}
-					maxLength={300}
-					required
-					onChange={(event) => setQuestion(event.target.value)}
-				/>
-				{options.map((option, index) => (
-					<Input
-						key={index}
-						aria-label={`选项 ${index + 1}`}
-						placeholder={`选项 ${index + 1}`}
-						value={option}
-						maxLength={100}
-						required
-						onChange={(event) =>
-							setOptions(
-								options.map((value, i) =>
-									i === index ? event.target.value : value,
-								),
-							)
-						}
-					/>
-				))}
-				<div className="flex flex-wrap gap-2">
-					<WaterButton
-						size="sm"
-						variant="soft"
-						disabled={options.length >= 10}
-						onClick={() => setOptions([...options, ""])}
-					>
-						添加选项
-					</WaterButton>
-					{options.length > 2 && (
-						<WaterButton
-							size="sm"
-							variant="ghost"
-							onClick={() => setOptions(options.slice(0, -1))}
-						>
-							移除最后一项
-						</WaterButton>
-					)}
-				</div>
-				<label className="flex items-center gap-2 text-sm" htmlFor={multipleID}>
-					<Checkbox
-						id={multipleID}
-						checked={multiple}
-						onCheckedChange={(checked) => setMultiple(checked === true)}
-					/>
-					允许多选
-				</label>
-				{create.error && <p role="alert">{create.error.message}</p>}
-			</form>
-		</WaterDialog>
-	);
-}
-
-/** 显示联邦投票和持有方返回的计票。 */
-export function FederationPollCard({
-	message,
-	canClose,
-}: {
+export interface PollCardProps {
 	message: ChatMessage;
 	canClose: boolean;
-}) {
-	const [selected, setSelected] = useState<string[]>([]);
-	const poll = message.poll;
-	const submission = useMutation({
-		mutationFn: (kind: "vote" | "close") =>
-			submitFederationAction(
-				message.conversation_id,
-				kind === "close"
-					? { kind, target_id: message.id }
-					: { kind, target_id: message.id, option_ids: selected },
-				crypto.randomUUID(),
-			),
-		onSuccess: () => toast.success("已提交"),
-	});
+	/** 归档或被禁言时只能看结果。 */
+	readOnly?: boolean;
+}
+
+/** 投票：点选项就投，再点一次收回；跨站的群计票在对方站点，投了只能改不能收回。 */
+export function PollCard({ message, canClose, readOnly = false }: PollCardProps) {
+	/** 跨站时服务端不说自己投过什么，只记得这一次打开后投的。 */
+	const [sent, setSent] = useState<string[]>([]);
+	const vote = useVotePoll(message);
+	const close = useClosePoll(message);
+	const { poll } = message;
 	if (!poll) return null;
-	const active = poll.ready && !poll.closed && !submission.isPending;
+	const remote = poll.mine === undefined;
+	const mine = poll.mine ?? sent;
+	const open = poll.ready && !poll.closed && !readOnly;
 	const votes = new Map(poll.tally?.map((item) => [item.option_id, item.votes]));
 	const total = Math.max(
 		1,
 		[...votes.values()].reduce((sum, count) => sum + count, 0),
 	);
 	const status = poll.closed
-		? "已截止"
+		? `已截止，${poll.total_voters} 人参与`
 		: poll.ready
 			? `${poll.multi_select ? "多选" : "单选"}，${poll.total_voters} 人参与`
-			: "等待联邦确认";
+			: "正在等对方站点确认";
+	const choose = (id: string) => {
+		const rest = poll.multi_select ? mine.filter((item) => item !== id) : [];
+		const next = mine.includes(id) ? rest : [...rest, id];
+		if (remote && next.length === 0) return;
+		setSent(next);
+		vote.mutate(next);
+	};
 	return (
 		<div className="grid w-82.5 max-w-full">
-			<fieldset className="min-w-0" disabled={!active}>
+			<fieldset className="min-w-0">
 				<legend className="mt-0.5 text-base leading-snug font-semibold wrap-anywhere">
 					{poll.question}
 				</legend>
 				<p className="text-[13px] text-muted-foreground">{status}</p>
-				{poll.options.map((option) => (
-					<label
-						key={option.id}
-						className="relative mt-1.75 flex min-h-11.5 cursor-pointer items-center gap-2.5 overflow-hidden rounded-[14px] bg-(--chat-quote,var(--muted)) px-3.5 py-2 has-disabled:cursor-default has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
-					>
-						<PollLevel share={(votes.get(option.id) ?? 0) / total} />
-						<input
-							type={poll.multi_select ? "checkbox" : "radio"}
-							name={message.id}
-							className="peer sr-only"
-							checked={selected.includes(option.id)}
-							onChange={(event) =>
-								setSelected(
-									poll.multi_select
-										? event.target.checked
-											? [...selected, option.id]
-											: selected.filter((id) => id !== option.id)
-										: [option.id],
-								)
-							}
-						/>
-						<span className="relative min-w-0 flex-1 wrap-anywhere">{option.text}</span>
-						<Check
-							{...iconProps(
-								18,
-								"relative shrink-0 opacity-0 peer-checked:opacity-100",
+				{poll.options.map((option) => {
+					const count = votes.get(option.id) ?? 0;
+					return (
+						<button
+							key={option.id}
+							type="button"
+							aria-pressed={mine.includes(option.id)}
+							disabled={!open}
+							className="relative mt-1.75 flex min-h-11.5 w-full items-center gap-2.5 overflow-hidden rounded-[14px] bg-(--chat-quote,var(--muted)) px-3.5 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+							onClick={() => choose(option.id)}
+						>
+							<PollLevel share={count / total} />
+							<span className="relative min-w-0 flex-1 wrap-anywhere">
+								{option.text}
+							</span>
+							{mine.includes(option.id) && (
+								<Check {...iconProps(18, "relative shrink-0")} aria-hidden="true" />
 							)}
-							aria-hidden
-						/>
-						<span className="relative shrink-0 text-sm font-semibold tabular-nums">
-							{votes.get(option.id) ?? 0}
-							<span className="sr-only"> 票</span>
-						</span>
-					</label>
-				))}
+							<span aria-hidden="true" className="relative flex shrink-0 -space-x-2">
+								{poll.voters?.[option.id]?.map((user) => (
+									<ChatAvatar
+										key={user.id}
+										user={user}
+										linked={false}
+										className="size-6 text-[11px]"
+									/>
+								))}
+							</span>
+							<span className="relative shrink-0 text-sm font-semibold tabular-nums">
+								{count}
+								<span className="sr-only"> 票</span>
+							</span>
+						</button>
+					);
+				})}
 			</fieldset>
-			{!poll.closed && (canClose || selected.length > 0) && (
-				<div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-					{canClose && (
-						<WaterButton
-							size="sm"
-							variant="ghost"
-							disabled={!active}
-							onClick={() => submission.mutate("close")}
-						>
-							结束投票
-						</WaterButton>
-					)}
-					{selected.length > 0 && (
-						<WaterButton
-							size="sm"
-							disabled={!active}
-							onClick={() => submission.mutate("vote")}
-						>
-							投票
-						</WaterButton>
-					)}
+			{!poll.closed && canClose && (
+				<div className="mt-2 flex justify-end">
+					<WaterButton
+						size="sm"
+						variant="ghost"
+						disabled={!poll.ready}
+						loading={close.isPending}
+						onClick={() => close.mutate()}
+					>
+						结束投票
+					</WaterButton>
 				</div>
-			)}
-			{submission.error && (
-				<p role="alert" className="mt-1.5 text-sm">
-					{submission.error.message}
-				</p>
 			)}
 		</div>
 	);

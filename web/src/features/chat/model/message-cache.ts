@@ -166,3 +166,29 @@ export function markMessageDeleted(
 		},
 	);
 }
+
+/** 改本地列表里的一条消息，没加载时什么也不做。 */
+export function updateMessage(
+	queryClient: QueryClient,
+	conversationID: string,
+	messageID: string,
+	change: (message: ChatMessage) => ChatMessage,
+) {
+	queryClient.setQueryData<InfiniteData<PagedResponse<ChatMessage>>>(
+		chatKeys.messages(conversationID),
+		(current) =>
+			current && {
+				...current,
+				pages: current.pages.map((page) =>
+					page.data.some(({ id }) => id === messageID)
+						? {
+								...page,
+								data: page.data.map((item) =>
+									item.id === messageID ? change(item) : item,
+								),
+							}
+						: page,
+				),
+			},
+	);
+}

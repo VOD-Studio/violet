@@ -1,7 +1,7 @@
 import { SwitchRow } from "@shared/ui/switch-row";
 import { Popover, PopoverTrigger, WaterButton } from "@violet/ui";
 import { cn } from "cn";
-import { BarChart3, LogOut, MoreHorizontal, Plus } from "lucide-react";
+import { LogOut, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, type Ref, useState } from "react";
 import { toast } from "sonner";
 import { useLeaveChatConversation, useSetBotSpeaking } from "../../api/queries";
@@ -10,7 +10,6 @@ import { resolveOnline, useChatPresenceStore } from "../../model/chat-presence-s
 import type { ChatConversation, ChatMember, ChatUser } from "../../model/types";
 import { BotTag } from "../BotTag";
 import { ChatAvatar } from "../ChatAvatar";
-import { FederationPollDialog } from "../FederationPoll";
 import { LakePopover } from "../lake/LakePopover";
 import { isMemberSilenced, UserSiteBadges } from "../UserSiteBadges";
 import { MemberCard, memberStatus, RoleTag } from "./MemberCard";
@@ -46,15 +45,8 @@ export function MemberList({
 }: MemberListProps) {
 	const overrides = useChatPresenceStore((state) => state.overrides);
 	const speaking = useSetBotSpeaking();
-	const [polling, setPolling] = useState(false);
 	const me = members.find(({ user }) => user.id === currentUserID);
 	const sorted = [...members].sort((a, b) => ORDER[a.role] - ORDER[b.role]);
-	const { federation } = conversation;
-	const canPoll =
-		conversation.kind === "room" &&
-		federation?.federated &&
-		!federation.read_only &&
-		federation.role === "owner";
 
 	return (
 		<>
@@ -100,11 +92,6 @@ export function MemberList({
 					邀请人进来
 				</ActionRow>
 			)}
-			{canPoll && (
-				<ActionRow icon={<BarChart3 />} onClick={() => setPolling(true)}>
-					发起投票
-				</ActionRow>
-			)}
 			{conversation.kind !== "saved" && (
 				<LeaveRow
 					id={conversation.id}
@@ -112,9 +99,6 @@ export function MemberList({
 					owner={me?.role === "owner" && members.length > 1}
 					onLeft={onLeft}
 				/>
-			)}
-			{polling && (
-				<FederationPollDialog roomID={conversation.id} onClose={() => setPolling(false)} />
 			)}
 		</>
 	);
