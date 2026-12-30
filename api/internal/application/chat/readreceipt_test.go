@@ -143,7 +143,8 @@ func TestMarkReadBroadcastsReadAdvanced(t *testing.T) {
 	}
 	if event.payload["conversation_id"] != conversationID.String() ||
 		event.payload["user_id"] != reader.String() ||
-		event.payload["last_message_id"] != message.ID().String() {
+		event.payload["last_message_id"] != message.ID().String() ||
+		event.payload["last_message_at"] != message.CreatedAt().Format(time.RFC3339Nano) {
 		t.Fatalf("unexpected payload: %+v", event.payload)
 	}
 	pushed := 0

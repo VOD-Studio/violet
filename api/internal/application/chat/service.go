@@ -1303,11 +1303,13 @@ func (s *Service) MarkRead(ctx context.Context, userID, conversationID, messageI
 		return 0, err
 	}
 	var last *domainshared.ID
+	var lastMessageAt time.Time
 	if !messageID.IsZero() {
-		if _, err := s.repo.FindMessage(ctx, conversationID, messageID); err != nil {
+		message, err := s.repo.FindMessage(ctx, conversationID, messageID)
+		if err != nil {
 			return 0, err
 		}
-		last = &messageID
+		last, lastMessageAt = &messageID, message.CreatedAt()
 	} else {
 		messages, err := s.repo.ListMessages(ctx, conversationID, nil, 1)
 		if err != nil {
@@ -1315,7 +1317,7 @@ func (s *Service) MarkRead(ctx context.Context, userID, conversationID, messageI
 		}
 		if len(messages) > 0 {
 			id := messages[0].ID()
-			last = &id
+			last, lastMessageAt = &id, messages[0].CreatedAt()
 		}
 	}
 	readAt := new(time.Time)
@@ -1326,7 +1328,7 @@ func (s *Service) MarkRead(ctx context.Context, userID, conversationID, messageI
 		return 0, err
 	}
 	if advanced {
-		if err := s.broadcastReadAdvanced(ctx, conversationID, userID, position); err != nil {
+		if err := s.broadcastReadAdvanced(ctx, conversationID, userID, position, lastMessageAt); err != nil {
 			return 0, err
 		}
 	}
@@ -1334,7 +1336,7 @@ func (s *Service) MarkRead(ctx context.Context, userID, conversationID, messageI
 }
 
 // broadcastReadAdvanced 在水位推进时向其他有效成员广播 read.advanced 事件。
-func (s *Service) broadcastReadAdvanced(ctx context.Context, conversationID, userID domainshared.ID, current *domainchat.ReadPosition) error {
+func (s *Service) broadcastReadAdvanced(ctx context.Context, conversationID, userID domainshared.ID, current *domainchat.ReadPosition, lastMessageAt time.Time) error {
 	last := current.LastMessageID()
 	if last == nil {
 		return nil
@@ -1347,6 +1349,7 @@ func (s *Service) broadcastReadAdvanced(ctx context.Context, conversationID, use
 		"conversation_id": conversationID.String(),
 		"user_id":         userID.String(),
 		"last_message_id": last.String(),
+		"last_message_at": lastMessageAt.Format(time.RFC3339Nano),
 	}
 	if current.ReadAt() != nil {
 		payload["read_at"] = current.ReadAt().Format(time.RFC3339Nano)

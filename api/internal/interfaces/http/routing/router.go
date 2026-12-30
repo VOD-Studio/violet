@@ -559,6 +559,7 @@ func registerChatRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}/messages/{messageId}/readers", h.MessageReaders)
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}/messages/{messageId}/files/{fileId}", h.DownloadFile)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/read", h.MarkRead)
+		r.With(d.SessionAuth).Get("/conversations/{conversationId}/read-positions", h.ListReadPositions)
 		r.With(d.SessionAuth, d.limit("chat_typing", "POST /api/v1/chat/conversations/{conversationId}/typing")).Post("/conversations/{conversationId}/typing", h.SetTyping)
 		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/mute", h.SetMuted)
 		r.With(d.SessionAuth).Get("/settings", h.GetSettings)
