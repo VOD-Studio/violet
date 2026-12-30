@@ -110,6 +110,9 @@ try {
 	const ssr = spawnSync(process.execPath, ["ssr.mjs"], { cwd: consumerRoot, stdio: "inherit" });
 	assert.equal(ssr.status, 0, "Installed tarball SSR failed.");
 	const forbidden = /(?:^|\/)(?:motion|framer-motion|recharts|sonner|input-otp)(?:\/|@|$)/;
+	// 自己的动画要用 motion 的组件，其余无关依赖照样不能带进来。
+	const animated = new Set(["root-emoji-picker", "leaf-emoji-picker"]);
+	const engine = /(?:^|\/)(?:motion|framer-motion)(?:\/|@|$)/;
 	const graphs = {};
 	for (const [name, entry, symbol] of [
 		["root-code-block", "@violet/ui", "CodeBlock"],
@@ -128,7 +131,7 @@ try {
 		const code = name === "variants" ? `import { badgeVariants, buttonVariants, checkboxVariants, countVariants, inputVariants, kbdVariants, tagVariants } from "${entry}"; console.log(badgeVariants({ tone: "ok" }), buttonVariants({ variant: "primary" }), checkboxVariants({ size: "lg" }), countVariants({ variant: "inline" }), inputVariants({ variant: "outline" }), kbdVariants({ size: "sm" }), tagVariants({ size: "sm" }));` : `import { ${symbol} } from "${entry}"; console.log(${symbol});`;
 		const result = await build({ absWorkingDir: consumerRoot, stdin: { contents: code, resolveDir: consumerRoot, sourcefile: `${name}.ts` }, bundle: true, treeShaking: true, minify: true, write: false, metafile: true, format: "esm", platform: "browser", logLevel: "silent" });
 		const reachableInputs = Object.values(result.metafile.outputs).flatMap((output) => Object.entries(output.inputs).filter(([, info]) => info.bytesInOutput > 0).map(([path]) => path));
-		const unrelatedInputs = reachableInputs.filter((path) => forbidden.test(path));
+		const unrelatedInputs = reachableInputs.filter((path) => forbidden.test(path) && !(animated.has(name) && engine.test(path)));
 		assert.equal(unrelatedInputs.length, 0, `${name} retains unrelated component dependencies: ${unrelatedInputs.join(", ")}`);
 		if (name === "variants") assert.ok(!reachableInputs.some((path) => /(?:^|\/)(?:react|react-dom)(?:\/|@|$)/.test(path)), "Pure variant consumer retains React.");
 		const output = result.outputFiles[0].contents;
