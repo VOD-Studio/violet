@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, release/2.0]
+    branches: [main, release/3.0]
   pull_request:
-    branches: [main, release/2.0]
+    branches: [main, release/3.0]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -52,7 +52,7 @@ jobs:
       release_bump: ${{ steps.scope.outputs.release_bump }}
       base: ${{ steps.scope.outputs.base }}
       version: ${{ steps.scope.outputs.version }}
-      publish_images: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/release/2.0' && !inputs.ref }}
+      publish_images: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/release/3.0' && !inputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -81,7 +81,7 @@ jobs:
           release_bump = False
           if (
               os.environ.get("EVENT_NAME") == "push"
-              and os.environ.get("TARGET_REF") == "refs/heads/release/2.0"
+              and os.environ.get("TARGET_REF") == "refs/heads/release/3.0"
               and not os.environ.get("EXPLICIT_REF")
           ):
               parent = subprocess.run(
@@ -725,7 +725,7 @@ jobs:
     # 主干发布资格按触发事件判断；选择器失败时 changes 无法产出 publish_images。
     if: >-
       always() && failure() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      github.ref == 'refs/heads/release/2.0' && !inputs.ref
+      github.ref == 'refs/heads/release/3.0' && !inputs.ref
     runs-on: ${{ fromJSON(needs.runner.result == 'success' && needs.runner.outputs.labels || '["ubuntu-latest"]') }}
     timeout-minutes: 5
     permissions:

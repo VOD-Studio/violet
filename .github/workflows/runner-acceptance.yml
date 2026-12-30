@@ -2,7 +2,7 @@ name: Runner acceptance
 
 on:
   push:
-    branches-ignore: [main, release/2.0]
+    branches-ignore: [main, release/3.0]
     paths:
       - deploy/github-runner/**
       - .github/workflows/runner-acceptance.yml

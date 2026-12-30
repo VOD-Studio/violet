@@ -49,7 +49,8 @@ func TestChatRepositoryUpdateMessageReplacesContentAndMedia(t *testing.T) {
 
 	editedAt := time.Now().Add(time.Hour)
 	require.NoError(t, message.Edit("新说明", []domainshared.ID{domainshared.IDFromUUID(mediaA), domainshared.IDFromUUID(mediaC)}, editedAt))
-	require.NoError(t, repo.UpdateMessage(ctx, message))
+	_, err = repo.UpdateMessage(ctx, message, nil)
+	require.NoError(t, err)
 
 	reloaded, err := repo.FindMessage(ctx, domainshared.IDFromUUID(conversationID), domainshared.IDFromUUID(messageID))
 	require.NoError(t, err)
@@ -97,9 +98,9 @@ func TestChatRepositoryReadPositions(t *testing.T) {
 
 	// A 读到 m1；C 读到 m2 后离开会话。
 	readAtA := now.Add(-10 * time.Minute)
-	_, err = repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userA, &m1, &readAtA))
+	_, _, err = repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userA, &m1, &readAtA), nil, nil)
 	require.NoError(t, err)
-	_, err = repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userC, &m2, &now))
+	_, _, err = repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userC, &m2, &now), nil, nil)
 	require.NoError(t, err)
 
 	pos, err := repo.FindReadPosition(ctx, conversationID, userA)
@@ -145,15 +146,15 @@ func TestChatRepositoryReadPositionDoesNotRegress(t *testing.T) {
 				require.NoError(t, db.Create(&model.ChatMessage{ID: id.UUID(), ConversationID: conversationID.UUID(), SenderID: userID.UUID(), MessageType: "text", Content: "hi", IdempotencyKey: id.String(), CreatedAt: at, UpdatedAt: at}).Error)
 			}
 			earlier := now.Add(-time.Minute)
-			advanced, err := repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userID, &older, &earlier))
+			advanced, _, err := repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userID, &older, &earlier), nil, nil)
 			require.NoError(t, err)
 			require.True(t, advanced)
-			advanced, err = repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userID, &newer, &now))
+			advanced, _, err = repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userID, &newer, &now), nil, nil)
 			require.True(t, advanced)
 			require.NoError(t, err)
 			later := now.Add(time.Hour)
 			for _, last := range []*domainshared.ID{&older, &newer, nil} {
-				advanced, err = repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userID, last, &later))
+				advanced, _, err = repo.SaveReadPosition(ctx, domainchat.ReconstructReadPosition(conversationID, userID, last, &later), nil, nil)
 				require.False(t, advanced)
 				require.NoError(t, err)
 				position, err := repo.FindReadPosition(ctx, conversationID, userID)

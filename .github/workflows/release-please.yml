@@ -11,7 +11,7 @@ name: Release Please
 
 on:
   push:
-    branches: [release/2.0]
+    branches: [release/3.0]
   # push 事件偶发不触发 Actions（曾整晚无 run）时的手动兜底：gh workflow run release-please.yml
   workflow_dispatch:
 
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: release/2.0
+          ref: release/3.0
           fetch-depth: 0
           persist-credentials: false
       - name: 检查待发布候选
@@ -65,7 +65,7 @@ jobs:
         with:
           # PAT 绕过组织对 GITHUB_TOKEN 创建 PR 的限制
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-          target-branch: release/2.0
+          target-branch: release/3.0
           skip-github-release: true
           # v4 自定义配置走 manifest 文件
           config-file: release-please-config.json
@@ -100,5 +100,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sleep 60
-          gh workflow run release-please.yml --ref release/2.0
+          gh workflow run release-please.yml --ref release/3.0
           echo "已触发重试 run: https://github.com/${GH_REPO}/actions/workflows/release-please.yml"
