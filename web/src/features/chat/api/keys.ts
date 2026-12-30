@@ -3,6 +3,8 @@ const root = ["chat"] as const;
 export const chatKeys = {
 	root,
 	conversations: () => [...root, "conversations"] as const,
+	/** 挂在 conversations 下面，刷新会话列表时一起刷新。 */
+	allConversations: () => [...root, "conversations", "all"] as const,
 	conversation: (id: string) => [...root, "conversation", id] as const,
 	members: (id: string) => [...root, "conversation", id, "members"] as const,
 	commands: (id: string) => [...root, "conversation", id, "commands"] as const,
