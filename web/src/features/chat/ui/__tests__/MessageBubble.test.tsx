@@ -895,7 +895,7 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 	expect(container.textContent).not.toContain("![img:fed-emoji-1]");
 });
 
-it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无气泡且推文卡具备定宽", () => {
+it("文字与链接混发时卡片置入气泡并隐藏裸 URL，三个以上链接无气泡并叠成一摞", () => {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	client.setQueryData(["external-tweets", "2131630131819217303"], {
 		id: "ext-1",
@@ -993,10 +993,8 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无
 	);
 	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
 	expect(container.querySelector('[data-chat-link-cards="standalone"]')).not.toBeNull();
-	expect(container.querySelector('[data-chat-link-kind="tweet"]')?.className).toContain("w-112");
-	expect(container.querySelector('[data-chat-link-kind="github"]')?.className).toContain("w-96");
+	expect(container.querySelector("[data-chat-link-deck]")).not.toBeNull();
 	expect(screen.getByText("Violet blog platform")).toBeTruthy();
-	expect(container.querySelector('[data-chat-link-kind="web"]')?.className).toContain("w-80");
 
 	client.setQueryData(["music", "song", "347230"], {
 		id: "347230",

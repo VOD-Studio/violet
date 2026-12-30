@@ -12,11 +12,12 @@ import { GitHubProjectReference } from "@shared/ui/article-embeds/GitHubProjectR
 import { useQuery } from "@tanstack/react-query";
 import { LinkCard } from "@violet/ui";
 import { cn } from "cn";
-import type { ReactNode } from "react";
 import type { ChatLink } from "../lib/chat-links";
 import type { MusicShare } from "../model/types";
 import { BilibiliVideoCard } from "./BilibiliVideoCard";
 import { ChatLinkContextMenu } from "./ChatLinkContextMenu";
+import { LINK_SURFACE, LINK_WIDTH, LinkRow } from "./LinkRow";
+import { LinkStack } from "./LinkStack";
 import { MofuBotAppCard } from "./MofuBotAppCard";
 import { MusicShareCard } from "./MusicShareCard";
 
@@ -121,53 +122,78 @@ export interface ChatLinkCardsProps {
 	inBubble?: boolean;
 }
 
-/** 优先展示专用卡片；每种卡片保留基准宽度，避免被短正文挤窄。 */
+/** 要在卡片上点选的内容，任何时候都完整显示。 */
+const INTERACTIVE: ReadonlySet<ChatLink["kind"]> = new Set([
+	"confirmation",
+	"mofubot-action",
+	"mofubot-app",
+]);
+
+function FullCard({ link }: { link: ChatLink }) {
+	switch (link.kind) {
+		case "github":
+			return <GitHubLinkCard link={link} />;
+		case "tweet":
+			return <TweetLinkCard link={link} />;
+		case "music":
+			return <MusicLinkCard link={link} />;
+		case "bilibili":
+			return <BilibiliVideoCard link={link} />;
+		case "zhihu":
+			return <ZhihuLinkCard link={link} />;
+		case "confirmation":
+			return <ConfirmationCard id={link.id} />;
+		case "mofubot-action":
+			return <ActionCard id={link.id} />;
+		case "mofubot-app":
+			return <MofuBotAppCard path={link.path} />;
+		default:
+			return <LinkPreviews urls={[link.href]} compact />;
+	}
+}
+
+/**
+ * 一条消息里的链接：一个显示完整卡片，两个各占一行，三个起叠成一摞。
+ *
+ * @remarks 需要在卡片上操作的链接不计入，始终完整显示。每种完整卡片保留基准宽度，避免被短正文挤窄。
+ */
 export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLinkCardsProps) {
 	if (!links.length) return null;
+	const previews = links.filter((link) => !INTERACTIVE.has(link.kind));
+	const full = previews.length > 1 ? links.filter((link) => INTERACTIVE.has(link.kind)) : links;
 	return (
 		<div
 			data-chat-link-cards={inBubble ? "bubble" : "standalone"}
 			className={cn(
-				"flex min-w-0 max-w-full flex-col gap-2 text-card-foreground",
+				"flex min-w-0 max-w-full flex-col gap-2",
 				inBubble ? "items-start not-first:mt-2" : mine ? "items-end" : "items-start",
 			)}
 		>
-			{links.map((link) => {
-				let card: ReactNode;
-				if (link.kind === "github") {
-					card = <GitHubLinkCard link={link} />;
-				} else if (link.kind === "tweet") {
-					card = <TweetLinkCard link={link} />;
-				} else if (link.kind === "music") {
-					card = <MusicLinkCard link={link} />;
-				} else if (link.kind === "bilibili") {
-					card = <BilibiliVideoCard link={link} />;
-				} else if (link.kind === "zhihu") {
-					card = <ZhihuLinkCard link={link} />;
-				} else if (link.kind === "confirmation") {
-					card = <ConfirmationCard id={link.id} />;
-				} else if (link.kind === "mofubot-action") {
-					card = <ActionCard id={link.id} />;
-				} else if (link.kind === "mofubot-app") {
-					card = <MofuBotAppCard path={link.path} />;
-				} else {
-					card = <LinkPreviews urls={[link.href]} compact />;
-				}
-				return (
-					<ChatLinkContextMenu key={link.key} href={link.href}>
-						<div
-							className={cn(
-								"min-w-0 max-w-full *:my-0!",
-								CARD_WIDTH_CLASS[link.kind],
-							)}
-							data-chat-link-kind={link.kind}
-							data-chat-link-url={link.href}
-						>
-							{card}
-						</div>
-					</ChatLinkContextMenu>
-				);
-			})}
+			{full.map((link) => (
+				<ChatLinkContextMenu key={link.key} href={link.href}>
+					<div
+						className={cn(
+							"min-w-0 max-w-full text-card-foreground *:my-0!",
+							CARD_WIDTH_CLASS[link.kind],
+						)}
+						data-chat-link-kind={link.kind}
+						data-chat-link-url={link.href}
+					>
+						<FullCard link={link} />
+					</div>
+				</ChatLinkContextMenu>
+			))}
+			{previews.length > 2 ? (
+				<LinkStack links={previews} />
+			) : (
+				previews.length === 2 && (
+					<div className={cn(LINK_WIDTH, LINK_SURFACE)}>
+						{previews.map((link) => (
+							<LinkRow key={link.key} link={link} />
+						))}
+					</div>
+				)
+			)}
 		</div>
 	);
 }

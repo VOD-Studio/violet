@@ -137,6 +137,29 @@
 	--lake-name-3: #ebc46b;
 }
 
+/* 气泡里叠放的卡片：不透明，配色不跟着深色气泡变。对方的浅色气泡里比气泡深一点，好看出边。 */
+.chat-lake-card {
+	--card: var(--lake-card, var(--lake-bubble-soft));
+	--card-foreground: var(--lake-ink);
+	--foreground: var(--lake-ink);
+	--muted: var(--lake-card-soft, var(--lake-soft-strong));
+	--muted-foreground: var(--lake-ink-soft);
+	--accent: var(--lake-card-soft, var(--lake-soft-strong));
+	--accent-foreground: var(--lake-ink);
+	--primary: var(--lake-deep);
+	--primary-text: var(--lake-deep);
+	--ring: var(--lake-deep);
+
+	background-color: var(--card);
+	color: var(--foreground);
+}
+
+[data-chat-link-cards="standalone"] .chat-lake-card {
+	--card: var(--lake-sheet);
+	--muted: var(--lake-soft);
+	--accent: var(--lake-soft);
+}
+
 /* 背景铺满并贴住右上角，字压在留白的左下，不随滚动重绘。 */
 .chat-lake-scene {
 	background-color: var(--lake);
