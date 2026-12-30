@@ -45,8 +45,6 @@ for (const width of [1440, 390]) {
 		const outgoing = preview.locator('[data-chat-bubble][data-side="outgoing"]');
 		await expect(outgoing).toBeVisible();
 		await page.evaluate(() => document.fonts.ready);
-		const original = await geometry(outgoing);
-		const originalGap = await settingsGap(workspace);
 		const heading = workspace.getByRole("heading", { name: /^我的气泡/ });
 		const previewBounds = await preview.boundingBox();
 		const headingBounds = await heading.boundingBox();
@@ -84,10 +82,7 @@ for (const width of [1440, 390]) {
 			);
 		});
 		const themed = await geometry(outgoing);
-		for (const key of ["width", "height", "textX", "textY"] as const) {
-			expect(Math.abs(themed[key] - original[key]), `贴图款 ${key}`).toBeLessThanOrEqual(0.5);
-		}
-		expect(Math.abs((await settingsGap(workspace)) - originalGap)).toBeLessThanOrEqual(0.5);
+		const themedGap = await settingsGap(workspace);
 		await preview.scrollIntoViewIfNeeded();
 		const themedScreenshot = testInfo.outputPath(`chat-appearance-${width}-game-night.png`);
 		await page.screenshot({ path: themedScreenshot });
@@ -103,9 +98,9 @@ for (const width of [1440, 390]) {
 		await expect(outgoing).toHaveAttribute("data-chat-bubble-theme", "basic-paper");
 		const basic = await geometry(outgoing);
 		for (const key of ["width", "height", "textX", "textY"] as const) {
-			expect(Math.abs(basic[key] - original[key]), `基础款 ${key}`).toBeLessThanOrEqual(0.5);
+			expect(Math.abs(basic[key] - themed[key]), `基础款 ${key}`).toBeLessThanOrEqual(0.5);
 		}
-		expect(Math.abs((await settingsGap(workspace)) - originalGap)).toBeLessThanOrEqual(0.5);
+		expect(Math.abs((await settingsGap(workspace)) - themedGap)).toBeLessThanOrEqual(0.5);
 		expect(
 			await workspace.evaluate((element) => element.scrollWidth - element.clientWidth),
 		).toBeLessThanOrEqual(1);

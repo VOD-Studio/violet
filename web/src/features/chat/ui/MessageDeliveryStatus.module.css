@@ -1,0 +1,24 @@
+.level {
+	transition: transform 200ms ease-out;
+}
+
+.rising {
+	transform: translateY(1.5px);
+	animation: rise 4s cubic-bezier(0.1, 0.6, 0.3, 1);
+}
+
+@keyframes rise {
+	from {
+		transform: translateY(11px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.level {
+		transition: none;
+	}
+
+	.rising {
+		animation: none;
+	}
+}

@@ -73,7 +73,7 @@ function useStalled(reply: BotReply | undefined, active: boolean): boolean {
 
 /** 自动账号文字消息的内容与气泡外观。 */
 export interface BotReplyMessageProps
-	extends Pick<BubbleShellProps, "themeId" | "firstInGroup" | "lastInGroup"> {
+	extends Pick<BubbleShellProps, "themeId" | "firstInGroup" | "lastInGroup" | "hung"> {
 	message: ChatMessage;
 	viewerID: string;
 	emote?: ChatMessage["custom_emote"];

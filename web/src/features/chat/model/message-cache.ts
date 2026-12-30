@@ -69,9 +69,8 @@ export function placeMessage(
 						return {
 							...item,
 							...incoming,
-							// 保留本地已合入的自定义表情或回执字段，避免事件快照缺省覆盖。
+							// 保留本地已合入的自定义表情，避免事件快照缺省覆盖。
 							custom_emote: incoming.custom_emote ?? item.custom_emote,
-							read_state: incoming.read_state ?? item.read_state,
 						};
 					}
 					return item;

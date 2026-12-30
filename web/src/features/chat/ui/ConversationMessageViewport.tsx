@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, AtSign } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import type { ConversationScrollState } from "../hooks/useConversationScroll";
 import { MessageEmpty, MessageSkeleton } from "./chat-states";
+import { LAKE_TINT_ROOT } from "./lake/lake-tint";
 
 interface ConversationMessageViewportProps {
 	scroll: ConversationScrollState;
@@ -31,6 +32,7 @@ export function ConversationMessageViewport({
 			<ScrollArea
 				ref={scroll.scrollContainerRef}
 				data-testid="chat-message-list"
+				{...{ [LAKE_TINT_ROOT]: "" }}
 				tabIndex={0}
 				role="region"
 				aria-label="消息记录"
@@ -81,7 +83,7 @@ export function ConversationMessageViewport({
 				// 背景是不动的一张图，消息滚到上下边缘时自己淡出
 				viewportClassName="flex flex-col justify-end-safe mask-t-from-[calc(100%-1.5rem)] mask-b-from-[calc(100%-1rem)] [overflow-anchor:none]"
 			>
-				<div className="mx-auto w-full max-w-205 shrink-0 space-y-3 pb-4">
+				<div className="mx-auto w-full max-w-205 shrink-0 pb-4">
 					{!empty && loading.hasNextPage && (
 						<div
 							ref={scroll.topSentinelRef}

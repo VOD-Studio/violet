@@ -14,8 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
 	ChatMember,
 	ChatMessage,
-	ChatMessageReader,
 	ChatMessageReference,
+	ChatReadPosition,
 } from "../../model/types";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -109,7 +109,7 @@ let mockConversations = [mockConversation];
 
 const mockReadMutate = vi.fn();
 const mockSendMutateAsync = vi.fn().mockResolvedValue({});
-let mockReaders: ChatMessageReader[] = [];
+let mockPositions: ChatReadPosition[] = [];
 
 const defaultChatMessagesResult = () => ({
 	data: {
@@ -217,7 +217,7 @@ vi.mock("@features/chat/api/queries", () => ({
 	useUpdateChatSettings: () => ({ mutate: vi.fn(), isPending: false }),
 	useAddChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
 	useRemoveChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
-	useChatMessageReaders: () => ({ data: mockReaders, isLoading: false, isError: false }),
+	useChatReadPositions: () => ({ data: mockPositions }),
 }));
 vi.mock("../api/queries", () => ({
 	prefetchChatConversation: vi.fn(),
@@ -269,7 +269,7 @@ vi.mock("../api/queries", () => ({
 	useUpdateChatSettings: () => ({ mutate: vi.fn(), isPending: false }),
 	useAddChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
 	useRemoveChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
-	useChatMessageReaders: () => ({ data: mockReaders, isLoading: false, isError: false }),
+	useChatReadPositions: () => ({ data: mockPositions }),
 }));
 
 vi.mock("../hooks/useChatStream", () => ({
@@ -338,7 +338,7 @@ vi.mock("../api/queries", () => ({
 	useUpdateChatSettings: () => ({ mutate: vi.fn(), isPending: false }),
 	useAddChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
 	useRemoveChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
-	useChatMessageReaders: () => ({ data: mockReaders, isLoading: false, isError: false }),
+	useChatReadPositions: () => ({ data: mockPositions }),
 }));
 
 import { ChatWorkspace } from "../ChatWorkspace";
@@ -378,7 +378,7 @@ describe("ChatWorkspace", () => {
 	});
 
 	afterEach(() => {
-		mockReaders = [];
+		mockPositions = [];
 		mockConversation.last_message.reply_to = undefined;
 		useChatMessagesMock.mockReturnValue(defaultChatMessagesResult());
 		window.history.replaceState({}, "", "/chat");
@@ -738,18 +738,20 @@ describe("ChatWorkspace", () => {
 	});
 
 	it("点击已读成员名字关闭名单，焦点留在输入框并支持再次点击", async () => {
-		mockReaders = [{ user: mockOtherUser, read_at: "2026-09-15T04:52:00Z" }];
+		mockPositions = [
+			{
+				user: mockOtherUser,
+				last_message_id: mockConversation.last_message.id,
+				last_message_at: mockConversation.last_message.created_at,
+				read_at: "2026-09-15T04:52:00Z",
+			},
+		];
 		useChatMessagesMock.mockReturnValue({
 			...defaultChatMessagesResult(),
 			data: {
 				pages: [
 					{
-						data: [
-							{
-								...mockConversation.last_message,
-								read_state: { read_count: 1, member_count: 1 },
-							},
-						],
+						data: [mockConversation.last_message],
 						pagination: { has_more: false },
 					},
 				],
@@ -759,7 +761,7 @@ describe("ChatWorkspace", () => {
 		renderRoom();
 		const editor = screen.getByRole("textbox");
 		for (let count = 1; count <= 2; count++) {
-			fireEvent.click(screen.getByRole("button", { name: "1 人已读" }));
+			fireEvent.click(screen.getByRole("button", { name: "dfy读到这里" }));
 			fireEvent.click(await screen.findByRole("button", { name: "提及 dfy" }));
 			await waitFor(() => {
 				expect(screen.queryByRole("button", { name: "提及 dfy" })).toBeNull();

@@ -4,49 +4,37 @@ import { prepareMessageDisplay } from "./chat-message-display-fixture";
 test.use({ timezoneId: "UTC" });
 
 for (const width of [1440, 390]) {
-	test(`连续消息压缩元信息且操作不遮挡正文 ${width}`, async ({ page }, testInfo) => {
+	test(`连续消息相连、读者头像在气泡外且操作不遮挡正文 ${width}`, async ({ page }, testInfo) => {
 		await page.setViewportSize({ width, height: 1000 });
 		await prepareMessageDisplay(page);
 		const first = page.getByTestId("chat-message-m31");
-		const next = page.getByTestId("chat-message-m32");
-		for (const item of [first, next]) {
-			const width = await item
+		const boxOf = async (id: string) => {
+			const box = await page
+				.getByTestId(`chat-message-${id}`)
 				.locator("[data-chat-bubble]")
-				.evaluate((element) => element.getBoundingClientRect().width);
-			expect(width).toBeGreaterThanOrEqual(72);
-			await expect(item.locator("time")).toHaveCount(0);
-			expect(
-				await item
-					.locator("[data-chat-message-footer]")
-					.evaluate((element) => element.clientHeight),
-			).toBe(0);
-		}
-		const [start, middle, end] = await Promise.all(
-			["m31", "m32", "m33"].map((id) =>
-				page
-					.getByTestId(`chat-message-${id}`)
-					.locator("[data-chat-bubble]")
-					.evaluate((bubble) => {
-						const style = getComputedStyle(bubble);
-						return {
-							top: parseFloat(style.borderTopRightRadius),
-							bottom: parseFloat(style.borderBottomRightRadius),
-						};
-					}),
-			),
-		);
-		expect(start.top).toBeGreaterThan(start.bottom);
-		expect(middle.top).toBe(middle.bottom);
-		expect(middle.top).toBeLessThan(start.top);
-		expect(end.bottom).toBeGreaterThan(end.top);
-		for (const id of ["m30", "m33", "m34", "m35"]) {
-			const item = page.getByTestId(`chat-message-${id}`);
-			await expect(item.locator("time")).toHaveCount(1);
-			const bubble = await item.locator("[data-chat-bubble]").boundingBox();
-			const meta = await item.locator("[data-chat-message-meta]").boundingBox();
-			if (!bubble || !meta) throw new Error("缺少消息气泡或组尾元信息");
-			expect(meta.y).toBeGreaterThanOrEqual(bubble.y + bubble.height);
-		}
+				.boundingBox();
+			if (!box) throw new Error(`缺少消息气泡 ${id}`);
+			return box;
+		};
+		const [one, two, three] = [await boxOf("m31"), await boxOf("m32"), await boxOf("m33")];
+		expect(two.y - (one.y + one.height)).toBeCloseTo(3, 0);
+		expect(three.y - (two.y + two.height)).toBeCloseTo(3, 0);
+		const corner = (id: string) =>
+			page
+				.getByTestId(`chat-message-${id}`)
+				.locator("[data-chat-bubble]")
+				.evaluate((bubble) => parseFloat(getComputedStyle(bubble).borderBottomRightRadius));
+		expect([await corner("m31"), await corner("m32"), await corner("m33")]).toEqual([
+			18, 18, 5,
+		]);
+		// 相连的两组各有一片水颈
+		await expect(page.locator("[data-chat-bubble-necks]:visible")).toHaveCount(2);
+		await expect(page.locator("[data-chat-bubble] time")).toHaveCount(0);
+		await expect(page.getByText("11月16日 08:00")).toBeVisible();
+		const mark = first.getByRole("button", { name: "林间读到这里", exact: true });
+		const markBounds = await mark.boundingBox();
+		if (!markBounds) throw new Error("缺少读者头像");
+		expect(markBounds.x + markBounds.width).toBeLessThanOrEqual(one.x);
 		const bot = page.getByTestId("chat-message-m34");
 		const chipSurfaces = await bot.locator(".v-reaction__chip").evaluateAll((chips) =>
 			chips.map((chip) => {

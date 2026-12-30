@@ -5,7 +5,7 @@ import { type InfiniteData, type QueryClient, useQueryClient } from "@tanstack/r
 import { useEffect } from "react";
 import { chatEventStreamURL } from "../api/client";
 import { chatKeys } from "../api/keys";
-import { refreshLatestChatReadStates, syncChatMessageReactions } from "../api/queries";
+import { applyChatReadAdvanced, syncChatMessageReactions } from "../api/queries";
 import { playChatNotificationSound, unlockChatSound } from "../lib/chat-sound";
 import { contentMentionsUser } from "../lib/conversation";
 import { parseBotReply } from "../lib/parse-bot-reply";
@@ -23,6 +23,7 @@ import type {
 	ChatEvent,
 	ChatMessage,
 	ChatPresenceEventData,
+	ChatReadAdvancedEventData,
 	ChatTypingEventData,
 } from "../model/types";
 
@@ -266,13 +267,8 @@ export const useChatStream = () => {
 					return;
 				}
 				if (payload.type === "read.advanced") {
-					const conversationID = payload.data.conversation_id;
-					if (typeof conversationID === "string") {
-						void refreshLatestChatReadStates(queryClient, conversationID);
-						queryClient.invalidateQueries({
-							queryKey: chatKeys.readers(conversationID),
-						});
-					}
+					const data = payload.data as unknown as ChatReadAdvancedEventData;
+					if (data.conversation_id) applyChatReadAdvanced(queryClient, data);
 					return;
 				}
 				if (payload.type === "message.reaction.updated") {

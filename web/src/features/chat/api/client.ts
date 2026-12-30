@@ -5,7 +5,7 @@ import type {
 	ChatConversation,
 	ChatMember,
 	ChatMessage,
-	ChatMessageReader,
+	ChatReadPosition,
 	ChatSettings,
 	ChatUnreadCount,
 	ChatUser,
@@ -47,10 +47,9 @@ export const fetchChatMessageReactions = (conversationID: string, messageID: str
 	apiGet<AggregatedReaction[]>(
 		`/chat/conversations/${conversationID}/messages/${messageID}/reactions`,
 	);
-export const fetchChatMessageReaders = (conversationID: string, messageID: string) =>
-	apiGet<ChatMessageReader[]>(
-		`/chat/conversations/${conversationID}/messages/${messageID}/readers`,
-	);
+
+export const fetchChatReadPositions = (conversationID: string, signal?: AbortSignal) =>
+	apiGet<ChatReadPosition[]>(`/chat/conversations/${conversationID}/read-positions`, { signal });
 
 export const fetchChatUser = (username: string) =>
 	apiGet<ChatUser>(`/chat/users/${encodeURIComponent(username)}`);

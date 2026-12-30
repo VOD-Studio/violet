@@ -1,27 +1,29 @@
-/** 消息气泡与气泡外的时间戳。 */
+/** 消息气泡与气泡外的时间。 */
 import { formatDateTime, formatTime } from "@shared/lib/date";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { BUBBLE_BY_ID } from "../model/appearance-catalog";
 import { AppearanceBubbleSurface } from "./appearance/AppearanceBubbleSurface";
 import { BasicBubbleSurface, isBasicBubbleTheme } from "./appearance/BasicBubbleSurface";
+import { LakeBubble } from "./lake/LakeBubble";
 
 /**
- * 消息气泡容器，默认发送侧使用季节底色、接收侧使用纸面。
+ * 消息气泡容器。没有选过气泡外观时用聊天的默认气泡，选过的照旧显示。
  *
  * @remarks 内容通过 wrap-anywhere 参与最小宽度计算，长代码在块内横向滚动。
  * 代码块与富卡片的可用宽度由 MessageBubble 的消息列和正文共同提供。
  */
 export interface BubbleShellProps {
-	/** 保留既有的收/发消息对齐方式。 */
+	/** 收发方向决定底色与收角的一侧。 */
 	mine: boolean;
-	/** 既有的文本/图片/Markdown 内容。 */
 	children: ReactNode;
-	/** 空串为季节基础款；未知或下架 ID 退回默认样式。 */
+	/** 空串为默认气泡；未知或下架 ID 退回默认气泡。 */
 	themeId?: string;
-	/** 首尾位置决定基础气泡靠发送侧的连接圆角。 */
+	/** 首尾位置决定靠发送者一侧的圆角。 */
 	firstInGroup?: boolean;
 	lastInGroup?: boolean;
+	/** 下面挂着回应，默认气泡的那一角不再收小。 */
+	hung?: boolean;
 }
 
 export function BubbleShell({
@@ -30,10 +32,11 @@ export function BubbleShell({
 	themeId = "",
 	firstInGroup = true,
 	lastInGroup = true,
+	hung = false,
 }: BubbleShellProps) {
 	const theme = BUBBLE_BY_ID.get(themeId);
 	const body = <div className="min-w-0 w-full">{children}</div>;
-	if (isBasicBubbleTheme(themeId)) {
+	if (themeId !== "" && isBasicBubbleTheme(themeId)) {
 		return (
 			<BasicBubbleSurface
 				themeId={themeId}
@@ -53,40 +56,21 @@ export function BubbleShell({
 		);
 	}
 	return (
-		<BasicBubbleSurface
-			themeId=""
-			mine={mine}
-			firstInGroup={firstInGroup}
-			lastInGroup={lastInGroup}
-		>
+		<LakeBubble mine={mine} tail={lastInGroup && !hung}>
 			{body}
-		</BasicBubbleSurface>
+		</LakeBubble>
 	);
 }
 
-/** 时间与编辑标记共用一行，完整日期通过原生提示提供。 */
-export function BubbleTimestamp({
-	time,
-	editedAt,
-	className,
-}: {
-	time: string;
-	editedAt?: string;
-	className?: string;
-}) {
+/** 发送时间，完整日期通过原生提示提供。 */
+export function BubbleTimestamp({ time, className }: { time: string; className?: string }) {
 	return (
-		<span
-			className={cn(
-				"inline-flex items-center gap-1 whitespace-nowrap text-xs leading-4 tabular-nums text-muted-foreground",
-				className,
-			)}
+		<time
+			className={cn("text-xs leading-4 tabular-nums text-muted-foreground", className)}
+			dateTime={time}
+			title={formatDateTime(time, "long-minute")}
 		>
-			{editedAt && (
-				<span title={`编辑于 ${formatDateTime(editedAt, "long-minute")}`}>已编辑</span>
-			)}
-			<time dateTime={time} title={formatDateTime(time, "long-minute")}>
-				{formatTime(time)}
-			</time>
-		</span>
+			{formatTime(time)}
+		</time>
 	);
 }

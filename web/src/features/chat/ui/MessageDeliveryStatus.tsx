@@ -1,20 +1,10 @@
-import { getClientThemeState } from "@shared/lib/theme-preference";
-import {
-	Button,
-	FlowerBloom,
-	iconProps,
-	SEASON_FLOWER,
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "@violet/ui";
-import { CircleAlert, RotateCw } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@violet/ui";
 import { useId } from "react";
 import { MEDIA_LABELS } from "../lib/message-delivery-error";
 import type { OutgoingMessage } from "../model/chat-outbox";
+import styles from "./MessageDeliveryStatus.module.css";
 
-/** 气泡左下角的发送状态，失败时在同一位置换成重新发送按钮，仍复用原草稿和幂等键。 */
+/** 气泡旁的发送状态：一滴水慢慢涨满，失败时换成重发按钮，仍复用原草稿和幂等键。 */
 export interface MessageDeliveryStatusProps {
 	sending: Pick<OutgoingMessage, "status" | "progress" | "error">;
 	mediaKind?: keyof typeof MEDIA_LABELS;
@@ -32,7 +22,7 @@ export function MessageDeliveryStatus({
 	const reason = sending.error ?? "消息发送失败，请稍后重试";
 	return (
 		<div
-			className="flex min-h-5 max-w-full flex-col items-center gap-0.5 text-[11px] leading-4 text-muted-foreground"
+			className="flex h-6.5 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
 			role="status"
 			aria-live="polite"
 			aria-busy={sending.status !== "failed" || undefined}
@@ -45,20 +35,21 @@ export function MessageDeliveryStatus({
 					<TooltipProvider>
 						<Tooltip>
 							<TooltipTrigger asChild>
-								<Button
-									variant="ghost"
-									size="sm"
-									className="size-7 rounded-full p-0 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+								<button
+									type="button"
+									className="relative flex h-8 items-center gap-1.5 rounded-full text-[13px] font-semibold text-destructive after:absolute after:-inset-x-2 after:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 									aria-label={onRetry ? "重新发送" : "查看发送失败原因"}
 									aria-describedby={reasonID}
 									onClick={onRetry}
 								>
-									{onRetry ? (
-										<RotateCw {...iconProps(16)} />
-									) : (
-										<CircleAlert {...iconProps(16)} />
-									)}
-								</Button>
+									<span
+										aria-hidden="true"
+										className="grid size-5 place-items-center rounded-full bg-destructive text-destructive-foreground"
+									>
+										!
+									</span>
+									{onRetry ? "重发" : "没有发出去"}
+								</button>
 							</TooltipTrigger>
 							<TooltipContent>{reason}</TooltipContent>
 						</Tooltip>
@@ -66,13 +57,7 @@ export function MessageDeliveryStatus({
 				</>
 			) : (
 				<>
-					<FlowerBloom
-						kind={SEASON_FLOWER[getClientThemeState().preset]}
-						size={20}
-						variant="solid"
-						tone="season"
-						aria-hidden="true"
-					/>
+					<SendingDrop level={uploading ? sending.progress / 100 : undefined} />
 					{uploading && <span aria-hidden="true">{sending.progress}%</span>}
 					<span className="sr-only">
 						{uploading
@@ -82,5 +67,35 @@ export function MessageDeliveryStatus({
 				</>
 			)}
 		</div>
+	);
+}
+
+const DROP = "M5.5 1.2C8 4.4 10 6.6 10 9a4.5 4.5 0 0 1-9 0c0-2.4 2-4.6 4.5-7.8z";
+
+/** 上传时按进度涨水，没有进度时自己慢慢涨到接近满。 */
+function SendingDrop({ level }: { level?: number }) {
+	const clip = useId();
+	return (
+		<svg
+			aria-hidden="true"
+			className="h-3.5 w-2.75 shrink-0 text-primary"
+			fill="none"
+			viewBox="0 0 11 14"
+		>
+			<clipPath id={clip}>
+				<rect
+					className={level === undefined ? styles.rising : styles.level}
+					height="14"
+					style={
+						level === undefined
+							? undefined
+							: { transform: `translateY(${(1 - level) * 13}px)` }
+					}
+					width="11"
+				/>
+			</clipPath>
+			<path d={DROP} stroke="currentColor" strokeWidth="1.3" />
+			<path clipPath={`url(#${clip})`} d={DROP} fill="currentColor" />
+		</svg>
 	);
 }

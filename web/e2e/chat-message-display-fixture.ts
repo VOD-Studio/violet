@@ -33,7 +33,6 @@ const message = (
 	type: "text",
 	content,
 	reactions: [],
-	read_state: { read_count: 0, member_count: 1 },
 	is_deleted: false,
 	created_at: "2026-11-16T08:00:00Z",
 	...overrides,
@@ -60,7 +59,6 @@ const messages = [
 	message("m29", peer, "第一条：连续消息只在组尾显示时间。"),
 	message("m30", peer, "同组下一条。"),
 	message("m31", self, "1", {
-		read_state: { read_count: 1, member_count: 1 },
 		created_at: "2026-11-16T08:01:00Z",
 	}),
 	message("m32", self, "12", { created_at: "2026-11-16T08:02:00Z" }),
@@ -168,11 +166,6 @@ export async function prepareMessageDisplay(
 			return route.fulfill({ json: { data: null } });
 		}
 		if (route.request().method() !== "GET") return route.fallback();
-		if (path.endsWith("/readers")) {
-			return route.fulfill({
-				json: { data: [{ user: peer, read_at: "2026-11-16T08:01:30Z" }] },
-			});
-		}
 		return route.fulfill({
 			json: {
 				data: [...scenarioMessages].reverse(),
@@ -180,6 +173,21 @@ export async function prepareMessageDisplay(
 			},
 		});
 	});
+	await page.route("**/api/v1/chat/conversations/c1/read-positions", (route) =>
+		route.fulfill({
+			json: {
+				data: [
+					{ user: self },
+					{
+						user: peer,
+						last_message_id: "m31",
+						last_message_at: "2026-11-16T08:01:00Z",
+						read_at: "2026-11-16T08:01:30Z",
+					},
+				],
+			},
+		}),
+	);
 	await page.route("**/api/v1/chat/appearance*", (route) =>
 		route.fulfill({
 			json: {

@@ -1,0 +1,90 @@
+.bubble {
+	min-width: 2.75rem;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 9px 15px 10px;
+	border-radius: 18px;
+	background: var(--lake-bubble, var(--card));
+	--chat-quote: var(--lake-bubble-soft);
+	--chat-quote-name: var(--lake-deep);
+	color: var(--foreground);
+	text-align: left;
+	font-size: 0.9375rem;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+
+.bubble[data-tail="true"][data-side="incoming"] {
+	border-bottom-left-radius: 5px;
+}
+
+.bubble[data-tail="true"][data-side="outgoing"] {
+	border-bottom-right-radius: 5px;
+}
+
+/* 渐变铺满整个滚动区的高度，气泡只露出自己所在的那一段。 */
+.mine {
+	background:
+		linear-gradient(var(--lake-mine-from, var(--primary)), var(--lake-mine-to, var(--primary)))
+		0 var(--lake-tint-offset, 0) / 100% var(--lake-tint-height, 100%) no-repeat
+		var(--lake-mine-to, var(--primary));
+}
+
+/* 深色底上，里面的文字、链接、引用和播放按钮都换成浅色。 */
+.bubble.mine {
+	--chat-quote: var(--lake-mine-soft);
+	--chat-quote-name: var(--lake-mine-ink);
+	--foreground: var(--lake-mine-ink);
+	--muted-foreground: var(--lake-mine-ink-soft);
+	--card: var(--lake-mine-soft);
+	--card-foreground: var(--lake-mine-ink);
+	--muted: var(--lake-mine-soft);
+	--secondary: var(--lake-mine-soft);
+	--secondary-foreground: var(--lake-mine-ink);
+	--accent: var(--lake-mine-soft);
+	--accent-foreground: var(--lake-mine-ink);
+	--primary: var(--lake-mine-ink);
+	--primary-foreground: var(--lake-mine-to);
+	--primary-text: var(--lake-mine-ink);
+	--selected-foreground: var(--lake-mine-ink);
+	--link: var(--lake-mine-ink);
+	--link-hover: var(--lake-mine-ink);
+	--progress: var(--lake-mine-ink);
+	--decoration: var(--lake-mine-ink);
+	--decoration-foreground: var(--lake-mine-to);
+	--border: var(--lake-mine-soft);
+	--ring: var(--lake-mine-ink);
+}
+
+.necks {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: var(--lake-bubble, var(--card));
+}
+
+.necks.mine {
+	background:
+		linear-gradient(var(--lake-mine-from, var(--primary)), var(--lake-mine-to, var(--primary)))
+		0 var(--lake-tint-offset, 0) / 100% var(--lake-tint-height, 100%) no-repeat
+		var(--lake-mine-to, var(--primary));
+}
+
+.bubble pre {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.bubble img {
+	max-width: 100%;
+}
+
+@media (forced-colors: active) {
+	.bubble {
+		border: 1px solid CanvasText;
+	}
+
+	.necks {
+		display: none;
+	}
+}
