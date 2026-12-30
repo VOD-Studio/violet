@@ -29,7 +29,7 @@ import { EmptyConversation } from "./chat-states";
 import { createLakeWave, type LakeWave } from "./lake/lake-wave";
 import "./lake/lake-theme.css";
 
-/** 从点中的那一行漾开一圈水波；窄屏列表会收起，改从左侧同一高度开始。 */
+/** 水波从点中的那一行荡开；窄屏列表会收起，改从左侧同一高度开始。 */
 function dropAtRow(index: HTMLElement | null, id: string, wave: LakeWave | null) {
 	const row = Array.from(
 		index?.querySelectorAll<HTMLElement>("[data-conversation-id]") ?? [],
@@ -63,13 +63,13 @@ export function ChatWorkspace() {
 	const ready = me !== undefined;
 	useEffect(() => {
 		if (!ready || !sceneRef.current) return;
-		const wave = createLakeWave(sceneRef.current);
+		const wave = createLakeWave(sceneRef.current, { flowing: background === "lake" });
 		waveRef.current = wave;
 		return () => {
 			waveRef.current = null;
 			wave.dispose();
 		};
-	}, [ready]);
+	}, [ready, background]);
 
 	useLayoutEffect(() => {
 		const previous = previousSelection.current;
@@ -163,7 +163,10 @@ export function ChatWorkspace() {
 	return (
 		<ChatDraftProvider key={me.id}>
 			<ChatAppearanceProvider currentUserID={me.id} userIDs={appearanceUserIDs}>
-				<div className="chat-lake relative isolate flex min-h-0 w-full flex-1 overflow-hidden">
+				<div
+					data-scene={background}
+					className="chat-lake relative isolate flex min-h-0 w-full flex-1 overflow-hidden"
+				>
 					<div
 						ref={sceneRef}
 						aria-hidden="true"
