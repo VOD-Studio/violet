@@ -18,3 +18,6 @@ export const chatKeys = {
 	channels: () => [...root, "channels"] as const,
 	channelPreview: (id: string) => [...root, "channels", id, "preview"] as const,
 };
+
+/** 聊天查询都属于当前登录的人，退出或登录过期时随会话一起清掉。 */
+export const chatQueryMeta = { sessionScoped: true };
