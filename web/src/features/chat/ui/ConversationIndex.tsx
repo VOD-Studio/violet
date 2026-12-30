@@ -451,7 +451,7 @@ export const ConversationRow = memo(function ConversationRow({
 		<button
 			data-conversation-id={conversation.id}
 			aria-current={active ? "true" : undefined}
-			aria-label={`${label}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}`}
+			aria-label={`${label}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}${typing ? "，正在输入" : draft ? "，有未发出的草稿" : ""}`}
 			className="flex h-19 w-full min-w-0 items-center gap-3 rounded-3xl ps-5 pe-5 text-left text-foreground focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
 			onPointerEnter={prefetch}
 			onPointerDown={prefetch}
