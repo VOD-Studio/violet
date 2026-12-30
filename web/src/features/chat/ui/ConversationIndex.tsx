@@ -53,7 +53,6 @@ import type { RecentPerson } from "./gather/PeopleList";
 import { ListBones, ListNote } from "./ListStates";
 import { DropPair } from "./lake/DropPair";
 import { LakeShore } from "./lake/LakeShore";
-import { ScenePicker } from "./lake/ScenePicker";
 import { MySettings } from "./MySettings";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
 import { RoomAvatar } from "./RoomAvatar";
@@ -283,7 +282,6 @@ export function ConversationIndex({
 				>
 					<MySettings user={currentUser} />
 					<PresenceVisibilityButton />
-					<ScenePicker userID={currentUserID} />
 					<ChatAppearanceButton active={appearanceOpen} onClick={onOpenAppearance} />
 				</div>
 			</div>

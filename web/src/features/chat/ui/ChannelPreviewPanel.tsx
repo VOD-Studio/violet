@@ -79,7 +79,7 @@ export function ChannelPreviewPanel({
 				data-chat-panel=""
 				className="relative flex h-full min-h-0 flex-1 flex-col [--chat-dock:5.5rem] [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]"
 			>
-				<header className="relative flex h-16 shrink-0 items-center gap-3 px-3 md:h-21 md:ps-7 md:pe-5">
+				<header className="relative mr-(--chat-side,0px) flex h-16 shrink-0 items-center gap-3 px-3 md:h-21 md:ps-7 md:pe-5">
 					<WaterButton
 						iconOnly
 						aria-label="返回会话列表"
@@ -112,10 +112,13 @@ export function ChannelPreviewPanel({
 					tabIndex={0}
 					role="region"
 					aria-label="频道最近的消息"
-					className="min-h-0 flex-1 [--v-scroll-area-padding:1.25rem_var(--chat-gutter)_0] [--v-scroll-area-surface:transparent]"
+					className="min-h-0 flex-1 [--v-scroll-area-padding:1.25rem_calc(var(--chat-gutter)+var(--chat-side,0px))_0_var(--chat-gutter)] [--v-scroll-area-surface:transparent]"
 					viewportClassName="flex flex-col justify-end-safe mask-t-from-[calc(100%-1.5rem)] mask-b-from-[calc(100%-5rem)] mask-b-to-[calc(100%-2rem)] md:mask-b-from-[calc(100%-6.25rem)] md:mask-b-to-[calc(100%-2.5rem)]"
 				>
-					<div className="mx-auto w-full max-w-205 shrink-0 pb-[calc(var(--chat-dock)+1rem)]">
+					<div
+						data-chat-timeline=""
+						className="mx-auto w-full max-w-205 shrink-0 pb-[calc(var(--chat-dock)+1rem)]"
+					>
 						{preview.isLoading ? (
 							<MessageSkeleton />
 						) : preview.isError ? (

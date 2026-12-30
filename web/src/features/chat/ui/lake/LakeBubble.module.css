@@ -1,4 +1,5 @@
 .bubble {
+	position: relative;
 	min-width: 2.75rem;
 	max-width: 100%;
 	box-sizing: border-box;
@@ -92,8 +93,28 @@
 	overflow-x: auto;
 }
 
-.bubble img {
+.bubble img:not(.ornament) {
 	max-width: 100%;
+}
+
+/* 贴图款的角饰，挂在第一条朝外的上角。 */
+.ornament {
+	position: absolute;
+	z-index: 3;
+	top: -19px;
+	width: 40px;
+	height: 40px;
+	object-fit: contain;
+	pointer-events: none;
+	user-select: none;
+}
+
+.bubble[data-side="incoming"] .ornament {
+	right: -15px;
+}
+
+.bubble[data-side="outgoing"] .ornament {
+	left: -17px;
 }
 
 @media (forced-colors: active) {
@@ -101,7 +122,8 @@
 		border: 1px solid CanvasText;
 	}
 
-	.skin {
+	.skin,
+	.ornament {
 		display: none;
 	}
 }

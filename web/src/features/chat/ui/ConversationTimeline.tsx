@@ -1,5 +1,7 @@
 import { formatDate, formatDateTime, formatTime } from "@shared/lib/date";
-import { Fragment, type ReactNode, useMemo, useRef } from "react";
+import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react";
+import { useChatMotion, useLakeDrop } from "../hooks/use-chat-motion";
+import { useChatAppearance } from "../hooks/useChatAppearance";
 import { isSilentBotReply } from "../lib/bot-process";
 import type { ChatMessage } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
@@ -211,19 +213,46 @@ export function ConversationTimeline({
 	);
 }
 
+/** 自己换了气泡：最后一条压一下再弹回来，水面从它荡开。 */
+function useSplashOnRecolor(group: RefObject<HTMLElement | null>, themeID: string, mine: boolean) {
+	const motion = useChatMotion();
+	const drop = useLakeDrop();
+	const shown = useRef(themeID);
+	useEffect(() => {
+		if (shown.current === themeID) return;
+		shown.current = themeID;
+		const element = group.current;
+		const groups = element
+			?.closest("[data-chat-timeline]")
+			?.querySelectorAll('[data-chat-group="mine"]');
+		if (!mine || !element || groups?.[groups.length - 1] !== element) return;
+		const article = [...element.querySelectorAll<HTMLElement>("article")].at(-1);
+		if (!article) return;
+		motion?.bump(article);
+		const box = (
+			article.querySelector("[data-chat-bubble]") ?? article
+		).getBoundingClientRect();
+		drop(box.left + 20, box.top + box.height / 2, 7);
+	}, [group, themeID, mine, motion, drop]);
+}
+
 /** 同一个人连着说的几条：相连的气泡之间有水颈，对方的头像停在最下面。 */
 function MessageGroup({
 	messages,
 	mine,
 	renderMessage,
 }: Pick<ConversationTimelineProps, "messages" | "renderMessage"> & { mine: boolean }) {
+	const ref = useRef<HTMLDivElement>(null);
+	const { bubble_theme_id: themeID } = useChatAppearance(messages[0].sender.id);
+	useSplashOnRecolor(ref, themeID, mine);
 	return (
 		<div
+			ref={ref}
 			className="relative mt-3.5 grid grid-cols-1 first:mt-0 [:not([data-chat-group])+&]:mt-0"
 			data-chat-group={mine ? "mine" : "theirs"}
 			style={{ gridTemplateRows: `repeat(${messages.length * 2}, auto)` }}
 		>
-			<BubbleSkin mine={mine} />
+			<BubbleSkin mine={mine} themeId={themeID} />
 			{messages.map((message, index) => (
 				<Fragment key={messageKey(message)}>
 					{renderMessage(message, {

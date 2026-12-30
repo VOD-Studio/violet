@@ -18,6 +18,7 @@ import { useChatMotion } from "../hooks/use-chat-motion";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
 import { useMessageGestures } from "../hooks/use-message-gestures";
 import { useChatAppearance } from "../hooks/useChatAppearance";
+import { bubbleTint } from "../lib/bubble-tint";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
 import { imageBubbleContent, isGroupKind } from "../lib/conversation";
@@ -33,13 +34,13 @@ import type {
 } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
 import { BotReplyMessage } from "./BotReplyMessage";
-import { BubbleShell } from "./bubble-shell";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
 import { ChatStandaloneMedia } from "./ChatStandaloneMedia";
 import { ChatVoice } from "./ChatVoice";
 import { FederationCard } from "./FederationCard";
 import { FederationPollCard } from "./FederationPoll";
+import { LakeBubble } from "./lake/LakeBubble";
 import { MessageBuds } from "./MessageBuds";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
 import { MessageEditComposer } from "./MessageEditComposer";
@@ -270,12 +271,9 @@ export const MessageBubble = memo(function MessageBubble({
 		message.type === "voice"
 			? message.media?.find((item) => item.mime_type.startsWith("audio/"))
 			: undefined;
-	const lakeBubble = appearance.bubble_theme_id === "";
 	const barePicture = standaloneMedia?.kind === "emoji" || standaloneMedia?.kind === "sticker";
-	/** 默认气泡里的图片、视频和文件。选过外观的气泡边框不一，这些内容仍放在外面。 */
-	const mediaInBubble = lakeBubble && Boolean(standaloneMedia) && !barePicture;
+	const mediaInBubble = Boolean(standaloneMedia) && !barePicture;
 	const cardsOnly =
-		lakeBubble &&
 		!standaloneMedia &&
 		!hasBody &&
 		!voice &&
@@ -288,9 +286,8 @@ export const MessageBubble = memo(function MessageBubble({
 			: cardsOnly
 				? "cards"
 				: undefined;
-	/** 默认气泡把名字放在第一行，灵伴的过程也在同一个气泡里；贴纸、确认卡和选过外观的气泡仍放在上方。 */
+	/** 名字放在气泡第一行，灵伴的过程也在同一个气泡里；贴纸和确认卡没有气泡，名字在上方。 */
 	const nameInBubble =
-		lakeBubble &&
 		(hasBody ||
 			Boolean(voice) ||
 			isBotReply ||
@@ -403,13 +400,13 @@ export const MessageBubble = memo(function MessageBubble({
 	const shell = {
 		mine,
 		themeId: appearance.bubble_theme_id,
-		firstInGroup: showSender,
-		lastInGroup,
-		hung: hasReactions,
+		first: showSender,
+		// 下面挂着回应时那一角不收小
+		tail: lastInGroup && !hasReactions,
 	};
 	const content =
 		hasBody || voice || cardsOnly ? (
-			<BubbleShell {...shell} fill={fill}>
+			<LakeBubble {...shell} fill={fill}>
 				{nameInBubble && sender}
 				{!standaloneMedia && reply}
 				{voice ? (
@@ -419,7 +416,7 @@ export const MessageBubble = memo(function MessageBubble({
 				) : (
 					text
 				)}
-			</BubbleShell>
+			</LakeBubble>
 		) : (
 			<div
 				className={cn(
@@ -450,12 +447,12 @@ export const MessageBubble = memo(function MessageBubble({
 	);
 	const standalone =
 		media && mediaInBubble ? (
-			<BubbleShell {...shell} fill={fill}>
+			<LakeBubble {...shell} fill={fill}>
 				{sender}
 				{reply}
 				{media}
 				{body && <div className={fill ? "px-2.5 pt-1.75 pb-1.25" : "mt-1.5"}>{text}</div>}
-			</BubbleShell>
+			</LakeBubble>
 		) : (
 			media
 		);
@@ -478,7 +475,7 @@ export const MessageBubble = memo(function MessageBubble({
 		message.type !== "file" &&
 		!isStickerOnly;
 	/** 没有气泡，和上下的消息不相连。 */
-	const isStandaloneBlock = !nameInBubble && (lakeBubble || !hasBody || Boolean(standaloneMedia));
+	const isStandaloneBlock = !nameInBubble;
 	const articleClassName = cn(
 		"group/message relative touch-pan-y outline-none focus-visible:[&_[data-chat-message-body]]:outline-2 focus-visible:[&_[data-chat-message-body]]:outline-offset-3 focus-visible:[&_[data-chat-message-body]]:outline-ring [&_[data-chat-message-body]]:rounded-[18px] col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
 		// 触屏长按留给消息菜单。编辑时要能选字，Safari 会把祖先的 user-select: none 用到输入框上。
@@ -528,10 +525,10 @@ export const MessageBubble = memo(function MessageBubble({
 								消息已被管理员删除
 							</p>
 						) : poll ? (
-							<BubbleShell {...shell}>
+							<LakeBubble {...shell}>
 								{nameInBubble && sender}
 								{poll}
-							</BubbleShell>
+							</LakeBubble>
 						) : message.card ? (
 							<FederationCard message={message} readOnly={readOnly} />
 						) : isBotReply ? (
@@ -542,10 +539,9 @@ export const MessageBubble = memo(function MessageBubble({
 								onImage={onImage}
 								replyPreview={reply}
 								sender={nameInBubble && sender}
-								themeId={appearance.bubble_theme_id}
-								firstInGroup={showSender}
-								lastInGroup={lastInGroup}
-								hung={hasReactions}
+								themeId={shell.themeId}
+								first={shell.first}
+								tail={shell.tail}
 								standalone={standalone}
 							/>
 						) : (
@@ -609,6 +605,7 @@ export const MessageBubble = memo(function MessageBubble({
 			</div>
 			<div
 				data-chat-message-footer
+				style={bubbleTint(appearance.bubble_theme_id, mine)}
 				className={cn(
 					"relative z-1 row-start-2 flex min-w-0 flex-wrap gap-x-1.75 gap-y-1",
 					// 回应挂在气泡下沿，和气泡叠一点

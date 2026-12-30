@@ -5,6 +5,7 @@
 import { useMe } from "@features/auth/api/queries";
 import { Empty, WaterButton } from "@violet/ui";
 import { cn } from "cn";
+import { AnimatePresence } from "motion/react";
 import {
 	useCallback,
 	useDeferredValue,
@@ -17,11 +18,13 @@ import {
 import { useAllChatConversations, useChatConversation } from "../api/queries";
 import { ChatDraftProvider } from "../hooks/use-chat-draft";
 import { type LakeDrop, LakeDropProvider } from "../hooks/use-chat-motion";
+import { useSideRoom } from "../hooks/use-side-room";
 import { useChatSelection } from "../hooks/useChatSelection";
 import { conversationAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel } from "../lib/conversation";
+import { AppearancePanel } from "./appearance/AppearancePanel";
+import { AppearanceSample } from "./appearance/AppearanceSample";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
-import { ChatAppearanceWorkspace } from "./appearance/ChatAppearanceWorkspace";
 import { chatBackgroundClassName, useChatBackground } from "./appearance/useChatBackground";
 import { ChannelPreviewPanel } from "./ChannelPreviewPanel";
 import { ConversationIndex } from "./ConversationIndex";
@@ -58,6 +61,7 @@ export function ChatWorkspace() {
 	const [previewChannelID, setPreviewChannelID] = useState<string | null>(null);
 	const indexRef = useRef<HTMLElement>(null);
 	const previousSelection = useRef(selectedID);
+	const conversationRef = useRef<HTMLElement>(null);
 	const sceneRef = useRef<HTMLDivElement>(null);
 	const waveRef = useRef<LakeWave | null>(null);
 	const drop = useCallback<LakeDrop>((x, y, strength) => {
@@ -88,6 +92,8 @@ export function ChatWorkspace() {
 		(row ?? indexRef.current)?.focus({ preventScroll: true });
 	}, [selectedID]);
 
+	useSideRoom(conversationRef, appearanceOpen || showDetails);
+
 	const pageHit = conversations.find((conversation) => conversation.id === selectedID) ?? null;
 	// 会话列表只有第一页；不在这一页的会话（例如较早加入的频道）单独按 ID 读取。
 	const fallback = useChatConversation(
@@ -114,7 +120,6 @@ export function ChatWorkspace() {
 			if (id !== selectedID) dropAtRow(indexRef.current, id, waveRef.current);
 			selectConversation(id);
 			setPreviewChannelID(null);
-			setAppearanceOpen(false);
 		},
 		[selectConversation, selectedID],
 	);
@@ -122,7 +127,6 @@ export function ChatWorkspace() {
 		(id: string) => {
 			clearSelection();
 			setPreviewChannelID(id);
-			setAppearanceOpen(false);
 			setShowNew(false);
 		},
 		[clearSelection],
@@ -131,7 +135,6 @@ export function ChatWorkspace() {
 		(id: string) => {
 			selectConversation(id);
 			setShowNew(false);
-			setAppearanceOpen(false);
 		},
 		[selectConversation],
 	);
@@ -174,10 +177,11 @@ export function ChatWorkspace() {
 						className="chat-lake relative isolate flex min-h-0 w-full flex-1 overflow-hidden"
 					>
 						<div
+							key={background}
 							ref={sceneRef}
 							aria-hidden="true"
 							className={cn(
-								"absolute inset-0 -z-10 overflow-hidden",
+								"absolute inset-0 -z-10 animate-in overflow-hidden duration-300 fade-in motion-reduce:animate-none",
 								chatBackgroundClassName(background),
 							)}
 						/>
@@ -187,7 +191,8 @@ export function ChatWorkspace() {
 							aria-label="会话列表"
 							className={cn(
 								"relative z-10 flex min-h-0 w-full shrink-0 flex-col outline-none md:flex md:w-80 lg:w-87",
-								previewChannelID && !selectedID && "hidden md:flex",
+								(appearanceOpen || (previewChannelID && !selectedID)) &&
+									"hidden md:flex",
 								selectedID &&
 									(!conversationsFailed || loadedConversations) &&
 									"hidden md:flex",
@@ -220,12 +225,11 @@ export function ChatWorkspace() {
 									appearanceOpen={appearanceOpen}
 									onOpenAppearance={() => {
 										setAppearanceOpen((open) => !open);
-										setShowNew(false);
+										setShowDetails(false);
 									}}
 									onSearch={setSearch}
 									onToggleNew={() => {
 										setShowNew((value) => !value);
-										setAppearanceOpen(false);
 									}}
 									onSelect={handleSelectConversation}
 									previewChannelID={previewChannelID}
@@ -236,12 +240,17 @@ export function ChatWorkspace() {
 						</aside>
 
 						<section
+							ref={conversationRef}
 							aria-label="聊天区"
 							className={cn(
 								"relative flex min-h-0 min-w-0 flex-1 flex-col",
 								((!selectedID && !previewChannelID) ||
 									(conversationsFailed && !selected)) &&
+									!appearanceOpen &&
 									"hidden md:flex",
+								// 手机上外观占下面一截，对话缩到上面，输入栏让开
+								appearanceOpen &&
+									"max-md:h-[44%] max-md:w-full max-md:flex-none max-md:self-start max-md:[&_[data-chat-composer]]:invisible max-md:[&_section]:[--chat-dock:0px]!",
 							)}
 						>
 							<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -251,10 +260,16 @@ export function ChatWorkspace() {
 										active={!appearanceOpen}
 										conversation={deferredSelected}
 										currentUserID={me?.id ?? ""}
-										onBack={clearSelection}
+										onBack={() => {
+											clearSelection();
+											setAppearanceOpen(false);
+										}}
 										onOpenConversation={selectConversation}
 										showDetails={showDetails}
-										onToggleDetails={() => setShowDetails((value) => !value)}
+										onToggleDetails={() => {
+											setShowDetails((value) => !value);
+											setAppearanceOpen(false);
+										}}
 									/>
 								) : previewChannelID ? (
 									<ChannelPreviewPanel
@@ -269,16 +284,22 @@ export function ChatWorkspace() {
 									/>
 								) : selectedID && (conversationsLoading || fallback.isLoading) ? (
 									<ChatWaiting>正在打开会话</ChatWaiting>
+								) : appearanceOpen ? (
+									<AppearanceSample user={currentUser} />
 								) : (
 									<EmptyConversation onCreate={() => setShowNew(true)} />
 								)}
 							</div>
 						</section>
-						<ChatAppearanceWorkspace
-							open={appearanceOpen}
-							user={currentUser}
-							onClose={() => setAppearanceOpen(false)}
-						/>
+						<AnimatePresence>
+							{appearanceOpen && (
+								<AppearancePanel
+									user={currentUser}
+									conversationRef={conversationRef}
+									onClose={() => setAppearanceOpen(false)}
+								/>
+							)}
+						</AnimatePresence>
 					</div>
 				</ChatAppearanceProvider>
 			</LakeDropProvider>

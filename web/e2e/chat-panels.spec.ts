@@ -76,14 +76,13 @@ for (const width of [1440, 390]) {
 		await creation.getByRole("button", { name: "关闭" }).click();
 		await expect(creation).toBeHidden();
 		await expect(create).toBeFocused();
-		await page.getByRole("button", { name: "聊天外观", exact: true }).click();
-		const appearanceDialog = page.getByRole("dialog", { name: "聊天外观", exact: true });
-		await expect(appearanceDialog.getByLabel("未保存的聊天外观预览")).toBeVisible();
-		await closeWithAnimation(
-			page,
-			appearanceDialog,
-			appearanceDialog.getByRole("button", { name: "关闭", exact: true }),
-		);
+		const look = page.getByRole("button", { name: "聊天外观", exact: true });
+		await look.click();
+		const appearance = page.getByRole("complementary", { name: "聊天外观" });
+		await expect(appearance.getByRole("radio", { name: "湖水" })).toBeChecked();
+		await page.keyboard.press("Escape");
+		await expect(appearance).toBeHidden();
+		await expect(look).toBeFocused();
 		if (width < 768) await page.getByRole("button", { name: "回归群聊", exact: true }).click();
 		await page.getByRole("button", { name: "打开会话详情" }).click();
 		const details = page.getByRole("dialog", { name: "会话详情" });

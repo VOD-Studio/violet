@@ -4,9 +4,15 @@ import { prepareChat } from "./chat-harness";
 const canvas = ".chat-lake-canvas";
 
 async function choose(page: Page, name: string) {
-	await page.getByRole("button", { name: "对话背景" }).click();
-	await page.getByRole("radio", { name, exact: true }).check({ force: true });
-	await page.keyboard.press("Escape");
+	const panel = page.getByRole("complementary", { name: "聊天外观" });
+	await page.getByRole("button", { name: "聊天外观", exact: true }).click();
+	await expect(panel).toBeInViewport({ ratio: 0.99 });
+	await panel.getByRole("radio", { name: "背景" }).check({ force: true });
+	await panel.getByRole("radio", { name, exact: true }).check({ force: true });
+	const save = panel.getByRole("button", { name: "保存" });
+	if (await save.isEnabled()) await save.click();
+	else await panel.getByRole("button", { name: "关闭" }).click();
+	await expect(panel).toBeHidden();
 }
 
 /** 一秒里画布画了几次。 */

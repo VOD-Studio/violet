@@ -7,8 +7,8 @@ import { botSteps, isBotReplyActive } from "../lib/bot-process";
 import { isMessageJustArrived } from "../model/chat-live-replies";
 import type { BotReply, ChatMessage } from "../model/types";
 import { BotProcess, BotSourceStack } from "./BotProcess";
-import { BubbleShell, type BubbleShellProps } from "./bubble-shell";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
+import { LakeBubble, type LakeBubbleProps } from "./lake/LakeBubble";
 
 /** 无思考/工具步骤的机器人开始输出正文时，将「正在想」占位行平滑收拢而非瞬间抽走导致上方消息跳动。 */
 function ProcessPresence({ visible, children }: { visible: boolean; children: ReactNode }) {
@@ -74,8 +74,7 @@ function useStalled(reply: BotReply | undefined, active: boolean): boolean {
 }
 
 /** 自动账号文字消息的内容与气泡外观。 */
-export interface BotReplyMessageProps
-	extends Pick<BubbleShellProps, "themeId" | "firstInGroup" | "lastInGroup" | "hung"> {
+export interface BotReplyMessageProps extends Pick<LakeBubbleProps, "themeId" | "first" | "tail"> {
 	message: ChatMessage;
 	viewerID: string;
 	emote?: ChatMessage["custom_emote"];
@@ -131,7 +130,7 @@ export function BotReplyMessage({
 			className="flex w-full min-w-0 max-w-full flex-col items-start gap-1.5 text-start"
 		>
 			{(!standalone || showProcess || unfinished) && (
-				<BubbleShell mine={false} {...bubble}>
+				<LakeBubble mine={false} {...bubble}>
 					{/* 有过程时宽度固定，内容变化不会让气泡忽宽忽窄 */}
 					<div className={cn("max-w-full", steps.length > 0 && "w-125")}>
 						{sender}
@@ -161,7 +160,7 @@ export function BotReplyMessage({
 							{ending}
 						</div>
 					</div>
-				</BubbleShell>
+				</LakeBubble>
 			)}
 			{standalone}
 		</div>

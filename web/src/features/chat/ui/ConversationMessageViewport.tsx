@@ -113,7 +113,7 @@ export function ConversationMessageViewport({
 					}
 				}}
 				onKeyDown={moveBetweenMessages}
-				className="min-h-0 flex-1 [--v-scroll-area-padding:1.25rem_var(--chat-gutter)_0] [--v-scroll-area-surface:transparent]"
+				className="min-h-0 flex-1 [--v-scroll-area-padding:1.25rem_calc(var(--chat-gutter)+var(--chat-side,0px))_0_var(--chat-gutter)] [--v-scroll-area-surface:transparent]"
 				// 背景会动，不能盖一条同色的渐变，消息滚到上下边缘时自己淡出
 				viewportClassName="flex flex-col justify-end-safe scroll-pb-[calc(var(--chat-dock)+0.5rem)] mask-t-from-[calc(100%-1.5rem)] mask-b-from-[calc(100%-5rem)] mask-b-to-[calc(100%-2rem)] md:mask-b-from-[calc(100%-6.25rem)] md:mask-b-to-[calc(100%-2.5rem)] [overflow-anchor:none]"
 			>
@@ -165,7 +165,10 @@ export function ConversationMessageViewport({
 				</div>
 			</ScrollArea>
 			{scroll.unreadAboveCount > 0 && (
-				<div className="pointer-events-none absolute top-3 right-4 z-10 flex justify-end">
+				<div
+					data-chat-float=""
+					className="pointer-events-none absolute top-3 right-[calc(1rem+var(--chat-side,0px))] z-10 flex justify-end"
+				>
 					<WaterButton
 						aria-label={`跳转到上方未读消息（${scroll.unreadAboveCount} 条）`}
 						className="pointer-events-auto gap-1.5 bg-(--lake-bubble) px-3.5 text-(--lake-deep) shadow-soft"
@@ -181,7 +184,10 @@ export function ConversationMessageViewport({
 					</WaterButton>
 				</div>
 			)}
-			<div className="pointer-events-none absolute right-4 bottom-[calc(var(--chat-dock)+0.75rem)] z-10 flex flex-col items-end gap-2 md:right-7">
+			<div
+				data-chat-float=""
+				className="pointer-events-none absolute right-[calc(1rem+var(--chat-side,0px))] bottom-[calc(var(--chat-dock)+0.75rem)] z-10 flex flex-col items-end gap-2 md:right-[calc(1.75rem+var(--chat-side,0px))]"
+			>
 				<AnimatePresence>
 					{scroll.unseenMentionCount > 0 && (
 						<FloatingButton

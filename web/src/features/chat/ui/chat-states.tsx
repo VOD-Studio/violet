@@ -7,7 +7,7 @@ import { WaterDots } from "./lake/WaterDots";
 
 export function EmptyConversation({ onCreate }: { onCreate: () => void }) {
 	return (
-		<div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-8 text-center">
+		<div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-8 pr-[calc(2rem+var(--chat-side,0px))] text-center">
 			<h2 className="text-xl font-bold text-foreground">选一个会话，接着聊</h2>
 			<p className="text-muted-foreground">或者找个新的人</p>
 			<WaterButton variant="soft" onClick={onCreate} className="mt-3">

@@ -55,7 +55,7 @@ export function ConversationHeader({
 	}, [searchOpen]);
 	const people = isGroupKind(conversation.kind);
 	return (
-		<header className="relative flex h-16 shrink-0 items-center gap-1 px-3 md:h-21 md:ps-7 md:pe-5">
+		<header className="relative mr-(--chat-side,0px) flex h-16 shrink-0 items-center gap-1 px-3 md:h-21 md:ps-7 md:pe-5">
 			<WaterButton
 				iconOnly
 				aria-label="返回会话列表"

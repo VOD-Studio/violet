@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
 	AVATAR_CHARMS,
 	AVATAR_FRAMES,
-	BASIC_BUBBLE_THEMES,
 	BUBBLE_THEMES,
 	EMPTY_APPEARANCE,
 } from "../model/appearance-catalog";
@@ -22,7 +21,7 @@ const b = "22222222-2222-4222-8222-222222222222";
 describe("chat appearance contract", () => {
 	it("收录全部精选主题并接受每个真实目录 ID", () => {
 		expect([AVATAR_FRAMES.length, AVATAR_CHARMS.length, BUBBLE_THEMES.length]).toEqual([
-			8, 24, 12,
+			8, 24, 16,
 		]);
 		expect(CHAT_BADGES.length).toBe(24);
 		for (const item of AVATAR_FRAMES)
@@ -34,8 +33,8 @@ describe("chat appearance contract", () => {
 		for (const item of CHAT_BADGES)
 			expect(normalizeAppearance({ badge_ids: [item.id] }).badge_ids).toEqual([item.id]);
 	});
-	it("接受四种基础气泡且保留用户已保存的贴图主题", () => {
-		for (const theme of [...BASIC_BUBBLE_THEMES, ...BUBBLE_THEMES]) {
+	it("接受每种气泡且保留用户已保存的贴图主题", () => {
+		for (const theme of BUBBLE_THEMES) {
 			const saved = {
 				...EMPTY_APPEARANCE,
 				avatar_frame_id: "moon-cloud",

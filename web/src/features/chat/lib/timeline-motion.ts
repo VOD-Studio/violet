@@ -406,9 +406,7 @@ export function createTimelineMotion({
 		for (const block of blocks.values()) {
 			next.set(block, block.element.offsetTop);
 			for (const row of block.rows) {
-				const bubble = row.element.querySelector<HTMLElement>(
-					"[data-chat-bubble-theme='lake']",
-				);
+				const bubble = row.element.querySelector<HTMLElement>("[data-chat-bubble]");
 				if (bubble !== row.bubble) {
 					if (row.bubble) observer?.unobserve(row.bubble);
 					if (bubble) observer?.observe(bubble);
