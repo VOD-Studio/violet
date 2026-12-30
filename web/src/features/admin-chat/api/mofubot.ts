@@ -49,16 +49,17 @@ export const useMofuBotSiteModel = () => {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: () => apiPost("/admin/mofubot/model"),
-		onSuccess: () => toast.success("已沿用网站的模型，可以把它拉进群聊了"),
-		onError: (error: Error) => toast.error(`设置失败：${error.message}`),
+		onSuccess: () => toast.success("用上网站的模型了，可以把它请进频道和群聊"),
+		onError: (error: Error) => toast.error("没设成", { description: error.message }),
 		onSettled: () => queryClient.invalidateQueries({ queryKey: statusKey }),
 	});
 };
 
-export const useMofuBotAccount = () =>
+export const useMofuBotAccount = (enabled: boolean) =>
 	useQuery({
 		queryKey: accountKey,
 		queryFn: () => apiGet<MofuBotAccountInfo>("/admin/mofubot/account"),
+		enabled,
 	});
 
 export const useUpdateMofuBotAccount = () => {
@@ -68,9 +69,9 @@ export const useUpdateMofuBotAccount = () => {
 			apiPatch<MofuBotAccountInfo>("/admin/mofubot/account", patch),
 		onSuccess: (account) => {
 			queryClient.setQueryData(accountKey, account);
-			toast.success("账号资料已保存");
+			toast.success("存好了");
 		},
-		onError: (error: Error) => toast.error(`保存失败：${error.message}`),
+		onError: (error: Error) => toast.error("没存上", { description: error.message }),
 	});
 };
 
@@ -96,5 +97,5 @@ export const useOpenMofuBotAdmin = () =>
 				throw error;
 			}
 		},
-		onError: (error: Error) => toast.error(`打开失败：${error.message}`),
+		onError: (error: Error) => toast.error("没打开", { description: error.message }),
 	});

@@ -12,7 +12,7 @@ const keys = {
 	bots: ["admin", "chat-channel-bots"] as const,
 };
 
-/** 创建或修改频道；bot_ids 省略表示不改在场 Bot。 */
+/** 创建或修改频道；bot_ids 省略表示不改在场的灵伴。 */
 export interface ChannelInput {
 	title: string;
 	description: string;
@@ -26,7 +26,7 @@ export const updateAdminChannel = (id: string, body: ChannelInput) =>
 export const setAdminChannelArchived = (id: string, archived: boolean) =>
 	apiPost<ChatChannel>(`${BASE}/${id}/${archived ? "archive" : "unarchive"}`);
 
-/** 可以加进频道的机器人，只含启用的。 */
+/** 可以请进频道的灵伴，只含启用的。 */
 export const useChannelBots = () =>
 	useQuery({
 		queryKey: keys.bots,
@@ -49,11 +49,8 @@ export const useSaveAdminChannel = () => {
 	return useMutation({
 		mutationFn: ({ id, body }: { id?: string; body: ChannelInput }) =>
 			id ? updateAdminChannel(id, body) : createAdminChannel(body),
-		onSuccess: (_, { id }) => {
-			invalidate();
-			toast.success(id ? "频道已保存" : "频道已创建");
-		},
-		onError: (error: Error) => toast.error(`保存失败：${error.message}`),
+		onSuccess: invalidate,
+		onError: (error: Error) => toast.error("没存上", { description: error.message }),
 	});
 };
 
@@ -62,10 +59,7 @@ export const useArchiveAdminChannel = () => {
 	return useMutation({
 		mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
 			setAdminChannelArchived(id, archived),
-		onSuccess: (_, { archived }) => {
-			invalidate();
-			toast.success(archived ? "频道已归档" : "频道已恢复");
-		},
-		onError: (error: Error) => toast.error(`操作失败：${error.message}`),
+		onSuccess: invalidate,
+		onError: (error: Error) => toast.error("没改成", { description: error.message }),
 	});
 };

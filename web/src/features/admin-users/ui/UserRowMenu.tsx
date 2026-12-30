@@ -1,4 +1,5 @@
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
+import { Link } from "@tanstack/react-router";
 import {
 	Button,
 	DropdownMenu,
@@ -30,7 +31,6 @@ export function UserRowMenu({
 	deleted,
 	protectedAccount,
 	onEdit,
-	onBadges,
 	onMerge,
 	onRevokeSessions,
 	onToggleActive,
@@ -41,7 +41,6 @@ export function UserRowMenu({
 	deleted: boolean;
 	protectedAccount: boolean;
 	onEdit: () => void;
-	onBadges: () => void;
 	onMerge: () => void;
 	onRevokeSessions: () => void;
 	onToggleActive: () => void;
@@ -79,9 +78,11 @@ export function UserRowMenu({
 					</DropdownMenuItem>
 				) : null}
 				{canBadges ? (
-					<DropdownMenuItem onClick={onBadges}>
-						<BadgeCheck />
-						聊天徽章
+					<DropdownMenuItem asChild>
+						<Link to="/admin/chat-badges" search={{ user: user.id }}>
+							<BadgeCheck />
+							聊天徽章
+						</Link>
 					</DropdownMenuItem>
 				) : null}
 				{canBan && !deleted ? (

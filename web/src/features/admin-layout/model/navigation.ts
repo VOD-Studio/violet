@@ -1,9 +1,11 @@
 import type { AdminSectionId } from "@entities/admin-stats/model/navigation";
 import {
 	Activity,
+	BadgeCheck,
 	BookOpenText,
 	Bot,
 	ContactRound,
+	Droplets,
 	Feather,
 	FileText,
 	FolderKanban,
@@ -15,11 +17,11 @@ import {
 	Link2,
 	type LucideIcon,
 	Megaphone,
+	MessageCircle,
 	MessageSquare,
 	MessagesSquare,
 	Music,
 	NotebookPen,
-	RadioTower,
 	Rss,
 	Settings2,
 	Shield,
@@ -166,8 +168,8 @@ const catalog: readonly CatalogSection[] = [
 		icon: SlidersHorizontal,
 		entries: [
 			group(
-				"人设与聊天",
-				Bot,
+				"人设与简历",
+				ContactRound,
 				link(
 					"人设",
 					ContactRound,
@@ -175,16 +177,18 @@ const catalog: readonly CatalogSection[] = [
 					page("/admin/personas/$id", "人设档案详情", "persona:view"),
 				),
 				link("简历治理", FileText, page("/admin/resumes", "简历治理", "resume:view")),
+			),
+			group(
+				"聊天",
+				MessageCircle,
+				link("频道", Hash, page("/admin/chat-channels", "频道", "chat:channel-manage")),
 				link(
-					"聊天频道",
-					Hash,
-					page("/admin/chat-channels", "聊天频道", "chat:channel-manage"),
+					"跨站",
+					Droplets,
+					page("/admin/chat-federation", "跨站", "chat:federation-view"),
 				),
-				link(
-					"聊天联邦",
-					RadioTower,
-					page("/admin/chat-federation", "聊天联邦", "chat:federation-view"),
-				),
+				link("灵伴", Bot, page("/admin/mofubot", "灵伴", "settings:view")),
+				link("徽章", BadgeCheck, page("/admin/chat-badges", "徽章", "chat:manage")),
 			),
 			group(
 				"成员与权限",
@@ -198,7 +202,7 @@ const catalog: readonly CatalogSection[] = [
 				),
 				link("权限定义", Shield, page("/admin/permissions", "权限定义", "role:view")),
 			),
-			// 设置只占一个入口，页内左侧按三组列出十二类；各子路由各自登记标题，并进来的旧地址也登记，打开时跳到新页。
+			// 设置只占一个入口，页内左侧按三组列出十一类；各子路由各自登记标题，并进来的旧地址也登记，打开时跳到新页。
 			link(
 				"设置",
 				Settings2,
@@ -217,7 +221,6 @@ const catalog: readonly CatalogSection[] = [
 				// 站长此刻与 MCP 接入是设置里的分类，各自沿用原权限；只有这些权限的账号也能从「设置」进去。
 				page("/admin/presence", "设置 · 站长此刻", "presence:view"),
 				page("/admin/mcp", "设置 · MCP 接入", "mcp:manage-tokens"),
-				page("/admin/mofubot", "设置 · 智能助手", "settings:view"),
 			),
 			// 系统只占一个入口：运行状态、数据库、维护、操作日志都是系统页里的页签。
 			link(

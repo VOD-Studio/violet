@@ -50,7 +50,7 @@ describe("后台栏目权限", () => {
 	it("实时状态与 MCP 接入从「设置」进入，侧栏不再单列", () => {
 		const management = getAdminSections(["*"]).find(({ id }) => id === "management");
 		const labels = management?.entries.map((entry) => entry.label);
-		expect(labels).toEqual(["人设与聊天", "成员与权限", "设置", "系统"]);
+		expect(labels).toEqual(["人设与简历", "聊天", "成员与权限", "设置", "系统"]);
 		const settings = management?.entries.find((entry) => entry.label === "设置");
 		expect(settings?.paths).toEqual(expect.arrayContaining(["/admin/presence", "/admin/mcp"]));
 		const presenceOnly = getAdminSections(["admin:access", "presence:view"]).find(
@@ -97,6 +97,9 @@ describe("后台书签解析", () => {
 		["/admin/personas/123", "management", "人设档案详情", "persona:view", false],
 		["/admin/roles", "management", "成员与权限", "role:view", false],
 		["/admin/users", "management", "成员与权限", "user:view", false],
+		["/admin/chat-channels", "management", "频道", "chat:channel-manage", false],
+		["/admin/mofubot", "management", "灵伴", "settings:view", false],
+		["/admin/chat-badges", "management", "徽章", "chat:manage", false],
 		["/admin/permissions", "management", "权限定义", "role:view", false],
 		["/admin/logs", "management", "系统 · 操作日志", "log:view", false],
 		["/admin/draw", "interaction", "抽签管理", "settings:view", false],
@@ -136,6 +139,7 @@ describe("后台书签解析", () => {
 			({ id }) => id === "management",
 		);
 		expect(management?.entries.map((entry) => [entry.label, entry.to])).toEqual([
+			["聊天", undefined],
 			["设置", "/admin/settings"],
 		]);
 	});

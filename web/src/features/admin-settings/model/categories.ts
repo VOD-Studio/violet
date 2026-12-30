@@ -34,8 +34,7 @@ export type SettingsPath =
 	| "/admin/settings/code-runner"
 	| "/admin/settings/rate-limit"
 	| "/admin/presence"
-	| "/admin/mcp"
-	| "/admin/mofubot";
+	| "/admin/mcp";
 
 const SETTINGS = ["settings:view"] as const;
 
@@ -122,14 +121,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		permissions: ["mcp:manage-tokens"],
 		to: "/admin/mcp",
 		keywords: ["令牌", "token", "客户端", "Claude", "Code", "Cursor", "接入"],
-	},
-	{
-		id: "mofubot",
-		label: "智能助手",
-		group: "access",
-		permissions: SETTINGS,
-		to: "/admin/mofubot",
-		keywords: ["MofuBot", "聊天窗口", "问答", "人设", "用量"],
 	},
 	{
 		id: "media",
