@@ -43,14 +43,14 @@ gh api repos/VOD-Studio/violet/actions/runs/<run-id>/jobs \
 
 CI PostgreSQL 的数据目录使用上限 1 GiB 的 tmpfs，数据只保留在 job 生命周期内。仓储测试为每例创建 schema 并执行全部迁移；在机械盘上的 DinD 数据目录中，这些同步写入曾使测试包超过 Go 默认的 10 分钟超时。tmpfs 用于消除这一存储瓶颈，仍执行相同的 PostgreSQL 事务和迁移测试。
 
-自托管的 Backend、Frontend 作业上限为 40 分钟，覆盖首次安装工具、下载浏览器和远程 Docker 缓存的耗时；官方 runner 保持 20 分钟。Go 测试自身仍使用默认的 10 分钟上限。Docker 缓存仅由 `main`、`release/2.0` 的 push 上传，验收分支只读取缓存；缓存传输耗时不能当作测试失败，也不能将已超时的作业算作验收成功。
+自托管的 Backend、Frontend 作业上限为 40 分钟，覆盖首次安装工具、下载浏览器和远程 Docker 缓存的耗时；官方 runner 保持 20 分钟。Go 测试自身仍使用默认的 10 分钟上限。Docker 缓存仅由 `main`、`release/3.0` 的 push 上传，验收分支只读取缓存；缓存传输耗时不能当作测试失败，也不能将已超时的作业算作验收成功。
 
 基础设施检查每次在 `RUNNER_TEMP` 创建唯一的 Python 虚拟环境并安装固定版本 PyYAML。不要复用固定的 `pip --target` 目录：runner 清理后可能留下空目录，pip 会跳过已有包目录并报安装成功，随后导入却缺少 `safe_load` 等成员。
 
-新工作流合入 `release/2.0` 后也可手动执行：
+新工作流合入 `release/3.0` 后也可手动执行：
 
 ```bash
-gh workflow run runner-acceptance.yml --ref release/2.0
+gh workflow run runner-acceptance.yml --ref release/3.0
 ```
 
 启用前先合入已通过验收的工作流，再设置：
@@ -126,7 +126,7 @@ curl -sS --proxy http://127.0.0.1:20171 --connect-timeout 8 --max-time 12 \
 
 ## 安全约束
 
-- 生产事务只接受 `release/2.0` 上通过验收的同仓库 CI 事件，或该分支上的手动请求；PR 不会在 `rua` 上执行。
+- 生产事务只接受 `release/3.0` 上通过验收的同仓库 CI 事件，或该分支上的手动请求；PR 不会在 `rua` 上执行。
 - runner 进程以受限用户运行，不要用 root 注册。
 - 保持 runner 更新：下载新版 actions-runner 包解压覆盖原目录后，执行 `sudo ./svc.sh stop && sudo ./svc.sh install && sudo ./svc.sh start` 重启服务。
 

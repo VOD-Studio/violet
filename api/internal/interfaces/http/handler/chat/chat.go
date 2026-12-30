@@ -556,6 +556,26 @@ func (h *Handler) MarkRead(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, map[string]any{"conversation_id": conversationID.String(), "unread_count": unread})
 }
 
+// ListReadPositions 列出会话成员的阅读位置。
+func (h *Handler) ListReadPositions(w http.ResponseWriter, r *http.Request) {
+	userID, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	conversationID, err := parsePathID(chi.URLParam(r, "conversationId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	positions, err := h.svc.ListReadPositions(r.Context(), userID, conversationID)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, positions)
+}
+
 // MessageReaders 列出发送者本人消息的已读成员名单。
 func (h *Handler) MessageReaders(w http.ResponseWriter, r *http.Request) {
 	userID, err := currentUserID(r)

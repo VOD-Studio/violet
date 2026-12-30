@@ -41,7 +41,7 @@ jobs:
     needs: runner
     if: ${{ !cancelled() && (inputs.publish || needs.runner.result == 'success') }}
     # 只有发布分支的 dry-run 可以使用自托管机。构建和预演不授予 OIDC 权限。
-    runs-on: ${{ fromJSON((inputs.publish || github.ref != 'refs/heads/release/2.0') && '["ubuntu-latest"]' || needs.runner.outputs.labels) }}
+    runs-on: ${{ fromJSON((inputs.publish || github.ref != 'refs/heads/release/3.0') && '["ubuntu-latest"]' || needs.runner.outputs.labels) }}
     timeout-minutes: 20
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
@@ -87,7 +87,7 @@ jobs:
           assert.notEqual(manifest.private, true, 'The package is private.');
           if (manifest.version.includes('-')) assert.equal(DIST_TAG, 'next', 'Prereleases require next.');
           if (SHOULD_PUBLISH === 'true') {
-            assert.equal(GITHUB_REF, 'refs/heads/release/2.0', 'Publish only from release/2.0.');
+            assert.equal(GITHUB_REF, 'refs/heads/release/3.0', 'Publish only from release/3.0.');
           }
           console.log(`${manifest.name}@${manifest.version}: ${SHOULD_PUBLISH === 'true' ? 'publish' : 'dry-run'} (${DIST_TAG})`);
           JS
