@@ -59,14 +59,17 @@ func (r *ChatRepository) FindSaved(ctx context.Context, userID domainshared.ID) 
 func (r *ChatRepository) SetMemberPinned(ctx context.Context, conversationID, userID domainshared.ID, at *time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if at != nil {
-			// 锁住本人的其他置顶，避免同时置顶时超出上限。
-			var others []uuid.UUID
-			if err := tx.Model(&model.ChatConversationMember{}).Clauses(clause.Locking{Strength: "UPDATE"}).
-				Where("user_id = ? AND left_at IS NULL AND pinned_at IS NOT NULL AND conversation_id <> ?", userID.UUID(), conversationID.UUID()).
-				Pluck("conversation_id", &others).Error; err != nil {
+			// 同一个人的置顶依次进行，后一个才数得到前一个新增的。
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 214))", userID.String()).Error; err != nil {
 				return err
 			}
-			if len(others) >= domainchat.MaxPinnedConversations {
+			var others int64
+			if err := tx.Model(&model.ChatConversationMember{}).
+				Where("user_id = ? AND left_at IS NULL AND pinned_at IS NOT NULL AND conversation_id <> ?", userID.UUID(), conversationID.UUID()).
+				Count(&others).Error; err != nil {
+				return err
+			}
+			if others >= domainchat.MaxPinnedConversations {
 				return domainshared.Conflict("最多置顶 10 个会话，先取消一个再试")
 			}
 		}

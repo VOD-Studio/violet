@@ -2,6 +2,7 @@ package gorm
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -186,4 +187,46 @@ func TestChatRoomManagementIntegration(t *testing.T) {
 		assert.Equal(t, "transfer", logs[0].Action)
 		assert.Equal(t, admin.String(), logs[0].Target.ID)
 	})
+}
+
+func TestChatPinnedConversationLimitIntegration(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	user, friend := preseedAuthor(t, db), preseedAuthor(t, db)
+	repo := NewChatRepository(db)
+	svc := appchat.NewService(repo, NewUserRepository(db), nil, &recordingChatNotifier{}, appchat.NoopPushSender{}, "", nil, nil, nil, nil, nil)
+	const extra = 5
+	rooms := make([]shared.ID, chat.MaxPinnedConversations-1+extra)
+	for i := range rooms {
+		dto, err := svc.CreateConversation(ctx, appchat.CreateConversationInput{UserID: user, Kind: chat.ConversationRoom, Title: "房间", ParticipantIDs: []shared.ID{friend}})
+		require.NoError(t, err)
+		rooms[i], err = shared.ParseID(dto.ID)
+		require.NoError(t, err)
+	}
+	now := time.Now()
+	for _, room := range rooms[extra:] {
+		require.NoError(t, repo.SetMemberPinned(ctx, room, user, &now))
+	}
+	// 第一轮多半在等新连接，错开了；多来几轮才真的同时到。
+	for range 20 {
+		errs := make([]error, extra)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range extra {
+			wg.Go(func() {
+				<-start
+				errs[i] = repo.SetMemberPinned(ctx, rooms[i], user, &now)
+			})
+		}
+		close(start)
+		wg.Wait()
+		pinned := 0
+		for i, err := range errs {
+			if err == nil {
+				pinned++
+				require.NoError(t, repo.SetMemberPinned(ctx, rooms[i], user, nil))
+			}
+		}
+		require.Equal(t, 1, pinned, "同时置顶时只有最后一个名额")
+	}
 }
