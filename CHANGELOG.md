@@ -12,27 +12,21 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 
 ### 新增
 
-* **chat:** 房主和房管能管好自己的房间 ([fc842db](https://github.com/VOD-Studio/violet/commit/fc842db3713aac4ff155dbc51fc8cc0b065d9ddd))
-* **chat:** 房间里的人和规矩都能在界面上管 ([732e1f5](https://github.com/VOD-Studio/violet/commit/732e1f548715447e3e535dd63890e92ae9a1206a))
-* **chat:** 按新设计做完聊天的其余部分 ([9fb8953](https://github.com/VOD-Studio/violet/commit/9fb89537a9a90d716113bad28e38837e09963ba6))
-* **chat:** 推荐的东西能收进自己的收藏 ([7953146](https://github.com/VOD-Studio/violet/commit/7953146df0128d4f9b91514bf78a82fa096b5258))
-* **chat:** 灵伴推荐的东西漂在水面上挑 ([b2e6c23](https://github.com/VOD-Studio/violet/commit/b2e6c23ba44aeeaad1b7c48d281016aea96dbbd5))
-
-
-### 修复
-
-* **chat:** 不能发起投票的跨站房间不显示投票 ([32196ae](https://github.com/VOD-Studio/violet/commit/32196aef2fb57b857c021652c0dd6fff58be3b8d))
-* **chat:** 写入成员变动时再核对一次身份 ([6b60d99](https://github.com/VOD-Studio/violet/commit/6b60d998072064efe0bbaef534aa12ab52310e8c))
-* **chat:** 同意加入失败时留住申请 ([c6d34d9](https://github.com/VOD-Studio/violet/commit/c6d34d92eb63e8aa706756b328d4953bf9df7381))
-* **chat:** 同时发送时也守住慢速模式的间隔 ([2e7cc39](https://github.com/VOD-Studio/violet/commit/2e7cc39f26f8514e86b128c7a249980dd2a33128))
-* **chat:** 同时置顶会话时也守住 10 个上限 ([15bc92d](https://github.com/VOD-Studio/violet/commit/15bc92d0b781de93b6dc8ef35226fc597796ca2a))
-* **chat:** 被移出房间后不再提交已读 ([46bde3b](https://github.com/VOD-Studio/violet/commit/46bde3b1eb411e78c36b9ab21d5fa1b8a5693afa))
-* **chat:** 跨站房间发起投票后返回投票自己 ([4dbe3f1](https://github.com/VOD-Studio/violet/commit/4dbe3f13eb115dfb0b38c7637dbb0e36624eced6))
-
-
-### 重构
-
-* **chat:** 灵伴过程的固定颜色收进湖面配色 ([4dab92e](https://github.com/VOD-Studio/violet/commit/4dab92e7a0a8c451eb3368aac374004b24d66312))
+* **聊天:** 消息从输入栏飞出并弹开让位，删除时碎成水珠，切换会话和等待回复也有对应的水面动画 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 重做会话标题栏、会话内搜索和消息菜单 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 重做发起聊天、频道目录、聊天外观、会话资料和聊天后台 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 可以撤回自己发出的消息，引用里会区分撤回和管理员删除 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 可以把消息转发到其他会话，看图时也能直接转发 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 新增自己的收藏，消息可以一键放进去 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 可以置顶消息和会话，置顶的会话排在列表最前面 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 搜索和图片、文件合集覆盖全部历史消息 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 房间和频道里可以随时发起投票 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 房主和房管可以打开全员禁言、慢速模式和进房审批 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 移出成员时可以一并删除其消息，或不让对方再加入；被移出的人仍能翻看之前的消息 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 可以举报消息，房主和房管能处理举报、查看操作记录，房主可以把房间转让给别人 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 可以按灵伴设置思考过程怎样展示 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **聊天:** 灵伴的回答可以停下、当场同意和点选答案，并能展示计划、命令、文件改动、推荐和用量；需等 MofuBot 更新后才会出现 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
+* **表情:** 评论、推文和聊天共用的表情面板换成新设计，表情回应改成与气泡相连的水滴 ([#1166](https://github.com/VOD-Studio/violet/pull/1166))
 
 ## [3.0.0-beta.2](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.1...v3.0.0-beta.2) (2026-12-30)
 
