@@ -347,7 +347,7 @@ Shiki 初始化、语言准备与分词由 `@violet/ui` 的代码块在按需创
 
 [color-guard-baseline.json](color-guard-baseline.json) 记录现有违规的文件、规则、值和次数，不绑定行号。白名单只能删减，不能新增记录、增加次数或将额度移到其他文件；删除违规时须同步减少次数，归零则删除记录，不保留空闲额度。新增违规应改用语义 token，不重新生成或扩充白名单。
 
-本地默认对照 `HEAD` 检查未提交改动；检查已提交的整条分支时，执行 `pnpm check:colors --base origin/release/2.0`。CI 的 PR 对照目标分支提交，push 对照推送前提交，精确提交验收对照其父提交。基准尚无白名单时，仅接纳配置中固定 `initialRevision` 已有的违规；不会将新代码自动计入存量。基准不可读会失败，需要先获取对应 Git 历史。
+本地默认对照 `HEAD` 检查未提交改动；检查已提交的整条分支时，执行 `pnpm check:colors --base origin/release/3.0`。CI 的 PR 对照目标分支提交，push 对照推送前提交，精确提交验收对照其父提交。基准尚无白名单时，仅接纳配置中固定 `initialRevision` 已有的违规；不会将新代码自动计入存量。基准不可读会失败，需要先获取对应 Git 历史。
 
 CLI fixture 使用临时 Git 仓库，可通过 `pnpm test scripts/check-colors.test.ts` 单独运行。
 
@@ -405,7 +405,7 @@ PR 使用 `scripts/ci-tests.mjs` 对照 merge base 生成影响计划：Vitest �
 
 ```bash
 pnpm generate-routes
-node scripts/ci-tests.mjs plan --base origin/release/2.0 \
+node scripts/ci-tests.mjs plan --base origin/release/3.0 \
   --history .ci-test-history.json --output .ci-test-plan.json
 node scripts/ci-tests.mjs run --plan .ci-test-plan.json \
   --kind unit --shard 1 --report-dir .ci-test-reports

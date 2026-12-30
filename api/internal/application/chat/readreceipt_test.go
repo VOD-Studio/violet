@@ -49,20 +49,21 @@ func (r *receiptChatRepo) FindReadPosition(_ context.Context, _ domainshared.ID,
 	return r.positions[userID], nil
 }
 
-func (r *receiptChatRepo) SaveReadPosition(_ context.Context, position *domainchat.ReadPosition) (bool, error) {
+func (r *receiptChatRepo) SaveReadPosition(ctx context.Context, position *domainchat.ReadPosition, recipientIDs []domainshared.ID, payload map[string]any) (bool, []domainchat.Event, error) {
 	if previous := r.positions[position.UserID()]; previous != nil && previous.LastMessageID() != nil {
 		if position.LastMessageID() == nil {
-			return false, nil
+			return false, nil, nil
 		}
 		last := r.messages[*previous.LastMessageID()]
 		at := last.CreatedAt()
 		state := domainchat.MemberReadState{LastMessageID: previous.LastMessageID(), LastReadAt: &at}
 		if state.Covers(r.messages[*position.LastMessageID()]) {
-			return false, nil
+			return false, nil, nil
 		}
 	}
 	r.positions[position.UserID()] = position
-	return true, nil
+	events, err := r.SaveEvent(ctx, recipientIDs, domainchat.EventReadPositionAdvanced, payload)
+	return true, events, err
 }
 
 func (r *receiptChatRepo) ListMemberReadStates(context.Context, domainshared.ID) ([]domainchat.MemberReadState, error) {
@@ -143,7 +144,8 @@ func TestMarkReadBroadcastsReadAdvanced(t *testing.T) {
 	}
 	if event.payload["conversation_id"] != conversationID.String() ||
 		event.payload["user_id"] != reader.String() ||
-		event.payload["last_message_id"] != message.ID().String() {
+		event.payload["last_message_id"] != message.ID().String() ||
+		event.payload["last_message_at"] != message.CreatedAt().Format(time.RFC3339Nano) {
 		t.Fatalf("unexpected payload: %+v", event.payload)
 	}
 	pushed := 0

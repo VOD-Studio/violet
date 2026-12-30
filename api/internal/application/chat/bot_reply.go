@@ -81,10 +81,11 @@ func (s *Service) SaveBotReply(ctx context.Context, in BotReplyInput) error {
 		}
 		s.pushEvents(ctx, events)
 	default:
-		if err := s.repo.UpdateBotReply(ctx, message); err != nil {
+		events, err := s.repo.UpdateBotReply(ctx, message, recipients)
+		if err != nil {
 			return err
 		}
-		if err := s.pushBotReply(ctx, message, recipients); err != nil {
+		if err := s.pushBotReply(ctx, message, recipients, events); err != nil {
 			return err
 		}
 	}
@@ -124,18 +125,10 @@ func (s *Service) newBotReply(ctx context.Context, conversation *domainchat.Conv
 	return domainchat.NewBotReplyMessage(in.ConversationID, in.UserID, in.IdempotencyKey, s.now(), replyToID)
 }
 
-// pushBotReply 把最新内容推给在线成员，结束时先存为可以补发的事件。
+// pushBotReply 把最新内容推给在线成员；events 是结束时已经落库、可以补发的事件。
 //
 // 中途的更新不带 ID，SSE 不写 id 行，不影响断线后的续传位置。
-func (s *Service) pushBotReply(ctx context.Context, message *domainchat.Message, recipients []domainshared.ID) error {
-	base := map[string]any{"conversation_id": message.ConversationID().String(), "message_id": message.ID().String()}
-	var events []domainchat.Event
-	if message.BotReply().Settled() {
-		var err error
-		if events, err = s.repo.SaveEvent(ctx, recipients, domainchat.EventMessageUpdated, base); err != nil {
-			return err
-		}
-	}
+func (s *Service) pushBotReply(ctx context.Context, message *domainchat.Message, recipients []domainshared.ID, events []domainchat.Event) error {
 	if s.notifier == nil {
 		return nil
 	}
