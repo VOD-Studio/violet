@@ -289,6 +289,7 @@ export function MessageMenu({
 			)}
 			data-chat-message-menu=""
 			inert={!present}
+			aria-hidden={!present || undefined}
 			onKeyDown={navigate}
 			// 传送门里的事件会沿组件树冒泡回消息，别让它再当成对消息的手势
 			onPointerDown={(event) => event.stopPropagation()}
