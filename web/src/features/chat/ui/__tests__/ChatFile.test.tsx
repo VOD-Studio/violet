@@ -34,13 +34,23 @@ it("文件卡片显示名称、类型和大小，点击按原名下载", () => {
 	const link = screen.getByRole("link", { name: "下载 季度报告.pdf" });
 	expect(link.getAttribute("href")).toBe(media.url);
 	expect(link.getAttribute("download")).toBe("季度报告.pdf");
-	expect(link.textContent).toContain("PDF · 1.5 KB");
+	expect(link.textContent).toBe("PDF季度报告.pdf1.5 KB");
 });
 
 it("还没发出去的文件只显示信息，不能下载", () => {
 	render(<ChatFile media={{ ...media, url: "blob:local" }} />);
 	expect(screen.queryByRole("link")).toBeNull();
-	expect(screen.getByText("季度报告.pdf")).toBeTruthy();
+	expect(screen.getByTitle("季度报告.pdf")).toBeTruthy();
+});
+
+it("上传时写出进度，失败时说明没传上去", () => {
+	const local = { ...media, url: "blob:local" };
+	const { rerender } = render(
+		<ChatFile media={local} sending={{ status: "uploading", progress: 40 }} />,
+	);
+	expect(screen.getByText("正在上传 40%")).toBeTruthy();
+	rerender(<ChatFile media={local} sending={{ status: "failed", progress: 40 }} />);
+	expect(screen.getByText("没传上去")).toBeTruthy();
 });
 
 it("文件消息以卡片呈现，说明附在下方，删除后不再显示", () => {

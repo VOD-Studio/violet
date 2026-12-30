@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Card, Checkbox, Input, WaterButton, WaterDialog } from "@violet/ui";
+import { Checkbox, Input, iconProps, WaterButton, WaterDialog } from "@violet/ui";
+import { Check } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { submitFederationAction } from "../api/federation";
 import { chatKeys } from "../api/keys";
 import type { ChatMessage } from "../model/types";
+import { PollLevel } from "./PollLevel";
 
 /** 发起联邦群投票。房间持有方负责计票与截止。 */
 export function FederationPollDialog({ roomID, onClose }: { roomID: string; onClose: () => void }) {
@@ -130,17 +132,33 @@ export function FederationPollCard({
 	});
 	if (!poll) return null;
 	const active = poll.ready && !poll.closed && !submission.isPending;
+	const votes = new Map(poll.tally?.map((item) => [item.option_id, item.votes]));
+	const total = Math.max(
+		1,
+		[...votes.values()].reduce((sum, count) => sum + count, 0),
+	);
+	const status = poll.closed
+		? "已截止"
+		: poll.ready
+			? `${poll.multi_select ? "多选" : "单选"}，${poll.total_voters} 人参与`
+			: "等待联邦确认";
 	return (
-		<Card className="grid max-w-full gap-3">
-			<fieldset className="grid gap-2" disabled={!active}>
-				<legend className="mb-2 wrap-anywhere text-sm font-semibold">
+		<div className="grid w-82.5 max-w-full">
+			<fieldset className="min-w-0" disabled={!active}>
+				<legend className="mt-0.5 text-base leading-snug font-semibold wrap-anywhere">
 					{poll.question}
 				</legend>
+				<p className="text-[13px] text-muted-foreground">{status}</p>
 				{poll.options.map((option) => (
-					<label key={option.id} className="flex items-center gap-2 text-sm">
+					<label
+						key={option.id}
+						className="relative mt-1.75 flex min-h-11.5 cursor-pointer items-center gap-2.5 overflow-hidden rounded-[14px] bg-(--chat-quote,var(--muted)) px-3.5 py-2 has-disabled:cursor-default has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
+					>
+						<PollLevel share={(votes.get(option.id) ?? 0) / total} />
 						<input
 							type={poll.multi_select ? "checkbox" : "radio"}
 							name={message.id}
+							className="peer sr-only"
 							checked={selected.includes(option.id)}
 							onChange={(event) =>
 								setSelected(
@@ -152,47 +170,49 @@ export function FederationPollCard({
 								)
 							}
 						/>
-						<span className="min-w-0 flex-1 wrap-anywhere">{option.text}</span>
-						<span className="shrink-0 text-muted-foreground">
-							{poll.tally?.find((optionTally) => optionTally.option_id === option.id)
-								?.votes ?? 0}{" "}
-							票
+						<span className="relative min-w-0 flex-1 wrap-anywhere">{option.text}</span>
+						<Check
+							{...iconProps(
+								18,
+								"relative shrink-0 opacity-0 peer-checked:opacity-100",
+							)}
+							aria-hidden
+						/>
+						<span className="relative shrink-0 text-sm font-semibold tabular-nums">
+							{votes.get(option.id) ?? 0}
+							<span className="sr-only"> 票</span>
 						</span>
 					</label>
 				))}
 			</fieldset>
-			<div className="flex flex-wrap items-center gap-2">
-				<span className="mr-auto text-xs text-muted-foreground">
-					{poll.closed
-						? "已截止"
-						: poll.ready
-							? `${poll.total_voters} 人参与`
-							: "等待联邦确认"}
-				</span>
-				{!poll.closed && (
-					<>
-						{canClose && (
-							<WaterButton
-								size="sm"
-								variant="ghost"
-								disabled={!active}
-								onClick={() => submission.mutate("close")}
-							>
-								结束投票
-							</WaterButton>
-						)}
+			{!poll.closed && (canClose || selected.length > 0) && (
+				<div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+					{canClose && (
 						<WaterButton
-							variant="soft"
 							size="sm"
-							disabled={!active || selected.length === 0}
+							variant="ghost"
+							disabled={!active}
+							onClick={() => submission.mutate("close")}
+						>
+							结束投票
+						</WaterButton>
+					)}
+					{selected.length > 0 && (
+						<WaterButton
+							size="sm"
+							disabled={!active}
 							onClick={() => submission.mutate("vote")}
 						>
 							投票
 						</WaterButton>
-					</>
-				)}
-			</div>
-			{submission.error && <p role="alert">{submission.error.message}</p>}
-		</Card>
+					)}
+				</div>
+			)}
+			{submission.error && (
+				<p role="alert" className="mt-1.5 text-sm">
+					{submission.error.message}
+				</p>
+			)}
+		</div>
 	);
 }

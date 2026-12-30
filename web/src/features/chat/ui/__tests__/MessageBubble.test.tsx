@@ -194,7 +194,7 @@ describe("MessageBubble", () => {
 		expect(screen.getByText("peer.example")).toBeTruthy();
 	});
 
-	it("歌曲只有空白配文时独立展示，引用不算配文", () => {
+	it("歌曲只有空白配文时气泡里只有引用和卡片", () => {
 		const { container } = renderBubble({
 			...imageMessage(" \n "),
 			type: "music_share",
@@ -210,10 +210,12 @@ describe("MessageBubble", () => {
 		});
 		expect(screen.getByText("听什么")).toBeTruthy();
 		expect(screen.getByText("雨の日")).toBeTruthy();
-		expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+		const bubble = container.querySelector("[data-chat-bubble]");
+		expect(bubble?.getAttribute("data-fill")).toBe("cards");
+		expect(bubble?.textContent).toContain("听什么");
 	});
 
-	it.each([undefined, "请看"])("站内推文只按发送者配文决定气泡：%s", (content) => {
+	it.each([undefined, "请看"])("站内推文放在气泡里，没有配文时收窄留白：%s", (content) => {
 		renderBubble({
 			...imageMessage(content),
 			type: "tweet_share",
@@ -221,8 +223,8 @@ describe("MessageBubble", () => {
 			shared_tweet: { id: "t1", author: sender, content: "推文正文", is_deleted: false },
 		});
 		const bubble = screen.getByText("推文正文").closest("[data-chat-bubble]");
+		expect(bubble?.getAttribute("data-fill")).toBe(content ? null : "cards");
 		if (content) expect(bubble?.textContent).toContain(content);
-		else expect(bubble).toBeNull();
 	});
 
 	it("Bot 历史文本使用独立卡片，凭据状态不影响身份标识", () => {
@@ -593,7 +595,7 @@ it("联邦图片消息使用含 @domain 的媒体 ID 渲染为图片而非 mailt
 	expect(container.textContent).not.toContain("![img:");
 });
 
-it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈现并支持打开整组预览", () => {
+it("单图与多图放在留白收窄的气泡里，多图以堆叠切换呈现并支持打开整组预览", () => {
 	const onImage = vi.fn();
 	const onImages = vi.fn();
 	const { container, rerender } = render(
@@ -612,7 +614,7 @@ it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈�
 		/>,
 	);
 	expect(container.querySelector('[data-chat-standalone-media="image"]')).not.toBeNull();
-	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+	expect(container.querySelector("[data-chat-bubble]")?.getAttribute("data-fill")).toBe("media");
 	fireEvent.click(screen.getByRole("button", { name: "查看图片" }));
 	expect(onImage).toHaveBeenCalledWith(media, expect.any(HTMLElement));
 
@@ -633,7 +635,7 @@ it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈�
 		/>,
 	);
 	expect(container.querySelector('[data-chat-standalone-media="gallery"]')).not.toBeNull();
-	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+	expect(container.querySelector("[data-chat-bubble]")?.getAttribute("data-fill")).toBe("media");
 	expect(container.querySelector("[data-photo-stack]")).not.toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "聊天图片 1" }));
 	expect(onImages).toHaveBeenCalledWith([media, mediaB], 0, expect.any(HTMLElement));
@@ -742,7 +744,7 @@ it("只发 1–4 个表情时脱去气泡并按两档放大，超过 4 个或混
 	expect(fedStickerView.container.querySelector("[data-chat-bubble]")).toBeNull();
 });
 
-it("自动账号的图片、贴纸和单独的表情与普通成员一样不套气泡", () => {
+it("自动账号的贴纸和单独的表情与普通成员一样不套气泡", () => {
 	const bot = { ...sender, is_bot: true };
 	const show = (message: ChatMessage) => {
 		const { container, unmount } = render(
@@ -775,7 +777,7 @@ it("自动账号的图片、贴纸和单独的表情与普通成员一样不套�
 		revision: 1,
 		updated_at: new Date().toISOString(),
 	};
-	expect(show({ ...imageMessage(""), media: [media] })).toEqual({ kind: "image", bubble: false });
+	expect(show({ ...imageMessage(""), media: [media] })).toEqual({ kind: "image", bubble: true });
 	expect(show({ ...imageMessage(""), media: [{ ...media, emoji_size: "sticker" }] })).toEqual({
 		kind: "sticker",
 		bubble: false,
@@ -895,7 +897,7 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 	expect(container.textContent).not.toContain("![img:fed-emoji-1]");
 });
 
-it("文字与链接混发时卡片置入气泡并隐藏裸 URL，三个以上链接无气泡并叠成一摞", () => {
+it("文字与链接混发时卡片置入气泡并隐藏裸 URL，只有链接时气泡收窄留白，三个以上叠成一摞", () => {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	client.setQueryData(["external-tweets", "2131630131819217303"], {
 		id: "ext-1",
@@ -967,7 +969,9 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，三个以上链
 		);
 		expect(screen.getAllByAltText("聊天图片")).toHaveLength(1);
 		expect(screen.getByText("Example")).toBeTruthy();
-		expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+		expect(container.querySelector("[data-chat-bubble]")?.getAttribute("data-fill")).toBe(
+			"media",
+		);
 	}
 
 	const multiLinksOnly: ChatMessage = {
@@ -991,8 +995,8 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，三个以上链
 			/>
 		</QueryClientProvider>,
 	);
-	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
-	expect(container.querySelector('[data-chat-link-cards="standalone"]')).not.toBeNull();
+	expect(container.querySelector("[data-chat-bubble]")?.getAttribute("data-fill")).toBe("cards");
+	expect(container.querySelector('[data-chat-link-cards="bubble"]')).not.toBeNull();
 	expect(container.querySelector("[data-chat-link-deck]")).not.toBeNull();
 	expect(screen.getByText("Violet blog platform")).toBeTruthy();
 

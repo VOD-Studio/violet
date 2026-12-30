@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { BUBBLE_BY_ID } from "../model/appearance-catalog";
 import { AppearanceBubbleSurface } from "./appearance/AppearanceBubbleSurface";
 import { BasicBubbleSurface, isBasicBubbleTheme } from "./appearance/BasicBubbleSurface";
-import { LakeBubble } from "./lake/LakeBubble";
+import { LakeBubble, type LakeBubbleProps } from "./lake/LakeBubble";
 
 /**
  * 消息气泡容器。没有选过气泡外观时用聊天的默认气泡，选过的照旧显示。
@@ -24,6 +24,8 @@ export interface BubbleShellProps {
 	lastInGroup?: boolean;
 	/** 下面挂着回应，默认气泡的那一角不再收小。 */
 	hung?: boolean;
+	/** 默认气泡里装的是图片或卡片时收窄四边的留白。 */
+	fill?: LakeBubbleProps["fill"];
 }
 
 export function BubbleShell({
@@ -33,6 +35,7 @@ export function BubbleShell({
 	firstInGroup = true,
 	lastInGroup = true,
 	hung = false,
+	fill,
 }: BubbleShellProps) {
 	const theme = BUBBLE_BY_ID.get(themeId);
 	const body = <div className="min-w-0 w-full">{children}</div>;
@@ -56,7 +59,7 @@ export function BubbleShell({
 		);
 	}
 	return (
-		<LakeBubble mine={mine} tail={lastInGroup && !hung}>
+		<LakeBubble mine={mine} fill={fill} tail={lastInGroup && !hung}>
 			{body}
 		</LakeBubble>
 	);

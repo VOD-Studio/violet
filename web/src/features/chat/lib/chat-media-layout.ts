@@ -15,7 +15,7 @@ import type { ChatMedia, ChatMessage } from "../model/types";
 import { isBotReplyActive } from "./bot-process";
 import { parseChatLinks } from "./chat-links";
 
-/** 无需气泡外壳包裹的聊天媒体展示形态。 */
+/** 整条消息就是媒体时的展示形态。贴纸和表情没有气泡，其余在默认气泡里收窄留白。 */
 export type ChatStandaloneMediaLayout =
 	| { kind: "image"; media: ChatMedia; caption?: string }
 	| { kind: "gallery"; media: ChatMedia[]; caption?: string }
@@ -33,7 +33,7 @@ export type ChatStandaloneMediaLayout =
 	| { kind: "emoji"; items: EmojiOnlyToken[]; layout: Exclude<EmojiLayout, "inline"> };
 
 /**
- * 判定消息是否为可脱去气泡壳直接呈现的图片、合并多图、视频、文件或贴纸/大表情消息。
+ * 判定消息是否整条就是图片、合并多图、视频、文件或贴纸/大表情。
  *
  * - 纯图片、合并多图（含联邦带配文多图）、视频消息均以独立媒体卡片呈现（有配文时附在媒体下方）；
  * - 文件消息以可下载的卡片呈现，说明文字附在下方；

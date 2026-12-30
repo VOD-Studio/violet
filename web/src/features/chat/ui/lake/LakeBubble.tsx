@@ -9,15 +9,18 @@ export interface LakeBubbleProps {
 	children: ReactNode;
 	/** 组内最后一条，且下面没有挂回应。 */
 	tail?: boolean;
+	/** 里面主要是图片、视频，或只有卡片。 */
+	fill?: "media" | "cards";
 }
 
-export function LakeBubble({ mine, children, tail = true }: LakeBubbleProps) {
+export function LakeBubble({ mine, children, tail = true, fill }: LakeBubbleProps) {
 	return (
 		<div
 			className={cn("has-[.v-code-block]:w-full", styles.bubble, mine && styles.mine)}
 			data-chat-bubble=""
 			data-chat-bubble-theme="lake"
 			data-side={mine ? "outgoing" : "incoming"}
+			data-fill={fill}
 			data-tail={tail}
 		>
 			{children}

@@ -120,6 +120,8 @@ export interface ChatLinkCardsProps {
 	mine?: boolean;
 	/** 嵌在气泡内（文字与链接混发）时占满可用气泡宽度并与上方正文留距。 */
 	inBubble?: boolean;
+	/** 气泡里只有卡片，每张都铺满气泡。 */
+	stretch?: boolean;
 }
 
 /** 要在卡片上点选的内容，任何时候都完整显示。 */
@@ -157,7 +159,12 @@ function FullCard({ link }: { link: ChatLink }) {
  *
  * @remarks 需要在卡片上操作的链接不计入，始终完整显示。每种完整卡片保留基准宽度，避免被短正文挤窄。
  */
-export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLinkCardsProps) {
+export function ChatLinkCards({
+	links,
+	mine = false,
+	inBubble = false,
+	stretch = false,
+}: ChatLinkCardsProps) {
 	if (!links.length) return null;
 	const previews = links.filter((link) => !INTERACTIVE.has(link.kind));
 	const full = previews.length > 1 ? links.filter((link) => INTERACTIVE.has(link.kind)) : links;
@@ -174,7 +181,7 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 					<div
 						className={cn(
 							"min-w-0 max-w-full text-card-foreground *:my-0!",
-							CARD_WIDTH_CLASS[link.kind],
+							stretch ? "w-full *:w-full" : CARD_WIDTH_CLASS[link.kind],
 						)}
 						data-chat-link-kind={link.kind}
 						data-chat-link-url={link.href}
@@ -188,7 +195,7 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 				<LinkStack key={previews.length} links={previews} />
 			) : (
 				previews.length === 2 && (
-					<div className={cn(LINK_WIDTH, LINK_SURFACE)}>
+					<div className={cn(LINK_WIDTH, stretch && "w-full", LINK_SURFACE)}>
 						{previews.map((link) => (
 							<LinkRow key={link.key} link={link} />
 						))}
