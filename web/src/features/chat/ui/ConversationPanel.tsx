@@ -19,17 +19,17 @@ import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
 import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
-import { conversationLabel, conversationTargetUser, isGroupKind } from "../lib/conversation";
+import { conversationLabel, isGroupKind } from "../lib/conversation";
 import { mergeLiveReplies } from "../lib/live-messages";
 import { useChatLiveReplies } from "../model/chat-live-replies";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import { rememberRemoved } from "../model/removed-messages";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
-import { ChatAvatar } from "./ChatAvatar";
 import { ChatMediaLightboxes, type ChatMediaLightboxesHandle } from "./ChatMediaLightboxes";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
 import { ComposerGate, SilenceCountdown } from "./ComposerGate";
+import { ConversationAvatar } from "./ConversationAvatar";
 import { ConversationHeader } from "./ConversationHeader";
 import { ConversationMessageSearch } from "./ConversationMessageSearch";
 import { ConversationMessageViewport } from "./ConversationMessageViewport";
@@ -38,7 +38,6 @@ import { DetailsPanel } from "./details/DetailsPanel";
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { MessageReadersProvider } from "./MessageReaders";
-import { RoomAvatar } from "./RoomAvatar";
 import { isMemberSilenced } from "./UserSiteBadges";
 
 export interface ConversationPanelProps {
@@ -381,24 +380,20 @@ export function ConversationPanel({
 								scroll={scroll}
 								empty={messages.length === 0}
 								emptyTitle={
-									conversation.kind === "direct"
-										? `和 ${conversationLabel(conversation, currentUserID)} 说点什么`
-										: "这里还没有消息"
+									conversation.kind === "saved"
+										? "收藏的消息和写给自己的便签都在这里"
+										: conversation.kind === "direct"
+											? `和 ${conversationLabel(conversation, currentUserID)} 说点什么`
+											: "这里还没有消息"
 								}
 								emptyAvatar={
-									conversation.kind === "direct" ? (
-										<ChatAvatar
-											user={conversationTargetUser(
-												conversation,
-												currentUserID,
-											)}
-											className="size-18"
-											linked={false}
+									conversation.kind !== "channel" && (
+										<ConversationAvatar
+											conversation={conversation}
+											currentUserID={currentUserID}
+											members={members}
+											size={72}
 										/>
-									) : (
-										conversation.kind === "room" && (
-											<RoomAvatar members={members} size={72} />
-										)
 									)
 								}
 								loading={{

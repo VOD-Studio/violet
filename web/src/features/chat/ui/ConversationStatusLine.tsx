@@ -105,7 +105,9 @@ export function ConversationStatusLine({
 	const bots = members.filter((member) => member.user.is_bot);
 	const peer = members.find((member) => member.user.id !== currentUserID);
 	let status: string;
-	if (isGroupKind(conversation.kind)) {
+	if (conversation.kind === "saved") {
+		status = "只有你能看到";
+	} else if (isGroupKind(conversation.kind)) {
 		const present = botsPresent(bots);
 		status = `${members.filter(isOnline).length} 人在线${present && `，${present}也在`}`;
 	} else if (peer?.user.is_bot) {

@@ -5,7 +5,6 @@
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import { QueryClientContext } from "@tanstack/react-query";
 import {
-	Avatar,
 	iconProps,
 	ScrollArea,
 	WaterButton,
@@ -14,7 +13,7 @@ import {
 	WaterSegments,
 } from "@violet/ui";
 import { cn } from "cn";
-import { BellOff, Hash, Plus } from "lucide-react";
+import { BellOff, Plus } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
 	memo,
@@ -49,13 +48,13 @@ import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { BotTag } from "./BotTag";
 import { ChannelDirectory } from "./ChannelDirectory";
 import { ChatAvatar } from "./ChatAvatar";
+import { ConversationAvatar } from "./ConversationAvatar";
 import { GatherPanel } from "./gather/GatherPanel";
 import { ListBones, ListNote } from "./ListStates";
 import { DropPair } from "./lake/DropPair";
 import { LakeShore } from "./lake/LakeShore";
 import { MySettings } from "./MySettings";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
-import { RoomAvatar } from "./RoomAvatar";
 
 type ConversationFilter = "all" | "unread" | "channel" | "room" | "direct";
 
@@ -478,17 +477,11 @@ export const ConversationRow = memo(function ConversationRow({
 			}}
 			leading={
 				<span className="relative">
-					{conversation.kind === "channel" ? (
-						<Avatar size={48} icon={<Hash className="size-6" />} alt="" />
-					) : conversation.kind === "room" ? (
-						<RoomAvatar members={conversation.members} size={50} />
-					) : (
-						<ChatAvatar
-							user={avatarUser}
-							className="size-12.5 text-lg"
-							linked={false}
-						/>
-					)}
+					<ConversationAvatar
+						conversation={conversation}
+						currentUserID={currentUserID}
+						size={50}
+					/>
 					{online && (
 						<span
 							aria-hidden="true"
@@ -525,6 +518,8 @@ export const ConversationRow = memo(function ConversationRow({
 							`${conversation.last_message.sender.id === currentUserID ? "你" : conversation.last_message.sender.display_name}：`}
 						{messagePreview(conversation.last_message)}
 					</>
+				) : conversation.kind === "saved" ? (
+					"只有你能看到"
 				) : (
 					"还没有消息，打个招呼吧"
 				)

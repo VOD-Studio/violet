@@ -105,11 +105,14 @@ export function MemberList({
 					发起投票
 				</ActionRow>
 			)}
-			<LeaveRow
-				conversation={conversation}
-				owner={me?.role === "owner" && members.length > 1}
-				onLeft={onLeft}
-			/>
+			{conversation.kind !== "saved" && (
+				<LeaveRow
+					id={conversation.id}
+					kind={conversation.kind}
+					owner={me?.role === "owner" && members.length > 1}
+					onLeft={onLeft}
+				/>
+			)}
 			{polling && (
 				<FederationPollDialog roomID={conversation.id} onClose={() => setPolling(false)} />
 			)}
@@ -210,18 +213,20 @@ const LEAVING = {
 } as const;
 
 function LeaveRow({
-	conversation,
+	id,
+	kind,
 	owner,
 	onLeft,
 }: {
-	conversation: ChatConversation;
+	id: string;
+	kind: keyof typeof LEAVING;
 	/** 自己是房主，走之前说明房主给谁。 */
 	owner: boolean;
 	onLeft: () => void;
 }) {
 	const [asking, setAsking] = useState(false);
 	const leave = useLeaveChatConversation();
-	const [label, consequence] = LEAVING[conversation.kind];
+	const [label, consequence] = LEAVING[kind];
 	const detail = owner ? `房主会交给最早进来的人。${consequence}` : consequence;
 	return (
 		<Popover open={asking} onOpenChange={setAsking}>
@@ -246,7 +251,7 @@ function LeaveRow({
 							variant="danger"
 							loading={leave.isPending}
 							onClick={() =>
-								leave.mutate(conversation.id, {
+								leave.mutate(id, {
 									onSuccess: onLeft,
 									onError: (error) =>
 										toast.error("没离开成", { description: error.message }),

@@ -86,11 +86,13 @@ export function MessageComposer({
 	const placeholder =
 		composer.files.length > 0
 			? "加一句说明"
-			: conversationKind === "channel"
-				? `在 ${conversationTitle} 说点什么`
-				: conversationTitle
-					? `发给 ${conversationTitle}`
-					: "发送消息";
+			: conversationKind === "saved"
+				? "写给自己"
+				: conversationKind === "channel"
+					? `在 ${conversationTitle} 说点什么`
+					: conversationTitle
+						? `发给 ${conversationTitle}`
+						: "发送消息";
 
 	return (
 		<div

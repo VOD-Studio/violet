@@ -2,8 +2,8 @@ import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 import type { CardPerson, CardState } from "@violetjs/kizuna";
 
-/** 私聊、私有房间与公开频道；频道无需邀请即可加入。 */
-export type ConversationKind = "direct" | "room" | "channel";
+/** 私聊、私有房间、公开频道与只有自己的收藏；频道无需邀请即可加入。 */
+export type ConversationKind = "direct" | "room" | "channel" | "saved";
 export type MessageType =
 	| "text"
 	| "image"

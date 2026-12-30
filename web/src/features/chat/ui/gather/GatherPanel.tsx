@@ -1,7 +1,7 @@
 import { ApiError } from "@shared/api/error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScrollArea, WaterButton, WaterInput, WaterSearch } from "@violet/ui";
-import { ArrowLeft, Globe, Hash, X } from "lucide-react";
+import { ArrowLeft, Bookmark, Globe, Hash, X } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -124,6 +124,12 @@ export function GatherPanel({
 		},
 	});
 
+	const openSaved = useMutation({
+		mutationFn: () => create.mutateAsync({ kind: "saved", participant_ids: [] }),
+		onSuccess: ({ id }) => onCreated?.(id),
+		onError: (cause) => toast.error("没打开收藏", { description: cause.message }),
+	});
+
 	const toggle = (user: ChatUser) =>
 		setPicked((list) =>
 			list.some(({ id }) => id === user.id)
@@ -231,6 +237,14 @@ export function GatherPanel({
 						onUseAddress={canUseAddress ? useAddress : undefined}
 						entries={
 							<>
+								{!room && (
+									<EntryRow
+										icon={<Bookmark />}
+										title="写给自己"
+										detail="收藏的消息和便签都放在一起"
+										onClick={() => openSaved.mutate()}
+									/>
+								)}
 								{onBrowseChannels && (
 									<EntryRow
 										icon={<Hash />}

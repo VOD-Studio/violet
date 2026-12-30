@@ -1,12 +1,11 @@
-import { Avatar, WaterButton } from "@violet/ui";
-import { ArrowLeft, Hash, Search, UserRound, UsersRound } from "lucide-react";
+import { WaterButton } from "@violet/ui";
+import { ArrowLeft, Search, UserRound, UsersRound } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
-import { conversationLabel, conversationTargetUser, isGroupKind } from "../lib/conversation";
+import { conversationLabel, isGroupKind } from "../lib/conversation";
 import type { ChatConversation, ChatMember } from "../model/types";
-import { ChatAvatar } from "./ChatAvatar";
+import { ConversationAvatar } from "./ConversationAvatar";
 import { ConversationStatusLine } from "./ConversationStatusLine";
-import { RoomAvatar } from "./RoomAvatar";
 
 interface ConversationHeaderProps {
 	conversation: ChatConversation;
@@ -59,25 +58,12 @@ export function ConversationHeader({
 			</WaterButton>
 			<div className="relative flex min-w-0 flex-1 items-center gap-3">
 				<div className="shrink-0">
-					{conversation.kind === "channel" ? (
-						<Avatar
-							size={40}
-							className="size-11"
-							icon={<Hash className="size-5.5" />}
-							alt=""
-						/>
-					) : conversation.kind === "room" ? (
-						<RoomAvatar
-							members={members.length > 0 ? members : conversation.members}
-							size={44}
-						/>
-					) : (
-						<ChatAvatar
-							user={conversationTargetUser(conversation, currentUserID)}
-							className="size-11"
-							linked={false}
-						/>
-					)}
+					<ConversationAvatar
+						conversation={conversation}
+						currentUserID={currentUserID}
+						members={members}
+						size={44}
+					/>
 				</div>
 				<div className="min-w-0 flex-1">
 					<h2

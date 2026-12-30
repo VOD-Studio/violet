@@ -1,17 +1,16 @@
 import { SwitchRow } from "@shared/ui/switch-row";
-import { Avatar, ScrollArea, WaterSegments } from "@violet/ui";
-import { Bell, Hash } from "lucide-react";
+import { ScrollArea, WaterSegments } from "@violet/ui";
+import { Bell } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
 import { useChatConversations, useSetChatMuted } from "../../api/queries";
 import { useRecentPeople } from "../../hooks/use-recent-people";
-import { conversationLabel, conversationTargetUser } from "../../lib/conversation";
+import { conversationLabel } from "../../lib/conversation";
 import { ownRights } from "../../lib/member-rights";
 import type { ChatConversation, ChatMember, ChatMessage, ChatUser } from "../../model/types";
-import { ChatAvatar } from "../ChatAvatar";
 import type { ChatMediaLightboxesHandle } from "../ChatMediaLightboxes";
+import { ConversationAvatar } from "../ConversationAvatar";
 import { GatherPanel } from "../gather/GatherPanel";
-import { RoomAvatar } from "../RoomAvatar";
 import { SidePanel } from "../SidePanel";
 import { MemberList } from "./MemberList";
 import { RoomSettings } from "./RoomSettings";
@@ -81,10 +80,11 @@ export function DetailsPanel({
 				className="min-h-0 flex-1 [--v-scroll-area-padding:0_1.25rem_max(1.25rem,env(safe-area-inset-bottom))] [--v-scroll-area-surface:var(--card)]"
 			>
 				<div className="grid justify-items-center pt-1 pb-4 text-center">
-					<DetailsAvatar
+					<ConversationAvatar
 						conversation={conversation}
 						currentUserID={currentUserID}
 						members={members}
+						size={84}
 					/>
 					<h3 className="mt-2.5 max-w-full text-xl font-bold wrap-anywhere">
 						{conversationLabel(conversation, currentUserID)}
@@ -93,13 +93,15 @@ export function DetailsPanel({
 						{describe(conversation, members.length)}
 					</p>
 				</div>
-				<SwitchRow
-					icon={<Bell aria-hidden="true" className="size-5" />}
-					title="消息通知"
-					checked={!me?.is_muted}
-					disabled={!me || mute.isPending}
-					onCheckedChange={(on) => mute.mutate({ id: conversation.id, muted: !on })}
-				/>
+				{conversation.kind !== "saved" && (
+					<SwitchRow
+						icon={<Bell aria-hidden="true" className="size-5" />}
+						title="消息通知"
+						checked={!me?.is_muted}
+						disabled={!me || mute.isPending}
+						onCheckedChange={(on) => mute.mutate({ id: conversation.id, muted: !on })}
+					/>
+				)}
 				<WaterSegments
 					className="mt-1 mb-2"
 					label="资料分类"
@@ -170,28 +172,11 @@ export function DetailsPanel({
 function describe({ kind, federation }: ChatConversation, count: number) {
 	if (kind === "channel") return "谁都能来聊两句的地方";
 	if (kind === "direct") return "一对一私聊";
+	if (kind === "saved") return "收藏的消息和写给自己的便签都在这里";
 	const people = `${count} 位成员`;
 	if (federation?.read_only) return `${people}，跨站已经断开`;
 	if (!federation?.federated) return people;
 	return federation.role === "mirror" && federation.owner_domain
 		? `${people}，群在 ${federation.owner_domain}`
 		: `${people}，连着别的站点`;
-}
-
-function DetailsAvatar({
-	conversation,
-	currentUserID,
-	members,
-}: Pick<DetailsPanelProps, "conversation" | "currentUserID" | "members">) {
-	if (conversation.kind === "channel") {
-		return <Avatar size={64} className="size-21" icon={<Hash className="size-10" />} alt="" />;
-	}
-	if (conversation.kind === "room") return <RoomAvatar members={members} size={84} />;
-	return (
-		<ChatAvatar
-			user={conversationTargetUser(conversation, currentUserID)}
-			className="size-21 text-3xl"
-			linked={false}
-		/>
-	);
 }

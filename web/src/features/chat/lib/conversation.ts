@@ -13,6 +13,7 @@ export function isGroupKind(kind: ChatConversation["kind"]): boolean {
 }
 
 export function conversationLabel(conversation: ChatConversation, currentUserID?: string) {
+	if (conversation.kind === "saved") return "收藏";
 	if (conversation.kind === "channel") return `#${conversation.title}`;
 	if (conversation.title) return conversation.title;
 	const participants =
