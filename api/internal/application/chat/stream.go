@@ -2,6 +2,7 @@ package chat
 
 import (
 	"encoding/json"
+	"slices"
 	"sync"
 
 	domainshared "violet-api/internal/domain/shared"
@@ -11,14 +12,27 @@ import (
 // ConnectionManager 维护用户聊天 SSE 连接。
 type ConnectionManager struct {
 	mu       sync.Mutex
-	conns    map[domainshared.ID][]chan EventDTO
+	conns    map[domainshared.ID][]*connection
 	log      zerolog.Logger
 	listener func(userID domainshared.ID)
 }
 
+// connection 是一条 SSE 连接的投递通道；closed 与通道关闭都由管理器的锁保护。
+type connection struct {
+	ch     chan EventDTO
+	closed bool
+}
+
+func (c *connection) close() {
+	if !c.closed {
+		c.closed = true
+		close(c.ch)
+	}
+}
+
 // NewConnectionManager 创建聊天 SSE 连接管理器。
 func NewConnectionManager(log zerolog.Logger) *ConnectionManager {
-	return &ConnectionManager{conns: make(map[domainshared.ID][]chan EventDTO), log: log}
+	return &ConnectionManager{conns: make(map[domainshared.ID][]*connection), log: log}
 }
 
 // SetPresenceListener 注册在线状态监听：用户的第一条连接建立或最后一条连接断开时调用。
@@ -39,11 +53,10 @@ func (m *ConnectionManager) IsOnline(userID domainshared.ID) bool {
 
 // Register 注册用户连接并返回接收通道与清理函数。
 func (m *ConnectionManager) Register(userID domainshared.ID) (<-chan EventDTO, func()) {
-	ch := make(chan EventDTO, 256)
-	var once sync.Once
+	conn := &connection{ch: make(chan EventDTO, 256)}
 	m.mu.Lock()
 	first := len(m.conns[userID]) == 0
-	m.conns[userID] = append(m.conns[userID], ch)
+	m.conns[userID] = append(m.conns[userID], conn)
 	listener := m.listener
 	m.mu.Unlock()
 	if first && listener != nil {
@@ -52,35 +65,36 @@ func (m *ConnectionManager) Register(userID domainshared.ID) (<-chan EventDTO, f
 	cleanup := func() {
 		var notify func(userID domainshared.ID)
 		m.mu.Lock()
-		connections := m.conns[userID]
-		for i, current := range connections {
-			if current == ch {
-				m.conns[userID] = append(connections[:i], connections[i+1:]...)
-				break
-			}
-		}
+		m.conns[userID] = slices.DeleteFunc(m.conns[userID], func(c *connection) bool { return c == conn })
 		if len(m.conns[userID]) == 0 {
 			delete(m.conns, userID)
 			notify = m.listener
 		}
-		once.Do(func() { close(ch) })
+		conn.close()
 		m.mu.Unlock()
 		if notify != nil {
 			notify(userID)
 		}
 	}
-	return ch, cleanup
+	return conn.ch, cleanup
 }
 
 // Push 向用户的所有在线连接广播事件。
+//
+// 连接积压满时直接断开它，不丢单条事件：丢掉后继续推送会让客户端的续传位置越过缺口，
+// 断开则由浏览器带着最后收到的序号重连，补发并重新核对。
 func (m *ConnectionManager) Push(userID domainshared.ID, event EventDTO) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, ch := range m.conns[userID] {
+	for _, conn := range m.conns[userID] {
+		if conn.closed {
+			continue
+		}
 		select {
-		case ch <- event:
+		case conn.ch <- event:
 		default:
-			m.log.Warn().Str("user_id", userID.String()).Msg("聊天 SSE 缓冲已满，事件将由客户端补拉")
+			conn.close()
+			m.log.Warn().Str("user_id", userID.String()).Msg("聊天 SSE 积压已满，断开连接等待客户端重连")
 		}
 	}
 }

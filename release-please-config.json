@@ -5,12 +5,13 @@
   "include-component-in-tag": false,
   "include-v-in-tag": true,
   "draft": false,
-  "prerelease": false,
+  "prerelease": true,
+  "prerelease-type": "beta",
   "packages": {
     ".": {
       "changelog-path": "CHANGELOG.md",
       "release-type": "simple",
-      "versioning": "always-bump-patch",
+      "versioning": "prerelease",
       "exclude-paths": [
         ".github",
         "scripts",

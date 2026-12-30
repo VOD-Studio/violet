@@ -328,6 +328,7 @@ danger   DELETE /chat/conversations/{conversationId}/messages/{messageId}/reacti
 confirm  GET    /chat/conversations/{conversationId}/messages/{messageId}/readers
 write    PATCH  /chat/conversations/{conversationId}/mute
 write    POST   /chat/conversations/{conversationId}/read
+confirm  GET    /chat/conversations/{conversationId}/read-positions
 none     POST   /chat/conversations/{conversationId}/typing  # 浏览器
 none     GET    /chat/events  # 长连接
 none     GET    /chat/federation/avatars/{mediaID}  # 文件

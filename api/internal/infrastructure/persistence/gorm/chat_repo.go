@@ -504,20 +504,35 @@ func (r *ChatRepository) FindMessage(ctx context.Context, conversationID, messag
 	return messageToDomain(po, media[po.ID]), nil
 }
 
-// DeleteMessage 保存管理员删除状态。
-func (r *ChatRepository) DeleteMessage(ctx context.Context, message *domainchat.Message) error {
+// messageEventPayload 是编辑、删除与回复结束事件共用的载荷。
+func messageEventPayload(message *domainchat.Message) map[string]any {
+	return map[string]any{"conversation_id": message.ConversationID().String(), "message_id": message.ID().String()}
+}
+
+// DeleteMessage 保存管理员删除状态与收件人事件。
+func (r *ChatRepository) DeleteMessage(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID) ([]domainchat.Event, error) {
 	var deletedBy any
 	if message.DeletedBy() != nil {
 		deletedBy = message.DeletedBy().UUID()
 	}
-	return r.db.WithContext(ctx).Model(&model.ChatMessage{}).
-		Where("id = ? AND conversation_id = ?", message.ID().UUID(), message.ConversationID().UUID()).
-		Updates(map[string]any{"deleted_at": message.DeletedAt(), "deleted_by": deletedBy, "updated_at": message.UpdatedAt}).Error
+	var events []domainchat.Event
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.ChatMessage{}).
+			Where("id = ? AND conversation_id = ?", message.ID().UUID(), message.ConversationID().UUID()).
+			Updates(map[string]any{"deleted_at": message.DeletedAt(), "deleted_by": deletedBy, "updated_at": message.UpdatedAt}).Error; err != nil {
+			return err
+		}
+		var err error
+		events, err = saveEvents(tx, recipientIDs, domainchat.EventMessageDeleted, messageEventPayload(message))
+		return err
+	})
+	return events, err
 }
 
-// UpdateMessage 保存消息编辑结果：更新正文与编辑时间，并按新媒体列表整体重建关联行。
-func (r *ChatRepository) UpdateMessage(ctx context.Context, message *domainchat.Message) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+// UpdateMessage 保存消息编辑结果与收件人事件：更新正文与编辑时间，并按新媒体列表整体重建关联行。
+func (r *ChatRepository) UpdateMessage(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID) ([]domainchat.Event, error) {
+	var events []domainchat.Event
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row model.ChatMessage
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
 			Take(&row, "id = ? AND conversation_id = ?", message.ID().UUID(), message.ConversationID().UUID()).Error; err != nil {
@@ -535,17 +550,24 @@ func (r *ChatRepository) UpdateMessage(ctx context.Context, message *domainchat.
 			return err
 		}
 		// The federation trigger snapshots attachments along with the edited content.
-		return tx.Model(&row).Updates(map[string]any{"content": message.Content(), "edited_at": message.EditedAt(), "updated_at": message.UpdatedAt}).Error
+		if err := tx.Model(&row).Updates(map[string]any{"content": message.Content(), "edited_at": message.EditedAt(), "updated_at": message.UpdatedAt}).Error; err != nil {
+			return err
+		}
+		var err error
+		events, err = saveEvents(tx, recipientIDs, domainchat.EventMessageUpdated, messageEventPayload(message))
+		return err
 	})
+	return events, err
 }
 
 // UpdateBotReply 见 ConversationRepository。完成时由触发器同步到其他站点。
-func (r *ChatRepository) UpdateBotReply(ctx context.Context, message *domainchat.Message) error {
+func (r *ChatRepository) UpdateBotReply(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID) ([]domainchat.Event, error) {
 	reply := message.BotReply()
 	if reply == nil {
-		return domainshared.BadRequest("消息不是生成的回复")
+		return nil, domainshared.BadRequest("消息不是生成的回复")
 	}
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var events []domainchat.Event
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if reply.Status() == domainchat.BotReplyCompleted {
 			if err := r.saveFederationEmojiMedia(tx, message, true); err != nil {
 				return err
@@ -562,14 +584,37 @@ func (r *ChatRepository) UpdateBotReply(ctx context.Context, message *domainchat
 		if result.Error == nil && result.RowsAffected == 0 {
 			return domainshared.Conflict("这条消息不能继续生成")
 		}
-		return result.Error
+		if result.Error != nil || !reply.Settled() {
+			return result.Error
+		}
+		var err error
+		events, err = saveEvents(tx, recipientIDs, domainchat.EventMessageUpdated, messageEventPayload(message))
+		return err
 	})
+	return events, err
 }
 
-// SaveReadPosition 原子推进阅读位置，乱序请求不覆盖较新的水位与阅读时间。
-func (r *ChatRepository) SaveReadPosition(ctx context.Context, position *domainchat.ReadPosition) (bool, error) {
+// SaveReadPosition 原子推进阅读位置并写入收件人事件，乱序请求不覆盖较新的水位与阅读时间。
+func (r *ChatRepository) SaveReadPosition(ctx context.Context, position *domainchat.ReadPosition, recipientIDs []domainshared.ID, payload map[string]any) (bool, []domainchat.Event, error) {
+	var advanced bool
+	var events []domainchat.Event
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		if advanced, err = advanceReadPosition(tx, position); err != nil || !advanced {
+			return err
+		}
+		events, err = saveEvents(tx, recipientIDs, domainchat.EventReadPositionAdvanced, payload)
+		return err
+	})
+	if err != nil {
+		return false, nil, err
+	}
+	return advanced, events, nil
+}
+
+func advanceReadPosition(db *gorm.DB, position *domainchat.ReadPosition) (bool, error) {
 	po := readPositionToPO(position)
-	result := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+	result := db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "conversation_id"}, {Name: "user_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"last_message_id", "read_at"}),
 		Where: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: `
