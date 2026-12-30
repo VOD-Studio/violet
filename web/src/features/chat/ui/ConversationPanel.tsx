@@ -30,7 +30,7 @@ import { useMessageDissolve } from "../hooks/use-message-dissolve";
 import { useSendAnswer } from "../hooks/use-send-answer";
 import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
-import { conversationLabel, isGroupKind } from "../lib/conversation";
+import { canStartPoll, conversationLabel, isGroupKind } from "../lib/conversation";
 import { mergeLiveReplies } from "../lib/live-messages";
 import { canPinMessages } from "../lib/message-tools";
 import { flyPin } from "../lib/pin-flight";
@@ -586,6 +586,7 @@ export function ConversationPanel({
 										)}
 										conversationID={conversation.id}
 										conversationKind={conversation.kind}
+										canPoll={canStartPoll(conversation)}
 										dropTarget={dropTarget}
 										currentUserID={currentUserID}
 										onCancelReply={() => setReplyTarget(null)}

@@ -376,6 +376,18 @@ describe("MessageComposer", () => {
 });
 
 describe("MessageComposer 输入操作", () => {
+	it("能发起投票时附件面板才有投票", () => {
+		const { rerender } = render(composerElement({ conversationKind: "room" }));
+		const open = () =>
+			fireEvent.keyDown(screen.getByRole("button", { name: "添加附件" }), {
+				key: "ArrowDown",
+			});
+		open();
+		expect(screen.queryByRole("menuitem", { name: "投票" })).toBeNull();
+		rerender(composerElement({ conversationKind: "room", canPoll: true }));
+		expect(screen.getByRole("menuitem", { name: "投票" })).toBeTruthy();
+	});
+
 	it("附件面板的图片和视频共用一个文件选择器", () => {
 		render(
 			<MessageComposer

@@ -12,6 +12,11 @@ export function isGroupKind(kind: ChatConversation["kind"]): boolean {
 	return kind === "room" || kind === "channel";
 }
 
+/** 能不能发起投票。跨站房间的投票只能由持有房间的站点发起。 */
+export function canStartPoll({ kind, federation }: Pick<ChatConversation, "kind" | "federation">) {
+	return isGroupKind(kind) && (!federation?.federated || federation.role === "owner");
+}
+
 export function conversationLabel(conversation: ChatConversation, currentUserID?: string) {
 	if (conversation.kind === "saved") return "收藏";
 	if (conversation.kind === "channel") return `#${conversation.title}`;

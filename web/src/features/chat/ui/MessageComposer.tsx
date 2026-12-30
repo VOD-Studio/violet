@@ -8,7 +8,6 @@ import { type UseMessageComposerOptions, useMessageComposer } from "../hooks/use
 import { useSecondsLeft } from "../hooks/use-seconds-left";
 import { useVoiceHold } from "../hooks/use-voice-hold";
 import { CHAT_FILE_ACCEPT, sortChatFiles } from "../lib/chat-file";
-import { isGroupKind } from "../lib/conversation";
 import { scatter } from "../lib/particles";
 import { ChatRichInput } from "./ChatRichInput";
 import { ComposerAttachments } from "./ComposerAttachments";
@@ -29,6 +28,8 @@ export interface MessageComposerProps extends Omit<UseMessageComposerOptions, "h
 	dropTarget?: HTMLElement | null;
 	/** 自己受慢速模式限制时，到 `until`（毫秒时间戳）才能再发。 */
 	slowMode?: { until: number };
+	/** 这个会话里能不能发起投票。 */
+	canPoll?: boolean;
 }
 
 export function MessageComposer({
@@ -43,6 +44,7 @@ export function MessageComposer({
 	onCancelReply,
 	onMessageSent,
 	slowMode,
+	canPoll = false,
 }: MessageComposerProps) {
 	const slowWait = useSecondsLeft(slowMode?.until ?? 0);
 	const composer = useMessageComposer({
@@ -228,7 +230,7 @@ export function MessageComposer({
 												label: "音乐",
 												onSelect: () => setMusicDialogOpen(true),
 											},
-											...(isGroupKind(conversationKind)
+											...(canPoll
 												? [
 														{
 															icon: ChartNoAxesColumn,
