@@ -146,7 +146,10 @@ for (const width of [1440, 390]) {
 			.toBeLessThanOrEqual(1);
 		await settled(list);
 		const removalFrames = await trackReactionFrames(following, reading, 0);
-		await reading.locator("[data-chat-bud]").click();
+		// 直接点坐标；locator 的点击重试时会自己滚动列表，盖住要量的位移
+		const bud = await reading.locator("[data-chat-bud]").boundingBox();
+		if (!bud) throw new Error("缺少要取消的回应");
+		await page.mouse.click(bud.x + bud.width / 2, bud.y + bud.height / 2);
 		await expect(reading.locator("[data-chat-bud]")).toHaveCount(0);
 		const removalSampled = await removalFrames.evaluate((probe) => probe.result);
 		expect(removalSampled.maximumShift, JSON.stringify(removalSampled)).toBeLessThanOrEqual(1);
