@@ -478,7 +478,7 @@ export const useChatStream = () => {
 					const fresh =
 						Date.now() - new Date(payload.occurred_at).getTime() < FRESH_MESSAGE_MS;
 
-					// 对方发送消息时立刻清掉其输入中状态，避免顶栏滞留几秒「正在输入…」。
+					// 对方发送消息时立刻清掉其输入中状态，避免顶栏滞留几秒「正在输入」。
 					if (senderID) {
 						useChatTypingStore.getState().clearTyping(conversationID, senderID);
 						if (typeof payload.data.txn_id === "string") {

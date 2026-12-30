@@ -57,8 +57,10 @@ for (const width of [1440, 390]) {
 			top: element.scrollTop,
 		}));
 		await page.getByRole("button", { name: "搜索消息", exact: true }).click();
-		await page.getByRole("searchbox", { name: "搜索消息内容" }).fill("记录");
-		await expect(page.getByRole("dialog", { name: "消息搜索结果" })).toBeVisible();
+		const search = page.getByRole("textbox", { name: "搜索这个会话" });
+		await expect(search).toBeFocused();
+		await search.fill("没有这句话");
+		await expect(page.getByRole("search").getByRole("status")).not.toBeEmpty();
 		expect(
 			await list.evaluate((element) => ({
 				height: element.clientHeight,

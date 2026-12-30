@@ -15,7 +15,7 @@ import {
 	WaterSegments,
 } from "@violet/ui";
 import { cn } from "cn";
-import { BellOff, Hash, MessageCircle, PenLine, Volume2, VolumeX } from "lucide-react";
+import { BellOff, Hash, MessageCircle, Plus, Volume2, VolumeX } from "lucide-react";
 import {
 	memo,
 	type ReactNode,
@@ -146,14 +146,14 @@ export function ConversationIndex({
 						onClick={onToggleNew}
 						variant="ghost"
 					>
-						<PenLine className="size-5" />
+						<Plus className="size-6" />
 					</WaterButton>
 				</div>
 				<WaterSearch
 					className="mt-2.5 mb-3"
 					aria-label="搜索会话、用户或群聊"
 					autoComplete="off"
-					placeholder="搜索会话或联系人"
+					placeholder="搜索会话和人"
 					value={search}
 					onValueChange={onSearch}
 				/>
@@ -453,9 +453,9 @@ export const ConversationRow = memo(function ConversationRow({
 			leading={
 				<span className="relative">
 					{conversation.kind === "channel" ? (
-						<Avatar size={48} icon={<Hash className="size-5" />} alt="" />
+						<Avatar size={48} icon={<Hash className="size-6" />} alt="" />
 					) : conversation.kind === "room" ? (
-						<RoomAvatar members={conversation.members} size={48} />
+						<RoomAvatar members={conversation.members} size={50} />
 					) : (
 						<ChatAvatar
 							user={avatarUser}
@@ -490,7 +490,7 @@ export const ConversationRow = memo(function ConversationRow({
 			meta={<time>{lastTime ? formatRelativeTime(lastTime) : ""}</time>}
 			detail={
 				typing ? (
-					<span className="font-medium text-primary">正在输入…</span>
+					<span className="font-medium text-primary">正在输入</span>
 				) : draft ? (
 					<>
 						<span className="text-destructive">草稿：</span>
@@ -560,7 +560,7 @@ export function ConversationEmpty({ onCreate }: { onCreate: () => void }) {
 			description="发起一次私聊或创建群聊即可建立连接。"
 			action={
 				<WaterButton onClick={onCreate} size="sm" variant="soft">
-					<PenLine {...iconProps(14)} />
+					<Plus {...iconProps(14)} />
 					新建会话
 				</WaterButton>
 			}

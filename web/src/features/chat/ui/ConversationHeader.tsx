@@ -1,8 +1,8 @@
 import { Avatar, WaterButton } from "@violet/ui";
-import { cn } from "cn";
-import { ArrowLeft, EllipsisVertical, Hash, Search, X } from "lucide-react";
+import { ArrowLeft, Hash, Search, UserRound, UsersRound } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
-import { conversationLabel, conversationTargetUser } from "../lib/conversation";
+import { conversationLabel, conversationTargetUser, isGroupKind } from "../lib/conversation";
 import type { ChatConversation, ChatMember } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
 import { ConversationStatusLine } from "./ConversationStatusLine";
@@ -53,8 +53,9 @@ export function ConversationHeader({
 		}
 		wasSearching.current = searchOpen;
 	}, [searchOpen]);
+	const people = isGroupKind(conversation.kind);
 	return (
-		<header className="flex h-16 shrink-0 items-center gap-3 px-3 md:h-21 md:ps-7 md:pe-5">
+		<header className="relative flex h-16 shrink-0 items-center gap-1 px-3 md:h-21 md:ps-7 md:pe-5">
 			<WaterButton
 				iconOnly
 				aria-label="返回会话列表"
@@ -62,70 +63,66 @@ export function ConversationHeader({
 				onClick={onBack}
 				variant="ghost"
 			>
-				<ArrowLeft className="size-5" />
+				<ArrowLeft className="size-5.5" />
 			</WaterButton>
-			<div className="relative flex min-w-0 flex-1 items-center">
-				<div
-					aria-hidden={searchOpen}
-					className={cn(
-						"flex min-w-0 flex-1 items-center gap-3",
-						searchOpen && "invisible",
-					)}
-					inert={searchOpen}
-				>
-					<div className="shrink-0">
-						{conversation.kind === "channel" ? (
-							<Avatar size={40} icon={<Hash className="size-5" />} alt="" />
-						) : conversation.kind === "room" ? (
-							<RoomAvatar
-								members={members.length > 0 ? members : conversation.members}
-								size={40}
-							/>
-						) : (
-							<ChatAvatar
-								user={conversationTargetUser(conversation, currentUserID)}
-								className="size-10"
-							/>
-						)}
-					</div>
-					<div className="min-w-0 flex-1">
-						<h2
-							ref={headingRef}
-							tabIndex={-1}
-							className="truncate text-lg leading-snug font-bold text-foreground outline-none"
-						>
-							{conversationLabel(conversation, currentUserID)}
-						</h2>
-						<ConversationStatusLine
-							conversation={conversation}
-							currentUserID={currentUserID}
-							members={members}
-							syncing={syncing}
+			<div className="relative flex min-w-0 flex-1 items-center gap-3">
+				<div className="shrink-0">
+					{conversation.kind === "channel" ? (
+						<Avatar
+							size={40}
+							className="size-11"
+							icon={<Hash className="size-5.5" />}
+							alt=""
 						/>
-					</div>
-				</div>
-				<div
-					aria-hidden={!searchOpen}
-					className={cn(
-						"absolute inset-0 flex items-center",
-						!searchOpen && "invisible pointer-events-none",
+					) : conversation.kind === "room" ? (
+						<RoomAvatar
+							members={members.length > 0 ? members : conversation.members}
+							size={44}
+						/>
+					) : (
+						<ChatAvatar
+							user={conversationTargetUser(conversation, currentUserID)}
+							className="size-11"
+							linked={false}
+						/>
 					)}
-					inert={!searchOpen}
-				>
-					{searchContent}
 				</div>
+				<div className="min-w-0 flex-1">
+					<h2
+						ref={headingRef}
+						tabIndex={-1}
+						className="truncate text-lg leading-snug font-bold text-foreground outline-none"
+					>
+						{conversationLabel(conversation, currentUserID)}
+					</h2>
+					<ConversationStatusLine
+						conversation={conversation}
+						currentUserID={currentUserID}
+						members={members}
+						syncing={syncing}
+					/>
+				</div>
+				{/* 点标题也能打开资料；键盘和读屏走右边的按钮 */}
+				<button
+					type="button"
+					tabIndex={-1}
+					aria-hidden="true"
+					className="absolute inset-0"
+					onClick={onToggleDetails}
+				/>
 			</div>
 			<WaterButton
 				ref={searchButton}
 				iconOnly
-				aria-label={searchOpen ? "关闭消息搜索" : "搜索消息"}
+				aria-label="搜索消息"
 				aria-expanded={searchOpen}
 				className="[--v-water-button-hover:color-mix(in_oklab,var(--card)_60%,transparent)]"
 				onClick={onToggleSearch}
 				variant="ghost"
 			>
-				{searchOpen ? <X className="size-5" /> : <Search className="size-5" />}
+				<Search className="size-5.5" />
 			</WaterButton>
+			<AnimatePresence>{searchOpen && searchContent}</AnimatePresence>
 			<WaterButton
 				ref={details}
 				iconOnly
@@ -135,7 +132,7 @@ export function ConversationHeader({
 				onClick={onToggleDetails}
 				variant="ghost"
 			>
-				<EllipsisVertical className="size-5" />
+				{people ? <UsersRound className="size-5.5" /> : <UserRound className="size-5.5" />}
 			</WaterButton>
 		</header>
 	);

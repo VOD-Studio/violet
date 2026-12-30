@@ -1,4 +1,3 @@
-import { Spinner } from "@violet/ui";
 import { useEffect, useState } from "react";
 import { isGroupKind } from "../lib/conversation";
 import { formatTypingLabel } from "../lib/format-typing-label";
@@ -6,6 +5,7 @@ import { resolveOnline, useChatPresenceStore } from "../model/chat-presence-stor
 import { useChatStreamStore } from "../model/chat-stream-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
 import type { ChatConversation, ChatMember } from "../model/types";
+import { WaterDots } from "./lake/WaterDots";
 
 /** 更新在这段时间内完成就不提示，发完消息的例行同步不会让副标题闪一下。 */
 const SYNCING_DELAY_MS = 800;
@@ -29,13 +29,13 @@ export interface ConversationStatusLineProps {
 	currentUserID: string;
 	/** 当前有效成员，含机器人。 */
 	members: ChatMember[];
-	/** 当前会话消息正在拉取，持续一会儿仍没完成才显示「更新中…」。 */
+	/** 当前会话消息正在拉取，持续一会儿仍没完成才显示「更新中」。 */
 	syncing?: boolean;
 }
 
 /**
  * 会话头部副标题（类 Telegram）：连接/同步状态与对方输入状态优先就地展示，
- * 平常显示群在线人数、在场角色或私信在线状态，静音时追加提示。
+ * 平常显示群在线人数、在场的灵伴或私信在线状态。
  */
 export function ConversationStatusLine({
 	conversation,
@@ -55,8 +55,8 @@ export function ConversationStatusLine({
 				aria-live="polite"
 				className="flex items-center gap-1.5 text-sm/5 text-muted-foreground"
 			>
-				<Spinner size={16} aria-hidden="true" className="size-3 shrink-0" />
-				<span>连接中…</span>
+				<WaterDots />
+				<span>连接中</span>
 			</p>
 		);
 	}
@@ -68,8 +68,8 @@ export function ConversationStatusLine({
 				aria-live="polite"
 				className="flex items-center gap-1.5 text-sm/5 text-muted-foreground"
 			>
-				<Spinner size={16} aria-hidden="true" className="size-3 shrink-0" />
-				<span>更新中…</span>
+				<WaterDots />
+				<span>更新中</span>
 			</p>
 		);
 	}
@@ -89,9 +89,10 @@ export function ConversationStatusLine({
 				role="status"
 				aria-live="polite"
 				aria-atomic="true"
-				className="truncate text-sm/5 font-medium text-primary"
+				className="flex items-center gap-1.5 text-sm/5 font-medium text-(--lake-deep)"
 			>
-				{typingLabel}
+				<WaterDots />
+				<span className="truncate">{typingLabel}</span>
 			</p>
 		);
 	}
@@ -101,25 +102,22 @@ export function ConversationStatusLine({
 		!member.user.is_bot &&
 		(member.user.id === currentUserID ||
 			resolveOnline(overrides, member.user.id, member.online));
-	const muted = members.find((member) => member.user.id === currentUserID)?.is_muted === true;
-	const parts: string[] = [];
-
+	const bots = members.filter((member) => member.user.is_bot);
+	const peer = members.find((member) => member.user.id !== currentUserID);
+	let status: string;
 	if (isGroupKind(conversation.kind)) {
-		const roles = members.filter((member) => member.user.is_bot).length;
-		parts.push(`${members.filter(isOnline).length} 人在线`);
-		if (roles > 0) {
-			parts.push(`${roles} 位灵伴在场`);
-		}
+		const present = botsPresent(bots);
+		status = `${members.filter(isOnline).length} 人在线${present && `，${present}也在`}`;
+	} else if (peer?.user.is_bot) {
+		status = "一直都在";
 	} else {
-		const peer = members.find((member) => member.user.id !== currentUserID);
-		if (peer?.user.is_bot) {
-			parts.push("灵伴");
-		} else {
-			parts.push(peer && isOnline(peer) ? "在线" : "离线");
-		}
+		status = peer && isOnline(peer) ? "在线" : "离线";
 	}
-	if (muted) {
-		parts.push("已静音");
-	}
-	return <p className="truncate text-sm/5 text-muted-foreground">{parts.join(" · ")}</p>;
+	return <p className="truncate text-sm/5 text-muted-foreground">{status}</p>;
+}
+
+/** 一位灵伴写名字，多了只写人数。 */
+function botsPresent(bots: ChatMember[]) {
+	if (bots.length === 0) return "";
+	return bots.length === 1 ? `${bots[0].user.display_name} ` : `${bots.length} 位灵伴`;
 }

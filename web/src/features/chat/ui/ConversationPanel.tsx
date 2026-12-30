@@ -26,12 +26,13 @@ import { useComposerDock } from "../hooks/use-composer-dock";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
 import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
-import { conversationLabel, isGroupKind } from "../lib/conversation";
+import { conversationLabel, conversationTargetUser, isGroupKind } from "../lib/conversation";
 import { mergeLiveReplies } from "../lib/live-messages";
 import { useChatLiveReplies } from "../model/chat-live-replies";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
+import { ChatAvatar } from "./ChatAvatar";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
 import { ComposerGate, SilenceCountdown } from "./ComposerGate";
 import { ConversationHeader } from "./ConversationHeader";
@@ -41,6 +42,7 @@ import { ConversationTimeline, type MessagePlace } from "./ConversationTimeline"
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { MessageReadersProvider } from "./MessageReaders";
+import { RoomAvatar } from "./RoomAvatar";
 import { RoomDetails } from "./RoomDetails";
 import { isMemberSilenced } from "./UserSiteBadges";
 
@@ -416,15 +418,11 @@ export function ConversationPanel({
 						onToggleSearch={() => setSearchOpen((open) => !open)}
 						searchContent={
 							<ConversationMessageSearch
-								active={searchOpen}
 								messages={messages}
 								hasNextPage={hasNextPage}
 								loading={isFetchingNextPage}
 								onLoadMore={() => void fetchNextPage()}
-								onSelect={(id) => {
-									setPendingFocusID(id);
-									setSearchOpen(false);
-								}}
+								onSelect={setPendingFocusID}
 								onClose={() => setSearchOpen(false)}
 							/>
 						}
@@ -438,6 +436,27 @@ export function ConversationPanel({
 							<ConversationMessageViewport
 								scroll={scroll}
 								empty={messages.length === 0}
+								emptyTitle={
+									conversation.kind === "direct"
+										? `和 ${conversationLabel(conversation, currentUserID)} 说点什么`
+										: "这里还没有消息"
+								}
+								emptyAvatar={
+									conversation.kind === "direct" ? (
+										<ChatAvatar
+											user={conversationTargetUser(
+												conversation,
+												currentUserID,
+											)}
+											className="size-18"
+											linked={false}
+										/>
+									) : (
+										conversation.kind === "room" && (
+											<RoomAvatar members={members} size={72} />
+										)
+									)
+								}
 								loading={{
 									pending: messagesLoading,
 									failed: messagesFailed,

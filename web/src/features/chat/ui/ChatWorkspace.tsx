@@ -3,7 +3,7 @@
  */
 
 import { useMe } from "@features/auth/api/queries";
-import { Empty, Spinner, WaterButton } from "@violet/ui";
+import { Empty, WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import {
 	useCallback,
@@ -26,7 +26,7 @@ import { chatBackgroundClassName, useChatBackground } from "./appearance/useChat
 import { ChannelPreviewPanel } from "./ChannelPreviewPanel";
 import { ConversationIndex } from "./ConversationIndex";
 import { ConversationPanel } from "./ConversationPanel";
-import { EmptyConversation } from "./chat-states";
+import { ChatWaiting, EmptyConversation } from "./chat-states";
 import { createLakeWave, type LakeWave } from "./lake/lake-wave";
 import "./lake/lake-theme.css";
 
@@ -154,10 +154,7 @@ export function ChatWorkspace() {
 				}
 			/>
 		) : (
-			<div role="status" className="flex flex-1 items-center justify-center gap-2">
-				<Spinner size={20} />
-				<span className="text-sm text-muted-foreground">正在加载聊天…</span>
-			</div>
+			<ChatWaiting>正在加载聊天</ChatWaiting>
 		);
 	}
 
@@ -270,13 +267,7 @@ export function ChatWorkspace() {
 										}}
 									/>
 								) : selectedID && (conversationsLoading || fallback.isLoading) ? (
-									<div
-										role="status"
-										className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
-									>
-										<Spinner size={20} />
-										<span>正在打开会话…</span>
-									</div>
+									<ChatWaiting>正在打开会话</ChatWaiting>
 								) : (
 									<EmptyConversation onCreate={() => setShowNew(true)} />
 								)}

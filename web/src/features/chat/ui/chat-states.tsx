@@ -1,100 +1,70 @@
-/**
- * 空态与骨架屏：无选中会话、会话列表空、消息空与加载占位。
- */
+/** 没选会话、消息加载中与还没有消息时的样子。 */
 
-import { iconProps, Spinner, WaterButton } from "@violet/ui";
-
+import { WaterButton } from "@violet/ui";
 import { cn } from "cn";
-import { MessageCircle, Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { WaterDots } from "./lake/WaterDots";
 
 export function EmptyConversation({ onCreate }: { onCreate: () => void }) {
 	return (
-		<div className="flex flex-1 items-center justify-center p-8">
-			<div className="max-w-sm text-center">
-				<div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
-					<MessageCircle className="size-7" />
-				</div>
-				<h2 className="mt-5 text-xl font-semibold text-foreground">开始一段对话</h2>
-				<p className="mt-2 text-sm leading-6 text-muted-foreground">
-					选择左侧会话继续聊天，或与朋友开启新的对话。
-				</p>
-				<div className="mt-5 flex justify-center">
-					<WaterButton variant="soft" onClick={onCreate} size="sm">
-						<Plus className="size-4" />
-						新建会话
-					</WaterButton>
-				</div>
-			</div>
-		</div>
-	);
-}
-
-export function ConversationEmpty({ onCreate }: { onCreate: () => void }) {
-	return (
-		<div className="px-4 py-10 text-center">
-			<MessageCircle className="mx-auto size-5 text-muted-foreground" />
-			<p className="mt-2.5 text-xs font-medium">还没有会话</p>
-			<p className="mt-0.5 text-xs text-muted-foreground">发起一次私聊即可建立连接。</p>
-			<WaterButton className="mt-3.5" onClick={onCreate} size="sm" variant="soft">
-				<Plus {...iconProps(14)} />
-				新建会话
+		<div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-8 text-center">
+			<h2 className="text-xl font-bold text-foreground">选一个会话，接着聊</h2>
+			<p className="text-muted-foreground">或者找个新的人</p>
+			<WaterButton variant="soft" onClick={onCreate} className="mt-3">
+				发起聊天
 			</WaterButton>
 		</div>
 	);
 }
 
-export function ConversationSkeleton() {
+/** 整块区域在等数据：三滴水加一句说明。 */
+export function ChatWaiting({ children }: { children: ReactNode }) {
 	return (
-		<div className="space-y-2 px-1 py-1">
-			{Array.from({ length: 5 }, (_, index) => (
-				<div className="flex items-center gap-3 p-2" key={index}>
-					<div className="size-9 animate-pulse rounded-full bg-secondary/80" />
-					<div className="flex-1 space-y-1.5">
-						<div className="h-3 w-2/3 animate-pulse rounded bg-secondary/80" />
-						<div className="h-2 w-1/2 animate-pulse rounded bg-secondary/60" />
-					</div>
-				</div>
-			))}
+		<div
+			role="status"
+			className="flex flex-1 items-center justify-center gap-2.5 text-sm text-muted-foreground"
+		>
+			<WaterDots />
+			<span>{children}</span>
 		</div>
 	);
 }
+
+/** 占位气泡在哪一边、占多宽，百分比。 */
+const PLACEHOLDERS = [
+	{ mine: false, width: 46 },
+	{ mine: false, width: 30 },
+	{ mine: true, width: 38 },
+	{ mine: false, width: 58 },
+	{ mine: true, width: 24 },
+	{ mine: true, width: 44 },
+	{ mine: false, width: 40 },
+] as const;
 
 export function MessageSkeleton() {
-	const widths = ["w-44", "w-56", "w-36", "w-64", "w-48"];
 	return (
-		<div role="status" aria-label="正在加载消息" className="space-y-4 py-2">
-			<div className="flex justify-center">
-				<span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-xs">
-					<Spinner size={16} aria-hidden="true" />
-					正在加载消息…
-				</span>
-			</div>
-			{widths.map((width, index) => (
+		<div role="status" aria-label="正在加载消息" className="grid gap-3.5 pt-5">
+			{PLACEHOLDERS.map(({ mine, width }, index) => (
 				<div
-					className={cn("flex items-end gap-2.5", index % 2 === 1 && "flex-row-reverse")}
-					key={width}
-				>
-					{index % 2 === 0 && (
-						<div className="size-9 shrink-0 animate-pulse rounded-full border border-border/40 bg-card/90" />
+					className={cn(
+						"h-11 animate-pulse rounded-[18px] motion-reduce:animate-none",
+						mine
+							? "justify-self-end rounded-br-[5px] bg-(--lake-mine-to)/30"
+							: "ml-11.5 rounded-bl-[5px] bg-(--lake-bubble)/75",
 					)}
-					<div
-						className={cn(
-							"h-11 animate-pulse rounded-2xl border border-border/50 bg-card/90 shadow-xs",
-							width,
-						)}
-					/>
-				</div>
+					style={{ width: `${width}%`, animationDelay: `${index * -150}ms` }}
+					key={width}
+				/>
 			))}
 		</div>
 	);
 }
 
-export function MessageEmpty() {
+export function MessageEmpty({ avatar, title }: { avatar?: ReactNode; title: string }) {
 	return (
-		<div className="px-6 py-8 text-center">
-			<MessageCircle className="mx-auto size-6 text-muted-foreground" />
-			<p className="mt-3 text-sm font-medium text-foreground">还没有消息</p>
-			<p className="mt-1 text-sm text-muted-foreground">发一条消息，开始对话吧。</p>
+		<div className="grid justify-items-center gap-3 px-6 pb-[20vh] text-center text-muted-foreground">
+			{avatar}
+			<b className="font-semibold">{title}</b>
 		</div>
 	);
 }
