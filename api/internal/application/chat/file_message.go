@@ -33,7 +33,13 @@ func (s *Service) chatFile(ctx context.Context, mediaID, userID domainshared.ID)
 
 // FileForViewer 返回文件消息的附件，可见范围与消息本身相同：会话成员，或频道预览里能看到这条消息的登录用户。
 func (s *Service) FileForViewer(ctx context.Context, viewer, room, message, media domainshared.ID) (*domainupload.File, error) {
-	if _, err := s.repo.FindByIDForMember(ctx, room, viewer); err != nil {
+	conversation, err := s.readableConversation(ctx, room, viewer)
+	if err == nil && conversation.Removal() != nil {
+		if err := s.ensureShown(ctx, conversation, message); err != nil {
+			return nil, err
+		}
+	}
+	if err != nil {
 		repo, channelErr := s.channelRepo()
 		if channelErr != nil {
 			return nil, err

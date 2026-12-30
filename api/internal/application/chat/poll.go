@@ -132,6 +132,9 @@ func (s *Service) CreatePoll(ctx context.Context, in CreatePollInput) (MessageDT
 	if !errors.Is(err, domainchat.ErrMessageNotFound) {
 		return MessageDTO{}, err
 	}
+	if err := s.ensureTurn(ctx, conversation, in.UserID); err != nil {
+		return MessageDTO{}, err
+	}
 	federated, err := s.isFederatedRoom(ctx, in.ConversationID)
 	if err != nil {
 		return MessageDTO{}, err
@@ -165,6 +168,13 @@ func (s *Service) VotePoll(ctx context.Context, userID, conversationID, messageI
 	}
 	if poll == nil {
 		return s.submitPollAction(ctx, userID, conversationID, FederationRichAction{Kind: "vote", TargetID: messageID.String(), OptionIDs: optionIDs})
+	}
+	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
+	if err != nil {
+		return err
+	}
+	if err := s.ensureMaySpeak(ctx, conversation, userID); err != nil {
+		return err
 	}
 	if err := poll.CheckChoice(optionIDs); err != nil {
 		return err

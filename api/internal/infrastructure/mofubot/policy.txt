@@ -309,6 +309,13 @@ confirm  POST   /chat/conversations/{conversationId}/federation/actions
 danger   POST   /chat/conversations/{conversationId}/federation/cards/{messageId}/revoke
 confirm  POST   /chat/conversations/{conversationId}/federation/cards/{messageId}/withdraw
 confirm  POST   /chat/conversations/{conversationId}/federation/invitations
+confirm  GET    /chat/conversations/{conversationId}/management
+confirm  PATCH  /chat/conversations/{conversationId}/rules
+danger   PUT    /chat/conversations/{conversationId}/owner
+confirm  POST   /chat/conversations/{conversationId}/join-requests/{userId}
+confirm  DELETE /chat/conversations/{conversationId}/bans/{userId}
+confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/report
+confirm  DELETE /chat/conversations/{conversationId}/messages/{messageId}/report
 read     GET    /chat/conversations/{conversationId}/members
 confirm  POST   /chat/conversations/{conversationId}/members
 danger   DELETE /chat/conversations/{conversationId}/members/me

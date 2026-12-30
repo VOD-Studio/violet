@@ -172,6 +172,10 @@ type Conversation struct {
 	description string
 	// archivedAt 频道归档时间；归档后只读，不能加入或发消息。
 	archivedAt *time.Time
+	// rules 房间的发言与加入规则；其它形态为零值。
+	rules RoomRules
+	// removal 查看者被移出的事实；仍是成员时为 nil，不属于会话本身的状态。
+	removal *Removal
 	// timestamps 会话创建与更新时间。
 	shared.Timestamps
 }

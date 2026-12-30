@@ -190,8 +190,13 @@ func (h *Handler) InviteMember(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	if err := h.svc.InviteMember(r.Context(), userID, conversationID, inviteeID); err != nil {
+	pending, err := h.svc.InviteMember(r.Context(), userID, conversationID, inviteeID)
+	if err != nil {
 		response.RespondError(w, r, err)
+		return
+	}
+	if pending {
+		response.RespondMessage(w, http.StatusAccepted, "等房主或房管同意")
 		return
 	}
 	response.RespondMessage(w, http.StatusCreated, "成员已加入房间")
@@ -312,7 +317,7 @@ func (h *Handler) SetMemberRole(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, member)
 }
 
-// RemoveMember 房主移除成员。
+// RemoveMember 房主或房管移出成员，可以一并删掉他的消息、不再允许加入。
 func (h *Handler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 	userID, err := currentUserID(r)
 	if err != nil {
@@ -329,7 +334,11 @@ func (h *Handler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	if err := h.svc.RemoveMember(r.Context(), userID, conversationID, targetID); err != nil {
+	query := r.URL.Query()
+	if err := h.svc.RemoveMember(r.Context(), appchat.RemoveMemberInput{
+		ActorID: userID, ConversationID: conversationID, TargetUserID: targetID,
+		ClearMessages: query.Get("clear_messages") == "true", Ban: query.Get("ban") == "true",
+	}); err != nil {
 		response.RespondError(w, r, err)
 		return
 	}

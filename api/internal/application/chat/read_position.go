@@ -23,8 +23,12 @@ type ReadPositionDTO struct {
 
 // ListReadPositions 列出会话全部有效成员的阅读位置，仅成员可见。
 func (s *Service) ListReadPositions(ctx context.Context, userID, conversationID domainshared.ID) ([]ReadPositionDTO, error) {
-	if _, err := s.repo.FindByIDForMember(ctx, conversationID, userID); err != nil {
+	conversation, err := s.readableConversation(ctx, conversationID, userID)
+	if err != nil {
 		return nil, err
+	}
+	if conversation.Removal() != nil {
+		return []ReadPositionDTO{}, nil
 	}
 	states, err := s.repo.ListMemberReadStates(ctx, conversationID)
 	if err != nil {

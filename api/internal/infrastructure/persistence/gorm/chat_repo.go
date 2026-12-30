@@ -72,23 +72,23 @@ func (r *ChatRepository) FindDirect(ctx context.Context, userA, userB domainshar
 
 // ListForMember 列出当前有效成员加入的会话。
 func (r *ChatRepository) ListForMember(ctx context.Context, userID domainshared.ID, cursor *domainchat.ConversationCursor, limit int) ([]*domainchat.Conversation, error) {
-	var rows []model.ChatConversation
+	var rows []conversationForMember
 	q := r.db.WithContext(ctx).
 		Table("chat_conversations c").
-		Select("c.*").
+		Select(conversationForMemberColumns).
 		Joins("JOIN chat_conversation_members cm ON cm.conversation_id = c.id").
-		Where("cm.user_id = ? AND cm.left_at IS NULL", userID.UUID()).
-		Order("cm.pinned_at IS NOT NULL DESC, c.updated_at DESC, c.id DESC").
+		Where("cm.user_id = ? AND (cm.left_at IS NULL OR cm.removed)", userID.UUID()).
+		Order("cm.pinned_at IS NOT NULL DESC, CASE WHEN cm.removed THEN cm.left_at ELSE c.updated_at END DESC, c.id DESC").
 		Limit(limit)
 	if cursor != nil {
-		q = q.Where("(cm.pinned_at IS NOT NULL, c.updated_at, c.id) < (?, ?, ?)", cursor.Pinned, cursor.UpdatedAt, cursor.ID.UUID())
+		q = q.Where("(cm.pinned_at IS NOT NULL, CASE WHEN cm.removed THEN cm.left_at ELSE c.updated_at END, c.id) < (?, ?, ?)", cursor.Pinned, cursor.UpdatedAt, cursor.ID.UUID())
 	}
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]*domainchat.Conversation, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, conversationToDomain(row))
+		out = append(out, row.toDomain())
 	}
 	return out, nil
 }
@@ -204,10 +204,12 @@ func (r *ChatRepository) SaveMember(ctx context.Context, member *domainchat.Memb
 		return tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "conversation_id"}, {Name: "user_id"}},
 			DoUpdates: clause.Assignments(map[string]any{
-				"role":      po.Role,
-				"joined_at": po.JoinedAt,
-				"left_at":   nil,
-				"is_muted":  po.IsMuted,
+				"role":       po.Role,
+				"joined_at":  po.JoinedAt,
+				"left_at":    nil,
+				"is_muted":   po.IsMuted,
+				"removed":    false,
+				"removed_by": nil,
 			}),
 		}).Create(po).Error
 	})
@@ -246,11 +248,6 @@ func (r *ChatRepository) withFederationActor(ctx context.Context, room uuid.UUID
 	})
 }
 
-// RemoveMember 标记成员被房主移除。
-func (r *ChatRepository) RemoveMember(ctx context.Context, conversationID, userID domainshared.ID, now time.Time) error {
-	return r.LeaveMember(ctx, conversationID, userID, now)
-}
-
 // TransferOwnership 原子更新会话房主及成员角色。
 func (r *ChatRepository) TransferOwnership(ctx context.Context, conversationID, previousOwnerID, nextOwnerID domainshared.ID, now time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -265,7 +262,7 @@ func (r *ChatRepository) TransferOwnership(ctx context.Context, conversationID, 
 		}
 		if err := tx.Model(&model.ChatConversationMember{}).
 			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), previousOwnerID.UUID()).
-			Update("role", string(domainchat.MemberMember)).Error; err != nil {
+			Update("role", string(domainchat.MemberAdmin)).Error; err != nil {
 			return err
 		}
 		if err := tx.Model(&model.ChatConversationMember{}).
@@ -468,7 +465,7 @@ func saveEvents(db *gorm.DB, userIDs []domainshared.ID, eventType domainchat.Cha
 // ListMessages 按创建时间倒序列出消息历史。
 func (r *ChatRepository) ListMessages(ctx context.Context, conversationID domainshared.ID, cursor *domainchat.MessageCursor, limit int) ([]*domainchat.Message, error) {
 	var rows []model.ChatMessage
-	q := r.db.WithContext(ctx).Where("conversation_id = ?", conversationID.UUID()).Order("created_at DESC, id DESC").Limit(limit)
+	q := r.db.WithContext(ctx).Where("conversation_id = ? AND NOT cleared", conversationID.UUID()).Order("created_at DESC, id DESC").Limit(limit)
 	if cursor != nil {
 		q = q.Where("(created_at < ?) OR (created_at = ? AND id < ?)", cursor.CreatedAt, cursor.CreatedAt, cursor.ID.UUID())
 	}
@@ -758,7 +755,7 @@ func (r *ChatRepository) ListLatestMessages(ctx context.Context, conversationIDs
 	err := r.db.WithContext(ctx).Raw(`
 SELECT DISTINCT ON (conversation_id) *
 FROM chat_messages
-WHERE conversation_id IN ?
+WHERE conversation_id IN ? AND NOT cleared
 ORDER BY conversation_id, created_at DESC, id DESC
 `, rawIDs).Scan(&rows).Error
 	if err != nil {
@@ -995,6 +992,7 @@ func conversationToPO(c *domainchat.Conversation) *model.ChatConversation {
 func conversationToDomain(po model.ChatConversation) *domainchat.Conversation {
 	c := domainchat.ReconstructConversation(domainshared.IDFromUUID(po.ID), domainshared.IDFromUUID(po.OwnerID), domainchat.ConversationKind(po.Kind), po.Title, po.LastMessageAt, po.CreatedAt, po.UpdatedAt)
 	c.RestoreChannelProfile(po.Description, po.ArchivedAt)
+	c.RestoreRules(domainchat.RoomRules{OnlyAdminsSpeak: po.OnlyAdminsSpeak, SlowModeSeconds: po.SlowModeSeconds, JoinApproval: po.JoinApproval})
 	return c
 }
 

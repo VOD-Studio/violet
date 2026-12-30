@@ -36,8 +36,14 @@ func (s *Service) WithFederationReactionMedia(lookup func(context.Context, uuid.
 
 // FederationMediaForMember authorizes a message attachment or reaction media on the same terms as the chat message it belongs to.
 func (s *Service) FederationMediaForMember(ctx context.Context, viewer, room, message shared.ID, mediaID string) (v1.MediaItem, error) {
-	if _, err := s.repo.FindByIDForMember(ctx, room, viewer); err != nil {
+	conversation, err := s.readableConversation(ctx, room, viewer)
+	if err != nil {
 		return v1.MediaItem{}, err
+	}
+	if conversation.Removal() != nil {
+		if err := s.ensureShown(ctx, conversation, message); err != nil {
+			return v1.MediaItem{}, err
+		}
 	}
 	if s.federationMedia != nil {
 		items, err := s.federationMedia(ctx, room.UUID(), message.UUID())

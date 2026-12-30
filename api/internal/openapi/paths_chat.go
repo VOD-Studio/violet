@@ -190,6 +190,10 @@ func registerChatPaths(t *openapi3.T) {
 		"description":          optStr("频道简介；其它形态省略"),
 		"archived_at":          optStr("频道归档时间；未归档省略"),
 		"owner":                &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
+		"only_admins_speak":    optBool("房间里只有房主、房管和灵伴能发言与点回应"),
+		"slow_mode_seconds":    optInt("普通成员两次发言之间至少隔这么多秒，0 为不限"),
+		"join_approval":        optBool("普通成员邀请的人要等房主或房管同意"),
+		"removed":              &openapi3.SchemaRef{Ref: "#/components/schemas/ChatRemovedDTO"},
 		"members":              &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMemberDTO"}}},
 		"last_message":         &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageDTO"},
 		"unread_count":         optInt64("当前用户未读数"),
@@ -313,11 +317,15 @@ func registerChatPaths(t *openapi3.T) {
 	})
 	get(t, "/chat/conversations/{conversationId}/members", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "会话成员", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID")}, Responses: responses(200, dataArrayResponse("ChatMemberDTO", "成员列表", 200, false))})
 	get(t, "/chat/conversations/{conversationId}/commands", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "会话里可用的机器人命令", Description: "包括其他站点的机器人；没有命令或没有答复的机器人不返回。", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID")}, Responses: responses(200, dataArrayResponse("ChatBotCommandsDTO", "每个机器人和它的命令", 200, false))})
-	post(t, "/chat/conversations/{conversationId}/members", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "邀请成员", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()}, RequestBody: jsonBody("ChatMemberRequest", true, "成员参数"), Responses: responses(201, messageResponse("成员已加入房间"))})
+	post(t, "/chat/conversations/{conversationId}/members", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "邀请成员", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()}, RequestBody: jsonBody("ChatMemberRequest", true, "成员参数"), Responses: func() *openapi3.Responses {
+		out := responses(201, messageResponse("成员已加入房间"))
+		out.Set("202", messageResponse("普通成员邀请，等房主或房管同意"))
+		return out
+	}()})
 	del(t, "/chat/conversations/{conversationId}/members/{userId}", &openapi3.Operation{
-		Tags: []string{"聊天管理"}, Summary: "移除会话成员", Description: "需 chat:manage 权限。", Security: secure,
-		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("userId", "成员用户 ID"), csrfHeaderParam()},
-		Responses:  responses(200, messageResponse("成员已移除")),
+		Tags: []string{"聊天"}, Summary: "移出房间成员", Description: "房主能移出任何人，房管能移出普通成员和灵伴。被移出的人还能翻之前的消息，直到自己离开会话。", Security: secure,
+		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("userId", "成员用户 ID"), queryStrParam("clear_messages", "true 时一并删掉他在这里的全部消息，不能恢复"), queryStrParam("ban", "true 时以后不能再加入，只能用于本站的人"), csrfHeaderParam()},
+		Responses:  responses(204, noContentResponse("成员已移出")),
 	})
 	patch(t, "/chat/conversations/{conversationId}/members/{userId}/speaking", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "设置角色发言权限", Description: "仅房主可调用，目标必须是机器人成员；被禁言的角色收不到本会话事件，也不能在其中发消息。", Security: secure,

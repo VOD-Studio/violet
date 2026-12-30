@@ -79,7 +79,7 @@ func TestChatChannelIntegration_BrowsePreviewJoinArchive(t *testing.T) {
 	require.Len(t, conversations.Items, 1)
 
 	// 频道的成员与名称由站长管理，房间接口不能改。
-	err = svc.InviteMember(ctx, reader, lobbyID, admin)
+	_, err = svc.InviteMember(ctx, reader, lobbyID, admin)
 	require.ErrorIs(t, err, chat.ErrChannelManaged)
 	_, err = svc.RenameConversation(ctx, appchat.RenameConversationInput{UserID: reader, ConversationID: lobbyID, Title: "改名"})
 	require.ErrorIs(t, err, chat.ErrChannelManaged)

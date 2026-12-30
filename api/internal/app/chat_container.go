@@ -56,6 +56,7 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 	botRepo := gormrepo.NewBotRepository(db)
 	svc.WithBotRepository(botRepo)
 	svc.WithChannels(repo)
+	svc.WithRooms(repo)
 	svc.WithPresence(manager, gormrepo.NewChatUserSettingsRepository(db))
 	manager.SetPresenceListener(func(userID domainshared.ID) {
 		go svc.PresenceChanged(context.WithoutCancel(context.Background()), userID)

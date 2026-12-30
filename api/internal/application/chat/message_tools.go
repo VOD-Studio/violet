@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,6 +57,9 @@ func (s *Service) ForwardMessage(ctx context.Context, in ForwardMessageInput) ([
 	if len([]rune(comment)) > domainchat.MaxMessageContentLength {
 		return nil, domainshared.BadRequest("附带的话太长")
 	}
+	turnKey := func(conversation *domainchat.Conversation) string {
+		return in.IdempotencyKey + ":" + conversation.ID().String()
+	}
 	source, content, files, err := s.forwardSource(ctx, in)
 	if err != nil {
 		return nil, err
@@ -69,11 +73,17 @@ func (s *Service) ForwardMessage(ctx context.Context, in ForwardMessageInput) ([
 		if err := s.requireCanPost(ctx, conversation, in.UserID); err != nil {
 			return nil, err
 		}
+		// 已经发出的是重试，不算新的一次发言。
+		if _, err := s.repo.FindMessageByIdempotency(ctx, id, in.UserID, turnKey(conversation)); errors.Is(err, domainchat.ErrMessageNotFound) {
+			if err := s.ensureTurn(ctx, conversation, in.UserID); err != nil {
+				return nil, err
+			}
+		}
 		conversations = append(conversations, conversation)
 	}
 	out := make([]MessageDTO, 0, len(targets))
 	for _, conversation := range conversations {
-		key := in.IdempotencyKey + ":" + conversation.ID().String()
+		key := turnKey(conversation)
 		dto, err := s.forwardTo(ctx, conversation, source, files, domainchat.ForwardInput{
 			ConversationID: conversation.ID(), SenderID: in.UserID, Content: content,
 			WithSource: in.WithSource, IdempotencyKey: key, Now: s.now(),
@@ -87,7 +97,7 @@ func (s *Service) ForwardMessage(ctx context.Context, in ForwardMessageInput) ([
 		}
 		note, err := s.SendMessage(ctx, SendMessageInput{
 			UserID: in.UserID, ConversationID: conversation.ID(), Type: domainchat.MessageText,
-			Content: comment, IdempotencyKey: key + ":note",
+			Content: comment, IdempotencyKey: key + ":note", sameTurn: true,
 		})
 		if err != nil {
 			return out, err
@@ -99,12 +109,16 @@ func (s *Service) ForwardMessage(ctx context.Context, in ForwardMessageInput) ([
 
 // forwardSource 读取要转发的消息，返回能在别的会话显示的正文和引用的本站文件。
 func (s *Service) forwardSource(ctx context.Context, in ForwardMessageInput) (*domainchat.Message, string, []*domainupload.File, error) {
-	if _, err := s.repo.FindByIDForMember(ctx, in.ConversationID, in.UserID); err != nil {
+	conversation, err := s.readableConversation(ctx, in.ConversationID, in.UserID)
+	if err != nil {
 		return nil, "", nil, err
 	}
 	source, err := s.repo.FindMessage(ctx, in.ConversationID, in.MessageID)
 	if err != nil {
 		return nil, "", nil, err
+	}
+	if !conversation.Shows(source) {
+		return nil, "", nil, domainchat.ErrMessageNotFound
 	}
 	dto, err := s.messageDTO(ctx, source, in.UserID)
 	if err != nil {
@@ -230,7 +244,8 @@ func (s *Service) SearchMessages(ctx context.Context, userID, conversationID dom
 	if text == "" && kind == "" {
 		return ListResult[MessageDTO]{}, domainshared.BadRequest("写上要找的字")
 	}
-	if _, err := s.repo.FindByIDForMember(ctx, conversationID, userID); err != nil {
+	conversation, err := s.readableConversation(ctx, conversationID, userID)
+	if err != nil {
 		return ListResult[MessageDTO]{}, err
 	}
 	cursor, err := decodeMessageCursor(cursorValue)
@@ -238,7 +253,7 @@ func (s *Service) SearchMessages(ctx context.Context, userID, conversationID dom
 		return ListResult[MessageDTO]{}, err
 	}
 	limit = clampLimit(limit)
-	rows, err := s.repo.SearchMessages(ctx, domainchat.MessageQuery{ConversationID: conversationID, Text: text, Kind: kind, Cursor: cursor, Limit: limit + 1})
+	rows, err := s.repo.SearchMessages(ctx, domainchat.MessageQuery{ConversationID: conversationID, Text: text, Kind: kind, Cursor: cursorFor(conversation, cursor), Limit: limit + 1})
 	if err != nil {
 		return ListResult[MessageDTO]{}, err
 	}
@@ -260,13 +275,15 @@ func (s *Service) SetConversationPinned(ctx context.Context, userID, conversatio
 
 // ListPins 列出会话的置顶消息，先发的在前。
 func (s *Service) ListPins(ctx context.Context, userID, conversationID domainshared.ID) ([]MessagePinDTO, error) {
-	if _, err := s.repo.FindByIDForMember(ctx, conversationID, userID); err != nil {
+	conversation, err := s.readableConversation(ctx, conversationID, userID)
+	if err != nil {
 		return nil, err
 	}
 	pins, err := s.repo.ListPins(ctx, conversationID)
 	if err != nil {
 		return nil, err
 	}
+	pins = slices.DeleteFunc(pins, func(pin domainchat.MessagePin) bool { return !conversation.Shows(pin.Message) })
 	messages := make([]*domainchat.Message, 0, len(pins))
 	var people []domainshared.ID
 	for _, pin := range pins {
@@ -360,7 +377,7 @@ func (s *Service) requireCanPost(ctx context.Context, conversation *domainchat.C
 	if conversation.IsArchived() {
 		return domainchat.ErrChannelArchived
 	}
-	if err := s.ensureMemberNotSilenced(ctx, conversation.ID(), userID); err != nil {
+	if err := s.ensureMaySpeak(ctx, conversation, userID); err != nil {
 		return err
 	}
 	return s.requireWritableFederationRoom(ctx, conversation.ID())

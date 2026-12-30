@@ -103,6 +103,7 @@ func (r *ChatFederationRepository) ChangeMember(ctx context.Context, room uuid.U
 		switch in.Action {
 		case v1.MemberActionJoin:
 			updates["left_at"] = nil
+			updates["removed"] = false
 			updates["silenced"] = false
 			updates["silenced_until"] = nil
 			updates["silenced_reason"] = ""

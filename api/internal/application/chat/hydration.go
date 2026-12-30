@@ -606,6 +606,21 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 	if err != nil {
 		return nil, err
 	}
+	for _, conv := range conversations {
+		if conv.Removal() == nil {
+			continue
+		}
+		key := conv.ID().String()
+		membersByConv[key] = readableMembers(conv, membersByConv[key])
+		before, err := s.repo.ListMessages(ctx, conv.ID(), cursorFor(conv, nil), 1)
+		if err != nil {
+			return nil, err
+		}
+		delete(latestByConv, key)
+		if len(before) > 0 {
+			latestByConv[key] = before[0]
+		}
+	}
 	var federationRooms map[uuid.UUID]v1.Room
 	if s.federationRoomsBatch != nil {
 		roomUUIDs := make([]uuid.UUID, 0, len(conversations))
@@ -660,6 +675,7 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 			CreatedAt:          conv.CreatedAt.Format(time.RFC3339Nano),
 			UpdatedAt:          conv.UpdatedAt.Format(time.RFC3339Nano),
 		}
+		s.fillRoomDTO(ctx, &dto, conv)
 		if federationRooms != nil {
 			if room, exists := federationRooms[conv.ID().UUID()]; exists {
 				roomCopy := room

@@ -70,6 +70,7 @@ func (s *Service) UnmuteMemberByBot(ctx context.Context, botUserID, conversation
 		return err
 	}
 	s.notifyEvents(ctx, events)
+	s.logRoom(ctx, conversationID, botUserID, domainchat.RoomActionUnmute, &targetUserID, "")
 	return nil
 }
 
@@ -111,26 +112,5 @@ func (s *Service) InviteMemberByBot(ctx context.Context, botUserID, conversation
 			actorID = conversation.OwnerID()
 		}
 	}
-	if err := s.repo.SaveMember(domainchat.WithFederationActor(ctx, actorID), mustMember(conversationID, inviteeID, domainchat.MemberMember, s.now())); err != nil {
-		return err
-	}
-	if err := s.saveSystemMessage(ctx, conversationID, botUserID, userToDTO(invitee).DisplayName+"已加入群聊"); err != nil {
-		return err
-	}
-	members, err := s.repo.ListMembers(ctx, conversationID, false)
-	if err != nil {
-		return err
-	}
-	recipients := memberIDs(members)
-	events, err := s.repo.SaveEvent(ctx, []domainshared.ID{inviteeID}, domainchat.EventRoomInvited, map[string]any{"conversation_id": conversationID.String()})
-	if err != nil {
-		return err
-	}
-	s.publishRoomInvites(ctx, conversation, botUserID, []domainshared.ID{inviteeID})
-	changed, err := s.repo.SaveEvent(ctx, recipients, domainchat.EventMemberChanged, map[string]any{"conversation_id": conversationID.String(), "user_id": inviteeID.String()})
-	if err != nil {
-		return err
-	}
-	s.notifyEvents(ctx, append(events, changed...))
-	return nil
+	return s.admitMember(ctx, conversation, actorID, botUserID, invitee)
 }

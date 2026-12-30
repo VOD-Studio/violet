@@ -31,7 +31,7 @@ type ConversationRepository interface {
 	FindByIDForMember(ctx context.Context, conversationID, userID shared.ID) (*Conversation, error)
 	// FindDirect 查找两个用户之间已存在的一对一会话。
 	FindDirect(ctx context.Context, userA, userB shared.ID) (*Conversation, error)
-	// ListForMember 列出当前有效成员加入的会话。
+	// ListForMember 列出用户加入的会话，包括被移出、还能翻旧消息的房间（带 Removal）。
 	ListForMember(ctx context.Context, userID shared.ID, cursor *ConversationCursor, limit int) ([]*Conversation, error)
 	// SaveConversation 保存新会话。
 	SaveConversation(ctx context.Context, conversation *Conversation, members []*Member) error
@@ -47,9 +47,9 @@ type ConversationRepository interface {
 	SaveMember(ctx context.Context, member *Member) error
 	// LeaveMember 标记成员离开。
 	LeaveMember(ctx context.Context, conversationID, userID shared.ID, now time.Time) error
-	// RemoveMember 标记成员被房主移除。
-	RemoveMember(ctx context.Context, conversationID, userID shared.ID, now time.Time) error
-	// TransferOwnership 原子更新会话房主及成员角色。
+	// RemoveMember 移出成员，按参数保留他翻旧消息的权利或加进不能再加入的名单。
+	RemoveMember(ctx context.Context, in RemoveMemberInput) error
+	// TransferOwnership 原子更新会话房主，原来的房主成为房管。
 	TransferOwnership(ctx context.Context, conversationID, previousOwnerID, nextOwnerID shared.ID, now time.Time) error
 	// ListCoMemberIDs 列出与用户同在任一会话中的其他有效成员（去重，不含自己）。
 	ListCoMemberIDs(ctx context.Context, userID shared.ID) ([]shared.ID, error)
