@@ -16,7 +16,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useChatAlertStore } from "../model/chat-alert-store";
 import {
@@ -67,42 +67,51 @@ import { chatKeys } from "./keys";
 /** 实时 SSE 直接把新消息写入缓存，30 秒内切换会话无需重复回查全页。 */
 const CHAT_LIVE_STALE_TIME = 30_000;
 
-/**
- * 列表要按未读和类型筛选，只取第一页会漏掉后面的会话，所以一次取全。
- *
- * @remarks 后面的页取失败时不让整个列表失败：留下已取到的，其余沿用上次的。
- */
-async function fetchAllConversations(
-	signal: AbortSignal,
-	previous: PagedResponse<ChatConversation> | undefined,
-) {
-	const first = await fetchChatConversations(undefined, 50, signal);
-	const data = [...first.data];
-	let { pagination } = first;
-	try {
-		while (pagination.has_more && pagination.next_cursor) {
-			const page = await fetchChatConversations(pagination.next_cursor, 50, signal);
-			data.push(...page.data);
-			pagination = page.pagination;
-		}
-	} catch (error) {
-		if (signal.aborted) throw error;
-		const fetched = new Set(data.map(({ id }) => id));
-		data.push(...(previous?.data ?? []).filter(({ id }) => !fetched.has(id)));
-	}
-	// 取的途中来了新消息，会话会往前挪，同一个可能在两页里都出现
-	return { data: [...new Map(data.map((item) => [item.id, item])).values()], pagination };
-}
-
-export const useChatConversations = (enabled = true) => {
-	const client = useQueryClient();
-	return useQuery({
+/** 最近的会话。页头也用它，所以只取第一页；实时事件直接写进这份缓存。 */
+export const useChatConversations = (enabled = true) =>
+	useQuery({
 		queryKey: chatKeys.conversations(),
-		queryFn: ({ signal }) =>
-			fetchAllConversations(signal, client.getQueryData(chatKeys.conversations())),
+		queryFn: ({ signal }) => fetchChatConversations(undefined, 20, signal),
 		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled,
 	});
+
+async function fetchAllConversations(signal: AbortSignal): Promise<ChatConversation[]> {
+	const data: ChatConversation[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await fetchChatConversations(cursor, 50, signal);
+		data.push(...page.data);
+		cursor = page.pagination.has_more ? (page.pagination.next_cursor ?? undefined) : undefined;
+	} while (cursor);
+	return data;
+}
+
+/**
+ * 全部会话，给要按未读和类型筛选的列表用。
+ *
+ * @remarks 状态与重取都是第一页的：第一页先显示，其余在后台取齐，取不到也不影响已有的。
+ */
+export const useAllChatConversations = () => {
+	const recent = useChatConversations();
+	const all = useQuery({
+		queryKey: chatKeys.allConversations(),
+		queryFn: ({ signal }) => fetchAllConversations(signal),
+		staleTime: CHAT_LIVE_STALE_TIME,
+		enabled: recent.data?.pagination.has_more === true,
+	});
+	const conversations = useMemo(() => {
+		if (!recent.data) return undefined;
+		// 第一页有实时更新，同一个会话以它为准；翻页途中挪动过的会话也可能取到两次
+		const merged = new Map(recent.data.data.map((item) => [item.id, item]));
+		if (recent.data.pagination.has_more) {
+			for (const item of all.data ?? []) {
+				if (!merged.has(item.id)) merged.set(item.id, item);
+			}
+		}
+		return [...merged.values()];
+	}, [recent.data, all.data]);
+	return { ...recent, data: conversations };
 };
 
 export const useChatContacts = (query: string, enabled = true) =>
