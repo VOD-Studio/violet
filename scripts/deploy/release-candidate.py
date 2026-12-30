@@ -19,13 +19,13 @@ import zipfile
 MANIFEST_PATH = ".release-please-manifest.json"
 ASSET_NAME = "release-manifest.json"
 CANDIDATE_REF = "heads/release-candidate"
-MAIN_REF = "origin/release/2.0"
+MAIN_REF = "origin/release/3.0"
 SHA = re.compile(r"[a-f0-9]{40}\Z")
-VERSION = re.compile(r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
+VERSION = re.compile(r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?\Z")
 ARCHIVE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}\Z")
 CI_WORKFLOW = ".github/workflows/ci.yml"
-CI_BRANCH = "release/2.0"
+CI_BRANCH = "release/3.0"
 CI_EVIDENCE_JOB = "Release evidence"
 READBACK_DELAYS = (1, 2, 4)
 CI_REQUIRED_JOBS = (
@@ -68,8 +68,12 @@ def revision(value):
 
 def version(value):
     if not isinstance(value, str) or not VERSION.fullmatch(value):
-        raise ReleaseError("version 必须是 vX.Y.Z 或 X.Y.Z 稳定版本")
+        raise ReleaseError("version 必须是 X.Y.Z 或 X.Y.Z-beta.N，可带 v 前缀")
     return "v" + value.removeprefix("v")
+
+
+def is_beta(target_version):
+    return VERSION.fullmatch(target_version)[4] is not None
 
 
 def positive_integer(value, field):
@@ -308,7 +312,7 @@ class GitHub:
     def create_release(self, target_version, sha, notes):
         return self.request("POST", f"{self.root}/releases", {
             "tag_name": target_version, "target_commitish": sha, "name": target_version,
-            "body": notes, "draft": True, "prerelease": False, "generate_release_notes": False,
+            "body": notes, "draft": True, "prerelease": is_beta(target_version), "generate_release_notes": False,
         })
 
     def publish_release(self, release):
@@ -316,7 +320,7 @@ class GitHub:
 
     def close_release_pr(self, sha):
         for pull in self.pages(f"{self.root}/commits/{sha}/pulls"):
-            if not pull.get("merged_at") or pull.get("base", {}).get("ref") != "release/2.0":
+            if not pull.get("merged_at") or pull.get("base", {}).get("ref") != "release/3.0":
                 continue
             labels = {label["name"] for label in pull.get("labels", [])}
             if "autorelease: pending" not in labels:
@@ -426,7 +430,7 @@ class GitHub:
                     or value.get("path") != CI_WORKFLOW or value.get("event") not in ("push", "workflow_dispatch")
                     or value.get("repository", {}).get("full_name", "").lower() != self.repo.lower()
                     or value.get("head_repository", {}).get("full_name", "").lower() != self.repo.lower()):
-                raise ReleaseError("CI 必须来自当前仓库 release/2.0 的精确 SHA 主干工作流")
+                raise ReleaseError("CI 必须来自当前仓库 release/3.0 的精确 SHA 主干工作流")
             if creating:
                 if value.get("status") != "in_progress" or value.get("conclusion") is not None:
                     raise ReleaseError("只能在正在执行的全量 CI 中创建证据")
@@ -560,7 +564,7 @@ class Coordinator:
         manifest = None
         incomplete = None
         if release is not None:
-            if release.get("tag_name") != target_version or type(release.get("draft")) is not bool or release.get("prerelease") is not False:
+            if release.get("tag_name") != target_version or type(release.get("draft")) is not bool or release.get("prerelease") is not is_beta(target_version):
                 raise ReleaseError("Release 的 tag/draft/prerelease 状态无效")
             assets = [asset for asset in self.github.assets(release) if asset.get("name") == ASSET_NAME]
             if len(assets) > 1:
@@ -589,7 +593,7 @@ class Coordinator:
 
     def ensure_main(self, sha):
         if not self.git.ancestor(sha, self.git.resolve(MAIN_REF)):
-            raise ReleaseError("候选提交必须已合入 release/2.0")
+            raise ReleaseError("候选提交必须已合入 release/3.0")
 
     def finish(self, sha):
         self.github.close_release_pr(self.git.release_commit(sha))
