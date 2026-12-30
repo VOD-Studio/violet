@@ -48,7 +48,10 @@ type CustomEmojiDTO struct {
 type MineDTO struct {
 	Owned     []CustomEmojiDTO `json:"owned"`
 	Favorited []CustomEmojiDTO `json:"favorited"`
+	// Limit 自传与收藏合计的上限，与创建、收藏时校验的是同一个配置。
+	Limit int `json:"limit"`
 }
+
 // AdminOwnerDTO 后台管理列表中的上传者读模型。
 type AdminOwnerDTO struct {
 	ID          string `json:"id"`
@@ -196,7 +199,11 @@ func (s *Service) ListMine(ctx context.Context, userID shared.ID) (MineDTO, erro
 	if err != nil {
 		return MineDTO{}, err
 	}
-	return MineDTO{Owned: toDTOs(owned), Favorited: toDTOs(favorited)}, nil
+	limit, err := s.quota.MaxPerUser(ctx)
+	if err != nil {
+		return MineDTO{}, err
+	}
+	return MineDTO{Owned: toDTOs(owned), Favorited: toDTOs(favorited), Limit: limit}, nil
 }
 
 // ListAll 分页列出全站未软删除的自定义表情（后台管理，跨 owner）。

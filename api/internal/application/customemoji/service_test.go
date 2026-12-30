@@ -501,6 +501,7 @@ func TestListMine_ReturnsOwnedAndFavorited(t *testing.T) {
 	assert.Equal(t, owned.ID, mine.Owned[0].ID)
 	require.Len(t, mine.Favorited, 1)
 	assert.Equal(t, favorited.ID, mine.Favorited[0].ID)
+	assert.Equal(t, 100, mine.Limit)
 }
 
 // TestAdminTakedown_CascadesToOwnerAndFavoriterViews 覆盖 issue-257 级联验收：
