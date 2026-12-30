@@ -11,6 +11,7 @@ import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { chatKeys } from "../api/keys";
+import { useCollectMessage } from "../api/message-tools";
 import { useChatMembers, useChatMessages, useDeleteChatMessage } from "../api/queries";
 import { useAppendDraft, useChatDraftField } from "../hooks/use-chat-draft";
 import { ChatMotionProvider, useTimelineMotion } from "../hooks/use-chat-motion";
@@ -271,7 +272,15 @@ export function ConversationPanel({
 		[conversation.id, currentUserID],
 	);
 	const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
-	const actions = useMemo<MessageActions>(() => ({ forward: setForwarding }), []);
+	const collect = useCollectMessage().mutate;
+	const saved = conversation.kind === "saved";
+	const actions = useMemo<MessageActions>(
+		() => ({
+			forward: setForwarding,
+			collect: saved ? undefined : (message) => collect(message),
+		}),
+		[saved, collect],
+	);
 	const appendDraft = useAppendDraft(conversation.id);
 	const [drafted, setDrafted] = useState(0);
 	const handleReedit = useCallback(

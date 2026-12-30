@@ -1,7 +1,18 @@
+import { useFavoriteCustomEmoji } from "@features/customemoji/api/queries";
 import { useReactionChoices } from "@features/emojis/ui/EmojiReactions";
 import { formatDateTime, formatTime } from "@shared/lib/date";
 import { cn } from "cn";
-import { Copy, Forward, type LucideIcon, Pencil, Reply, Trash2, Undo2 } from "lucide-react";
+import {
+	Copy,
+	Forward,
+	type LucideIcon,
+	Pencil,
+	Reply,
+	Smile,
+	Star,
+	Trash2,
+	Undo2,
+} from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
@@ -22,7 +33,7 @@ import {
 	type MessageMenuPosition,
 	placeMessageMenu,
 } from "../lib/message-menu-position";
-import { canForward } from "../lib/message-tools";
+import { canForward, emojiToSave } from "../lib/message-tools";
 import type { ChatMessage } from "../model/types";
 import { MessageReactionTray } from "./MessageReactionTray";
 import { MessageReadLabel } from "./MessageReaders";
@@ -140,6 +151,7 @@ export function MessageMenu({
 	});
 	const chatMotion = useChatMotion();
 	const actions = useMessageActions();
+	const emoji = emojiToSave(message);
 	/** 新加的回应从点的地方飞到消息上；再点一次是取消，不用飞。 */
 	const flyReaction = (id: string, element: HTMLElement) => {
 		const had = message.reactions?.some(
@@ -430,6 +442,15 @@ export function MessageMenu({
 							转发
 						</MenuItem>
 					)}
+					{actions?.collect && canForward(message) && (
+						<MenuItem
+							icon={Star}
+							onSelect={() => run(() => actions.collect?.(message))}
+						>
+							收藏
+						</MenuItem>
+					)}
+					{emoji && <SaveEmojiItem emojiID={emoji} run={run} />}
 					{onEdit && (
 						<MenuItem icon={Pencil} onSelect={() => run(onEdit)}>
 							编辑
@@ -449,5 +470,21 @@ export function MessageMenu({
 			)}
 		</div>,
 		host,
+	);
+}
+
+function SaveEmojiItem({ emojiID, run }: { emojiID: string; run: (action: () => void) => void }) {
+	const { mutateAsync } = useFavoriteCustomEmoji();
+	const save = () => {
+		// 点完菜单就收起来了，写在 mutate 里的回调不会执行；失败由 hook 提示
+		mutateAsync(emojiID).then(
+			() => toast.success("收进我的表情了"),
+			() => undefined,
+		);
+	};
+	return (
+		<MenuItem icon={Smile} onSelect={() => run(save)}>
+			收进我的表情
+		</MenuItem>
 	);
 }
