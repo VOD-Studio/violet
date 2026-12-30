@@ -913,7 +913,7 @@ func (s *Service) LeaveConversation(ctx context.Context, userID, conversationID 
 			return err
 		}
 	}
-	if err := s.repo.LeaveMember(domainchat.WithFederationActor(ctx, userID), conversationID, userID, now); err != nil {
+	if err := s.repo.LeaveMember(domainchat.WithFederationActor(ctx, userID), conversationID, userID, member.Role(), now); err != nil {
 		return err
 	}
 	leaverName := userToDTO(leaver).DisplayName

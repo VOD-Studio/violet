@@ -130,8 +130,8 @@ func TestChatFederationSidecarInterop(t *testing.T) {
 
 	guestRepo := NewChatRepository(b)
 	guestCtx := chat.WithFederationActor(ctx, guest)
-	require.NoError(t, guestRepo.LeaveMember(guestCtx, shared.MustParseID(privateRoom.LocalRoomID), guest, time.Now()))
-	require.NoError(t, guestRepo.LeaveMember(guestCtx, mirrorID, guest, time.Now()))
+	require.NoError(t, guestRepo.LeaveMember(guestCtx, shared.MustParseID(privateRoom.LocalRoomID), guest, chat.MemberMember, time.Now()))
+	require.NoError(t, guestRepo.LeaveMember(guestCtx, mirrorID, guest, chat.MemberMember, time.Now()))
 	guestAddress := guest.String() + "@site-b.example"
 	for _, localRoom := range []uuid.UUID{room, uuid.MustParse(dm.LocalRoomID)} {
 		require.Eventually(t, func() bool {

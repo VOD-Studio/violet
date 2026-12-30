@@ -321,7 +321,7 @@ func (s *Service) SetRoomRules(ctx context.Context, in SetRoomRulesInput) (Conve
 	if next == before {
 		return s.conversationDTO(ctx, conversation, in.UserID, true)
 	}
-	if err := rooms.SaveRules(ctx, conversation); err != nil {
+	if err := rooms.SaveRules(ctx, in.ConversationID, before, next); err != nil {
 		return ConversationDTO{}, err
 	}
 	var notes []string
@@ -464,17 +464,8 @@ func (s *Service) admitMember(ctx context.Context, conversation *domainchat.Conv
 	return s.announceMember(ctx, conversation, inviterID, invitee)
 }
 
-// joinRoom 把人存成房间成员，不能再加入的人除外。
+// joinRoom 把人存成房间成员，不能再加入的人由仓储拒绝。
 func (s *Service) joinRoom(ctx context.Context, conversationID, actorID, inviteeID domainshared.ID) error {
-	if s.rooms != nil {
-		banned, err := s.rooms.IsBanned(ctx, conversationID, inviteeID)
-		if err != nil {
-			return err
-		}
-		if banned {
-			return domainshared.Conflict("对方在不能再加入的名单里，先由房主或房管放行")
-		}
-	}
 	return s.repo.SaveMember(domainchat.WithFederationActor(ctx, actorID), mustMember(conversationID, inviteeID, domainchat.MemberMember, s.now()))
 }
 

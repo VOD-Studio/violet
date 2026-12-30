@@ -249,3 +249,89 @@ func TestChatPinnedConversationLimitIntegration(t *testing.T) {
 		require.Equal(t, 1, pinned, "同时置顶时只有最后一个名额")
 	}
 }
+
+// 服务层核对身份之后、写入之前，别人的操作可能已经生效；写入时要再守一次。
+func TestChatRoomLateWritesIntegration(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner, admin, member := preseedAuthor(t, db), preseedAuthor(t, db), preseedAuthor(t, db)
+	repo := NewChatRepository(db)
+	svc := appchat.NewService(repo, NewUserRepository(db), nil, &recordingChatNotifier{}, appchat.NoopPushSender{}, "", nil, nil, nil, nil, nil).WithRooms(repo)
+	newRoom := func(t *testing.T) shared.ID {
+		dto, err := svc.CreateConversation(ctx, appchat.CreateConversationInput{UserID: owner, Kind: chat.ConversationRoom, Title: "湖边", ParticipantIDs: []shared.ID{admin, member}})
+		require.NoError(t, err)
+		room, err := shared.ParseID(dto.ID)
+		require.NoError(t, err)
+		return room
+	}
+	remove := func(room shared.ID, ban bool) error {
+		return repo.RemoveMember(ctx, chat.RemoveMemberInput{ConversationID: room, UserID: member, ActorID: admin, Ban: ban, At: time.Now()})
+	}
+	requireOwner := func(t *testing.T, room, want shared.ID) {
+		conversation, err := repo.FindByIDForMember(ctx, room, want)
+		require.NoError(t, err)
+		assert.Equal(t, want, conversation.OwnerID())
+		row, err := repo.FindMember(ctx, room, want)
+		require.NoError(t, err)
+		assert.True(t, row.IsActive())
+		assert.Equal(t, chat.MemberOwner, row.Role())
+	}
+
+	t.Run("接手的人已被移出时不转让", func(t *testing.T) {
+		room := newRoom(t)
+		require.NoError(t, remove(room, false))
+		require.ErrorIs(t, repo.TransferOwnership(ctx, room, owner, member, time.Now()), chat.ErrMemberNotFound)
+		requireOwner(t, room, owner)
+	})
+
+	t.Run("刚接手的房主不会被移出、降级、禁言或直接离开", func(t *testing.T) {
+		room := newRoom(t)
+		require.NoError(t, repo.TransferOwnership(ctx, room, owner, member, time.Now()))
+		require.Error(t, remove(room, true))
+		require.Error(t, repo.SetMemberRole(ctx, room, member, chat.MemberAdmin))
+		require.Error(t, repo.SetMemberSilence(ctx, room, member, true, nil, ""))
+		require.Error(t, repo.LeaveMember(chat.WithFederationActor(ctx, member), room, member, chat.MemberMember, time.Now()))
+		requireOwner(t, room, member)
+		banned, err := repo.IsBanned(ctx, room, member)
+		require.NoError(t, err)
+		assert.False(t, banned)
+	})
+
+	t.Run("转让与移出同时发生时总有一位在场的房主", func(t *testing.T) {
+		for range 10 {
+			room := newRoom(t)
+			var wg sync.WaitGroup
+			var transferred error
+			wg.Go(func() { transferred = repo.TransferOwnership(ctx, room, owner, member, time.Now()) })
+			wg.Go(func() { _ = remove(room, false) })
+			wg.Wait()
+			if transferred == nil {
+				requireOwner(t, room, member)
+			} else {
+				requireOwner(t, room, owner)
+			}
+		}
+	})
+
+	t.Run("刚进名单的人加不回来，已经在里面的人身份不变", func(t *testing.T) {
+		room := newRoom(t)
+		join := func(user shared.ID) error {
+			row, err := chat.NewMember(room, user, chat.MemberMember, time.Now())
+			require.NoError(t, err)
+			return repo.SaveMember(chat.WithFederationActor(ctx, admin), row)
+		}
+		require.NoError(t, join(owner))
+		requireOwner(t, room, owner)
+		require.NoError(t, remove(room, true))
+		require.ErrorIs(t, join(member), chat.ErrMemberBanned)
+	})
+
+	t.Run("同时改不同的规则互不覆盖", func(t *testing.T) {
+		room := newRoom(t)
+		require.NoError(t, repo.SaveRules(ctx, room, chat.RoomRules{}, chat.RoomRules{OnlyAdminsSpeak: true}))
+		require.NoError(t, repo.SaveRules(ctx, room, chat.RoomRules{}, chat.RoomRules{SlowModeSeconds: 60}))
+		conversation, err := repo.FindByIDForMember(ctx, room, owner)
+		require.NoError(t, err)
+		assert.Equal(t, chat.RoomRules{OnlyAdminsSpeak: true, SlowModeSeconds: 60}, conversation.Rules())
+	})
+}

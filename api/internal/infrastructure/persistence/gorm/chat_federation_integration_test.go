@@ -85,7 +85,7 @@ func TestChatFederationAccountDeletionAfterLeaving(t *testing.T) {
 		FederationRoomID: "01J9Z8FORMERMEMBER@site-a.example", OwnerDomain: domain, Role: v1.FederationRoleOwner,
 	})
 	require.NoError(t, err)
-	require.NoError(t, rooms.LeaveMember(chat.WithFederationActor(ctx, formerMember), room.ID(), formerMember, time.Now()))
+	require.NoError(t, rooms.LeaveMember(chat.WithFederationActor(ctx, formerMember), room.ID(), formerMember, chat.MemberMember, time.Now()))
 
 	before, err := federation.Outbox(ctx, "", 50, 0)
 	require.NoError(t, err)

@@ -47,15 +47,22 @@ func idFromUUID(raw *uuid.UUID) *domainshared.ID {
 	return &id
 }
 
-func (r *ChatRepository) SaveRules(ctx context.Context, conversation *domainchat.Conversation) error {
-	rules := conversation.Rules()
+func (r *ChatRepository) SaveRules(ctx context.Context, conversationID domainshared.ID, before, next domainchat.RoomRules) error {
+	updates := map[string]any{}
+	if next.OnlyAdminsSpeak != before.OnlyAdminsSpeak {
+		updates["only_admins_speak"] = next.OnlyAdminsSpeak
+	}
+	if next.SlowModeSeconds != before.SlowModeSeconds {
+		updates["slow_mode_seconds"] = next.SlowModeSeconds
+	}
+	if next.JoinApproval != before.JoinApproval {
+		updates["join_approval"] = next.JoinApproval
+	}
+	if len(updates) == 0 {
+		return nil
+	}
 	return r.db.WithContext(ctx).Model(&model.ChatConversation{}).
-		Where("id = ?", conversation.ID().UUID()).
-		UpdateColumns(map[string]any{
-			"only_admins_speak": rules.OnlyAdminsSpeak,
-			"slow_mode_seconds": rules.SlowModeSeconds,
-			"join_approval":     rules.JoinApproval,
-		}).Error
+		Where("id = ?", conversationID.UUID()).UpdateColumns(updates).Error
 }
 
 func (r *ChatRepository) FindRemoved(ctx context.Context, conversationID, userID domainshared.ID) (*domainchat.Conversation, error) {
@@ -88,14 +95,10 @@ func (r *ChatRepository) DismissRemoved(ctx context.Context, conversationID, use
 func (r *ChatRepository) RemoveMember(ctx context.Context, in domainchat.RemoveMemberInput) error {
 	return r.withFederationActor(domainchat.WithFederationActor(ctx, in.ActorID), in.ConversationID.UUID(), func(db *gorm.DB) error {
 		return db.Transaction(func(tx *gorm.DB) error {
-			result := tx.Model(&model.ChatConversationMember{}).
-				Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", in.ConversationID.UUID(), in.UserID.UUID()).
-				Updates(map[string]any{"left_at": in.At, "removed": in.KeepReadable, "removed_by": in.ActorID.UUID(), "pinned_at": nil})
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected == 0 {
-				return domainchat.ErrMemberNotFound
+			if err := updateMember(tx, in.ConversationID, in.UserID, false, map[string]any{
+				"left_at": in.At, "removed": in.KeepReadable, "removed_by": in.ActorID.UUID(), "pinned_at": nil,
+			}); err != nil {
+				return err
 			}
 			if !in.Ban {
 				return nil

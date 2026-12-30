@@ -197,12 +197,20 @@ func (r *ChatRepository) FindMember(ctx context.Context, conversationID, userID 
 	return memberToDomain(row), nil
 }
 
-// SaveMember 新增或重新激活成员。
+// SaveMember 新增或重新激活成员，已经在里面的不变。
 func (r *ChatRepository) SaveMember(ctx context.Context, member *domainchat.Member) error {
 	po := memberToPO(member)
 	return r.withFederationActor(ctx, po.ConversationID, func(tx *gorm.DB) error {
+		var bans int64
+		if err := tx.Model(&model.ChatRoomBan{}).Where("conversation_id = ? AND user_id = ?", po.ConversationID, po.UserID).Count(&bans).Error; err != nil {
+			return err
+		}
+		if bans > 0 {
+			return domainchat.ErrMemberBanned
+		}
 		return tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "conversation_id"}, {Name: "user_id"}},
+			Where:   clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "chat_conversation_members.left_at IS NOT NULL"}}},
 			DoUpdates: clause.Assignments(map[string]any{
 				"role":       po.Role,
 				"joined_at":  po.JoinedAt,
@@ -216,19 +224,34 @@ func (r *ChatRepository) SaveMember(ctx context.Context, member *domainchat.Memb
 }
 
 // LeaveMember 标记成员离开。
-func (r *ChatRepository) LeaveMember(ctx context.Context, conversationID, userID domainshared.ID, now time.Time) error {
+func (r *ChatRepository) LeaveMember(ctx context.Context, conversationID, userID domainshared.ID, role domainchat.MemberRole, now time.Time) error {
 	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
-		result := tx.Model(&model.ChatConversationMember{}).
-			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
-			Update("left_at", now)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domainchat.ErrMemberNotFound
-		}
-		return nil
+		return updateMember(tx, conversationID, userID, role == domainchat.MemberOwner, map[string]any{"left_at": now})
 	})
+}
+
+// updateMember 改一位还在的成员。allowOwner 为 false 时不动房主：核对身份之后，他可能刚接手房间。
+func updateMember(tx *gorm.DB, conversationID, userID domainshared.ID, allowOwner bool, updates map[string]any) error {
+	member := func() *gorm.DB {
+		return tx.Model(&model.ChatConversationMember{}).
+			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID())
+	}
+	q := member()
+	if !allowOwner {
+		q = q.Where("role <> ?", string(domainchat.MemberOwner))
+	}
+	result := q.Updates(updates)
+	if result.Error != nil || result.RowsAffected > 0 {
+		return result.Error
+	}
+	var active int64
+	if err := member().Count(&active).Error; err != nil {
+		return err
+	}
+	if active > 0 {
+		return domainshared.Conflict("房主刚刚换了人，刷新后再试")
+	}
+	return domainchat.ErrMemberNotFound
 }
 
 func (r *ChatRepository) withFederationActor(ctx context.Context, room uuid.UUID, write func(*gorm.DB) error) error {
@@ -265,12 +288,8 @@ func (r *ChatRepository) TransferOwnership(ctx context.Context, conversationID, 
 			Update("role", string(domainchat.MemberAdmin)).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&model.ChatConversationMember{}).
-			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), nextOwnerID.UUID()).
-			Update("role", string(domainchat.MemberOwner)).Error; err != nil {
-			return err
-		}
-		return nil
+		// 会话那一行已经锁住；接手的人在这之前走了就整个撤回。
+		return updateMember(tx, conversationID, nextOwnerID, true, map[string]any{"role": string(domainchat.MemberOwner)})
 	})
 }
 
@@ -291,32 +310,14 @@ func (r *ChatRepository) SetMemberSilence(ctx context.Context, conversationID, u
 		updates["silenced_reason"] = reason
 	}
 	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
-		result := tx.Model(&model.ChatConversationMember{}).
-			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
-			Updates(updates)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domainchat.ErrMemberNotFound
-		}
-		return nil
+		return updateMember(tx, conversationID, userID, false, updates)
 	})
 }
 
 // SetMemberRole 更新成员的房间角色，并透传跨站治理操作者。
 func (r *ChatRepository) SetMemberRole(ctx context.Context, conversationID, userID domainshared.ID, role domainchat.MemberRole) error {
 	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
-		result := tx.Model(&model.ChatConversationMember{}).
-			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
-			Update("role", string(role))
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domainchat.ErrMemberNotFound
-		}
-		return nil
+		return updateMember(tx, conversationID, userID, false, map[string]any{"role": string(role)})
 	})
 }
 

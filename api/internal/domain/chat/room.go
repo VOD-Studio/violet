@@ -162,8 +162,8 @@ type RoomLog struct {
 
 // RoomRepository 房间治理的持久化端口。
 type RoomRepository interface {
-	// SaveRules 保存房间规则。
-	SaveRules(ctx context.Context, conversation *Conversation) error
+	// SaveRules 只写 next 相对 before 改了的规则，不盖掉别人同时改的。
+	SaveRules(ctx context.Context, conversationID shared.ID, before, next RoomRules) error
 	// FindRemoved 查找用户被移出、但还能翻旧消息的房间，返回值带 Removal。
 	FindRemoved(ctx context.Context, conversationID, userID shared.ID) (*Conversation, error)
 	// DismissRemoved 把被移出的房间从用户的列表拿掉，没有这样的房间时返回 ErrConversationNotFound。
