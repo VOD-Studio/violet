@@ -233,7 +233,7 @@ function MessageGroup({
 					})}
 				</Fragment>
 			))}
-			{!mine && (
+			{!mine && messages.some((message) => !message.is_deleted) && (
 				<div
 					data-chat-group-avatar=""
 					className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse"

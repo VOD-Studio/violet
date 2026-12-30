@@ -111,7 +111,7 @@ export function MessageEditComposer({
 				submitOnEnter={true}
 				compact={true}
 				layout="inline"
-				placeholder="编辑消息…"
+				placeholder="编辑消息"
 				onImagesChange={setImages}
 				onUploadingChange={setUploading}
 				mentionCandidates={mentionCandidates}

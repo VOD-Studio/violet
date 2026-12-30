@@ -77,13 +77,12 @@ for (const width of [1440, 390]) {
 			await more.press("Enter");
 			const menu = page.getByRole("menu");
 			await expect(menu).toBeVisible();
-			await expect(menu.getByRole("menuitem", { name: "编辑消息", exact: true })).toHaveCount(
+			await expect(menu.getByRole("menuitem", { name: "编辑", exact: true })).toHaveCount(
 				mine ? 1 : 0,
 			);
-			const items = menu.getByRole("menuitem");
-			await expect(items.first()).toBeFocused();
+			await expect(menu.getByRole("menuitem", { name: "回复", exact: true })).toBeFocused();
 			await page.keyboard.press("ArrowDown");
-			await expect(items.nth(1)).toBeFocused();
+			await expect(menu.getByRole("menuitem", { name: "复制", exact: true })).toBeFocused();
 			await page.keyboard.press("Escape");
 			await expect(more).toBeFocused();
 			await expect(menu).toHaveCount(0);
@@ -107,7 +106,7 @@ for (const width of [1440, 390]) {
 			await expect(more.locator("..")).toHaveCSS("opacity", "0");
 		}
 		await first.getByRole("button", { name: "消息操作", exact: true }).press("Enter");
-		await page.getByRole("menuitem", { name: "1 人已读", exact: true }).click();
+		await page.getByRole("menuitem", { name: /1 人读过$/ }).click();
 		const readers = page.getByRole("dialog", { name: "已读成员", exact: true });
 		await expect(readers).toBeVisible();
 		await readers.getByRole("button", { name: "提及 林间", exact: true }).click();
@@ -116,14 +115,14 @@ for (const width of [1440, 390]) {
 		await expect(composer).toContainText("@林间");
 		await first.hover();
 		await first.getByRole("button", { name: "消息操作", exact: true }).click();
-		await page.getByRole("menuitem", { name: "编辑消息", exact: true }).click();
+		await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
 		const editor = first.getByRole("textbox");
 		await expect(editor).toBeFocused();
 		await editor.press("Escape");
 		const peer = page.getByTestId("chat-message-m30");
 		await peer.hover();
 		await peer.getByRole("button", { name: "消息操作", exact: true }).click();
-		await page.getByRole("menuitem", { name: "回复消息", exact: true }).click();
+		await page.getByRole("menuitem", { name: "回复", exact: true }).click();
 		await expect(composer).toBeFocused();
 		if (width === 390) {
 			const session = await page.context().newCDPSession(page);

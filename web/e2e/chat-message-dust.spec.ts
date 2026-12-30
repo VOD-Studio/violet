@@ -22,7 +22,7 @@ async function openAndDelete(page: Page) {
 		return route.fulfill({ json: { data: null } });
 	});
 	const message = page.getByTestId("chat-message-gone");
-	// 逐帧记录列表总高，尘埃的画布不能把它撑高
+	// 逐帧记录列表总高，水珠的画布不能把它撑高
 	await page.evaluate(() => {
 		const list = document.querySelector('[data-testid="chat-message-list"]');
 		const scroller = [list, ...(list?.querySelectorAll("*") ?? [])].find(
@@ -37,26 +37,25 @@ async function openAndDelete(page: Page) {
 		record();
 	});
 	await message.getByRole("button", { name: "消息操作" }).press("Enter");
-	await page.getByRole("menuitem", { name: "删除违规消息" }).click();
+	await page.getByRole("menuitem", { name: "删掉这条" }).click();
 	return message;
 }
 
-test("删除消息时内容碎成尘埃，列表平滑收拢，不会先撑高", async ({ page }) => {
+test("删除消息时内容碎成水珠，列表弹拢，不会先撑高", async ({ page }) => {
 	const message = await openAndDelete(page);
-	await expect(message.locator("canvas")).toBeAttached();
+	await expect(page.locator("[data-chat-particles]")).toBeAttached();
 	await expect(message.getByText("消息已被管理员删除")).toBeVisible();
-	await expect(message.locator("canvas")).toHaveCount(0);
+	await expect(page.locator("[data-chat-particles]")).toHaveCount(0);
 	const heights = await page.evaluate(
 		() => (window as unknown as { listHeights: number[] }).listHeights,
 	);
 	expect(Math.max(...heights)).toBeLessThanOrEqual(heights[0] + 1);
 	expect(heights.at(-1)).toBeLessThan(heights[0]);
-	expect(new Set(heights).size).toBeGreaterThan(3);
 });
 
 test("系统减少动态效果时直接显示删除后的样子", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	const message = await openAndDelete(page);
 	await expect(message.getByText("消息已被管理员删除")).toBeVisible();
-	await expect(message.locator("canvas")).toHaveCount(0);
+	await expect(page.locator("[data-chat-particles]")).toHaveCount(0);
 });

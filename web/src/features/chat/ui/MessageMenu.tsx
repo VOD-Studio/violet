@@ -1,18 +1,8 @@
 import { useReactionChoices } from "@features/emojis/ui/EmojiReactions";
-import { formatDateTime } from "@shared/lib/date";
-import { iconProps } from "@violet/ui";
+import { formatDateTime, formatTime } from "@shared/lib/date";
 import { cn } from "cn";
-import {
-	CheckCheck,
-	Copy,
-	Ellipsis,
-	type LucideIcon,
-	Pencil,
-	Reply,
-	SmilePlus,
-	Trash2,
-} from "lucide-react";
-import { motion, useIsPresent, useReducedMotion } from "motion/react";
+import { Copy, type LucideIcon, Pencil, Reply, Trash2 } from "lucide-react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
 	type RefObject,
@@ -32,10 +22,13 @@ import {
 	placeMessageMenu,
 } from "../lib/message-menu-position";
 import type { ChatMessage } from "../model/types";
+import { MessageReactionTray } from "./MessageReactionTray";
 import { MessageReadLabel } from "./MessageReaders";
 
 const QUICK_REACTIONS = 7;
 const HOLE_RADIUS = 18;
+const STAMP =
+	"block rounded-full px-3 pt-1.5 pb-1 text-[13px] tabular-nums text-muted-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 
 /** 消息菜单的可用操作；省略的操作不显示。 */
 export interface MessageMenuProps {
@@ -78,6 +71,15 @@ function dimClipPath({ message, area }: Layout): string {
 	const r = Math.min(HOLE_RADIUS, width / 2, height / 2);
 	const hole = `M${x + r} ${y}h${width - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${height - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - width}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - height}a${r} ${r} 0 0 1 ${r} ${-r}z`;
 	return `path(evenodd, "M0 0H${area.width}V${area.height}H0Z${hole}")`;
+}
+
+/** 菜单从消息的方向弹出来：消息在菜单的哪一边，就以那一边为原点。 */
+function originOf(layout: Layout | null): string {
+	if (!layout) return "";
+	const { message, menu } = layout;
+	const x = Math.min(message.x + message.width, Math.max(message.x, menu.x + 95)) - menu.x;
+	const y = message.y + message.height / 2 - menu.y;
+	return `${Math.round(x)}px ${Math.round(y)}px`;
 }
 
 function MenuItem({
@@ -200,7 +202,7 @@ export function MessageMenu({
 		const target =
 			(picking && menuRef.current) ||
 			(focusReactions && trayRef.current?.querySelector("button")) ||
-			menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]') ||
+			menuRef.current?.querySelector<HTMLElement>(".v-water-menu__item") ||
 			menuRef.current;
 		target?.focus({ preventScroll: true });
 	}, [placed, focusReactions, picking]);
@@ -258,8 +260,8 @@ export function MessageMenu({
 				else if (quick.length && document.activeElement === items[0]) quick[0].focus();
 				else move(items, -1);
 			},
-			ArrowRight: () => inTray && move(quick, 1),
-			ArrowLeft: () => inTray && move(quick, -1),
+			ArrowRight: () => inTray && move(quick, mine ? -1 : 1),
+			ArrowLeft: () => inTray && move(quick, mine ? 1 : -1),
 			Home: () => (inTray ? quick : items)[0]?.focus(),
 			End: () => (inTray ? quick : items).at(-1)?.focus(),
 			Tab: () => (inTray || !quick.length ? items : quick)[0]?.focus(),
@@ -271,17 +273,45 @@ export function MessageMenu({
 		handler();
 	};
 
-	const time = formatDateTime(message.created_at, "long-minute");
+	const today = new Date(message.created_at).toDateString() === new Date().toDateString();
+	const stamp = (
+		<>
+			<time dateTime={message.created_at}>
+				{today
+					? formatTime(message.created_at)
+					: formatDateTime(message.created_at, "short-minute")}
+			</time>
+			{readStatus && (
+				<>
+					，<MessageReadLabel message={message} kind={readStatus} />
+				</>
+			)}
+		</>
+	);
 	const appear = {
-		initial: { opacity: 0, scale: reducedMotion ? 1 : 0.8 },
+		initial: { opacity: 0, scale: reducedMotion ? 1 : 0.12 },
 		animate: { opacity: 1, scale: 1 },
-		exit: { opacity: 0, scale: reducedMotion ? 1 : 0.9, transition: { duration: 0.12 } },
-		transition: { type: "spring", stiffness: 430, damping: 31 },
+		exit: {
+			opacity: 0,
+			scale: reducedMotion ? 1 : 0.12,
+			transition: {
+				type: "spring",
+				stiffness: 430,
+				damping: 40,
+				opacity: { duration: 0.14 },
+			},
+		},
+		transition: {
+			type: "spring",
+			stiffness: 330,
+			damping: 28,
+			opacity: { duration: 0.12, delay: 0.03 },
+		},
 	} as const;
 	const place = (position?: { x: number; y: number } | null) => ({
 		left: position?.x ?? 0,
 		top: position?.y ?? 0,
-		transformOrigin: mine ? "85% 0" : "15% 0",
+		transformOrigin: originOf(layout),
 		visibility: layout ? undefined : ("hidden" as const),
 	});
 
@@ -322,52 +352,22 @@ export function MessageMenu({
 				transition={{ duration: 0.16 }}
 				style={layout ? { clipPath: dimClipPath(layout) } : undefined}
 			/>
-			{canReact && !picking && (
-				<motion.div
-					{...appear}
-					ref={trayRef}
-					role="toolbar"
-					aria-label="常用回应"
-					className="absolute flex max-w-[calc(100%-1.25rem)] rounded-full bg-popover p-0.75 shadow-soft"
-					style={{
-						...place(layout?.tray),
-						transformOrigin: mine ? "85% 100%" : "15% 100%",
-					}}
-				>
-					{choices.recentItems.slice(0, QUICK_REACTIONS).map((item) => (
-						<button
-							key={item.id}
-							type="button"
-							aria-label={item.selected ? `${item.name}，已回应` : item.name}
-							aria-pressed={Boolean(item.selected)}
-							className={cn(
-								"grid size-11 min-w-0 shrink place-items-center rounded-full text-2xl transition-transform hover:scale-115 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none [&_img]:size-6.5 [&_img]:object-contain",
-								item.selected && "bg-primary/18",
-							)}
-							onClick={(event) => {
-								if (choices.add(item.id)) flyReaction(item.id, event.currentTarget);
-								onClose(true);
-							}}
-							tabIndex={-1}
-						>
-							<span aria-hidden="true">{item.content}</span>
-						</button>
-					))}
-					<button
-						type="button"
-						aria-label="更多表情"
-						className="grid size-11 min-w-0 shrink place-items-center rounded-full text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-						onClick={() => setPicking(true)}
-						tabIndex={-1}
-					>
-						{choices.recentItems.length ? (
-							<Ellipsis {...iconProps(20)} />
-						) : (
-							<SmilePlus {...iconProps(20)} />
-						)}
-					</button>
-				</motion.div>
-			)}
+			<AnimatePresence>
+				{canReact && !picking && present && (
+					<MessageReactionTray
+						key="tray"
+						ref={trayRef}
+						items={choices.recentItems.slice(0, QUICK_REACTIONS)}
+						mine={mine}
+						position={layout?.tray ?? null}
+						onPick={(item, element) => {
+							if (choices.add(item.id)) flyReaction(item.id, element);
+							onClose(true);
+						}}
+						onMore={() => setPicking(true)}
+					/>
+				)}
+			</AnimatePresence>
 			{picking ? (
 				<motion.div
 					{...appear}
@@ -392,37 +392,37 @@ export function MessageMenu({
 					className="v-water-menu absolute"
 					style={place(layout?.menu)}
 				>
-					<p className="px-3 pt-1.5 pb-1 text-[13px] tabular-nums text-muted-foreground">
-						<time dateTime={message.created_at}>{time}</time>
-						{readStatus && !onShowReaders && (
-							<span className="ml-2">
-								<MessageReadLabel message={message} kind={readStatus} />
-							</span>
-						)}
-					</p>
+					{readStatus && onShowReaders ? (
+						<button
+							type="button"
+							role="menuitem"
+							tabIndex={-1}
+							className={cn(STAMP, "w-full text-left hover:text-foreground")}
+							onClick={() => run(onShowReaders)}
+						>
+							{stamp}
+						</button>
+					) : (
+						<p className={STAMP}>{stamp}</p>
+					)}
 					{onReply && (
 						<MenuItem icon={Reply} onSelect={() => run(onReply)}>
-							回复消息
+							回复
 						</MenuItem>
 					)}
 					{message.type === "text" && message.content && (
 						<MenuItem icon={Copy} onSelect={() => run(() => void copy())}>
-							复制消息
+							复制
 						</MenuItem>
 					)}
 					{onEdit && (
 						<MenuItem icon={Pencil} onSelect={() => run(onEdit)}>
-							编辑消息
-						</MenuItem>
-					)}
-					{readStatus && onShowReaders && (
-						<MenuItem icon={CheckCheck} onSelect={() => run(onShowReaders)}>
-							<MessageReadLabel message={message} kind={readStatus} />
+							编辑
 						</MenuItem>
 					)}
 					{onDelete && (
 						<MenuItem danger icon={Trash2} onSelect={() => run(onDelete)}>
-							删除违规消息
+							删掉这条
 						</MenuItem>
 					)}
 				</motion.div>

@@ -2,12 +2,13 @@ import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
-import { Reply, TriangleAlert } from "lucide-react";
+import { Reply } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
 	type KeyboardEvent,
 	memo,
 	useCallback,
+	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -100,6 +101,9 @@ export interface MessageBubbleProps {
  * @remarks 代码块占用气泡可用宽度，普通文本保持内容宽度；
  * inline-size 容器不贡献内容固有宽度，必须同时约束消息列与正文。
  */
+/** 跳到一条消息时，过这么久才荡开水波，毫秒。 */
+const ARRIVE_MS = 360;
+
 export const MessageBubble = memo(function MessageBubble({
 	animateIn,
 	message: incoming,
@@ -136,6 +140,21 @@ export const MessageBubble = memo(function MessageBubble({
 		articleRef,
 	);
 	useLayoutEffect(() => holdSentPreviews(message), [message]);
+	const chatMotion = useChatMotion();
+	const lastEdit = useRef(message.edited_at);
+	useLayoutEffect(() => {
+		if (lastEdit.current === message.edited_at) return;
+		lastEdit.current = message.edited_at;
+		if (articleRef.current) chatMotion?.bump(articleRef.current);
+	}, [message.edited_at, chatMotion]);
+	useEffect(() => {
+		if (!highlighted) return;
+		// 等列表滚停再荡开，不然看不出是哪一条
+		const timer = window.setTimeout(() => {
+			if (articleRef.current) chatMotion?.pulse(articleRef.current);
+		}, ARRIVE_MS);
+		return () => window.clearTimeout(timer);
+	}, [highlighted, chatMotion]);
 	// 又来新消息时 animateIn 会变回 false，入场方式只看刚出现的那一刻
 	const [enter] = useState(() =>
 		!animateIn
@@ -206,7 +225,6 @@ export const MessageBubble = memo(function MessageBubble({
 		setMenuOpen(true);
 	};
 	const operable = !sending && !message.is_deleted && !editing;
-	const chatMotion = useChatMotion();
 	const gestures = useMessageGestures({
 		articleRef,
 		onSwipe: chatMotion?.swipe,
@@ -471,7 +489,8 @@ export const MessageBubble = memo(function MessageBubble({
 				: startsBlock
 					? "mt-1.75"
 					: "mt-0.75 [[data-chat-standalone]+&]:mt-2 [[data-chat-hung]+&]:mt-2.5"),
-		highlighted && "rounded-lg ring-2 ring-ring ring-offset-2 ring-offset-background",
+		highlighted &&
+			"motion-reduce:rounded-lg motion-reduce:ring-2 motion-reduce:ring-ring motion-reduce:ring-offset-2 motion-reduce:ring-offset-background",
 	);
 	const articleBody = (
 		<>
@@ -492,7 +511,7 @@ export const MessageBubble = memo(function MessageBubble({
 								: "max-w-[calc((100%-2.875rem)*0.78)] items-start",
 					)}
 				>
-					{!(nameInBubble && !editing) && sender}
+					{!(nameInBubble && !editing) && !message.is_deleted && sender}
 					<div
 						data-chat-message-body
 						className="relative min-w-0 max-w-full has-[.v-code-block]:w-full has-[kizuna-card]:w-full"
@@ -505,12 +524,9 @@ export const MessageBubble = memo(function MessageBubble({
 								onClose={() => setEditing(false)}
 							/>
 						) : message.is_deleted ? (
-							<div className="rounded-xl border border-dashed border-destructive/30 bg-destructive/5 px-3 py-2 text-xs italic text-muted-foreground">
-								<TriangleAlert
-									{...iconProps(14, "mr-1.5 inline text-destructive")}
-								/>
+							<p className="py-1.5 text-[13px] text-muted-foreground">
 								消息已被管理员删除
-							</div>
+							</p>
 						) : poll ? (
 							<BubbleShell {...shell}>
 								{nameInBubble && sender}

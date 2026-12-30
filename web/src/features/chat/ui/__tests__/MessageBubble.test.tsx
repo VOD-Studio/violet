@@ -410,7 +410,7 @@ describe("MessageBubble 消息编辑", () => {
 	it("自己的消息有编辑入口，他人消息没有", async () => {
 		renderBubble(textMessage());
 		await openMessageActions();
-		expect(screen.getByRole("menuitem", { name: "编辑消息" })).toBeTruthy();
+		expect(screen.getByRole("menuitem", { name: "编辑" })).toBeTruthy();
 		cleanup();
 
 		renderBubble(
@@ -419,7 +419,7 @@ describe("MessageBubble 消息编辑", () => {
 			}),
 		);
 		await openMessageActions();
-		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "编辑" })).toBeNull();
 	});
 
 	it("音乐与推文分享卡片不提供编辑入口", async () => {
@@ -437,7 +437,7 @@ describe("MessageBubble 消息编辑", () => {
 			}),
 		);
 		await openMessageActions();
-		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "编辑" })).toBeNull();
 		cleanup();
 
 		renderBubble(
@@ -448,14 +448,14 @@ describe("MessageBubble 消息编辑", () => {
 			}),
 		);
 		await openMessageActions();
-		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "编辑" })).toBeNull();
 	});
 
 	it("点击编辑进入内联编辑模式，Esc 退出还原气泡", async () => {
 		const { container } = renderBubble(textMessage());
 
 		await openMessageActions();
-		fireEvent.click(screen.getByRole("menuitem", { name: "编辑消息" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "编辑" }));
 		const editor = await screen.findByRole("textbox");
 		expect(screen.getByLabelText("保存编辑")).toBeTruthy();
 
@@ -469,7 +469,7 @@ describe("MessageBubble 消息编辑", () => {
 		renderBubble(textMessage());
 
 		await openMessageActions();
-		fireEvent.click(screen.getByRole("menuitem", { name: "编辑消息" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "编辑" }));
 		const editor = await screen.findByRole("textbox");
 		await waitFor(() => expect(document.activeElement).toBe(editor));
 
@@ -513,14 +513,14 @@ describe("MessageBubble 已读回执", () => {
 		renderBubble(receiptMessage());
 		expect(screen.getByRole("button", { name: "Bob读到这里" })).toBeTruthy();
 		await openMessageActions();
-		expect(screen.getByText("已读")).toBeTruthy();
+		expect(screen.getByText(/，已读/)).toBeTruthy();
 
 		cleanup();
 		receiptMocks.positions = [readTo("2026-08-25T07:30:00Z")];
 		renderBubble(receiptMessage());
 		expect(screen.queryByRole("button", { name: /读到这里/ })).toBeNull();
 		await openMessageActions();
-		expect(screen.getByText("未读")).toBeTruthy();
+		expect(screen.getByText(/，未读/)).toBeTruthy();
 	});
 
 	it("他人消息不显示谁读到了", async () => {
@@ -535,7 +535,7 @@ describe("MessageBubble 已读回执", () => {
 		receiptMocks.positions = [readTo("2026-08-25T08:30:00Z")];
 		renderBubble(receiptMessage(), () => {}, "room");
 		fireEvent.click(screen.getByRole("button", { name: "Bob读到这里" }));
-		expect(await screen.findByText("1 人已读")).toBeTruthy();
+		expect(await screen.findByText("1 人读过")).toBeTruthy();
 		expect(screen.getByText("Bob")).toBeTruthy();
 	});
 });
@@ -1154,9 +1154,7 @@ describe("MessageBubble 移动端消息操作", () => {
 		fireEvent.keyDown(article, { key: "r" });
 		expect(onReply).toHaveBeenCalledOnce();
 		fireEvent.keyDown(article, { key: "Enter" });
-		expect(document.activeElement).toBe(
-			await screen.findByRole("menuitem", { name: "回复消息" }),
-		);
+		expect(document.activeElement).toBe(await screen.findByRole("menuitem", { name: "回复" }));
 		fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
 		expect(document.activeElement).toBe(article);
 		await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());

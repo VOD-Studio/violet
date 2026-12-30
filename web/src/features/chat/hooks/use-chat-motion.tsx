@@ -14,6 +14,10 @@ import type { LakeWave } from "../ui/lake/lake-wave";
 /** 消息迟迟没有出现，就不再从那里飞，毫秒。 */
 const ORIGIN_TTL = 1000;
 
+/** 上一个会话离开后这么久以内出现的会话，算是换过来的，毫秒。 */
+const SWITCH_WINDOW = 1000;
+let leftAt = Number.NEGATIVE_INFINITY;
+
 /** 在湖面上落一滴，坐标是屏幕坐标。 */
 export type LakeDrop = LakeWave["drop"];
 
@@ -35,6 +39,9 @@ export interface ChatMotion {
 	react: TimelineMotion["react"];
 	/** 没有动效时直接调用 `done`。 */
 	retract: TimelineMotion["retract"];
+	bump: TimelineMotion["bump"];
+	/** 跳到这条消息：气泡抖一下，水面从它荡开。 */
+	pulse: TimelineMotion["pulse"];
 	/** 下一条自己的消息改从这里飞出，例如表情面板里被点的那一张。 */
 	launchFrom: (element: HTMLElement) => void;
 	/** 消息从输入框飞出时收到通知，`x` 是屏幕坐标；返回取消函数。 */
@@ -86,6 +93,7 @@ export function useTimelineMotion(
 				);
 			},
 			drop,
+			entering: performance.now() - leftAt < SWITCH_WINDOW,
 			onLaunch: (x) => {
 				for (const listener of listeners.current) listener(x);
 			},
@@ -93,6 +101,8 @@ export function useTimelineMotion(
 		motion.current = timeline;
 		return () => {
 			motion.current = null;
+			leftAt = performance.now();
+			timeline.leave();
 			timeline.dispose();
 		};
 	}, [viewportRef, drop]);
@@ -107,6 +117,8 @@ export function useTimelineMotion(
 				if (motion.current) motion.current.retract(bud, done);
 				else done();
 			},
+			bump: (article) => motion.current?.bump(article),
+			pulse: (article) => motion.current?.pulse(article),
 			launchFrom(element) {
 				origin.current = {
 					rect: element.getBoundingClientRect(),

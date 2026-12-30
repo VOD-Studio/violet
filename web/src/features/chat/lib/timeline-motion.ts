@@ -24,6 +24,12 @@ const BUD_OVERLAP = 5;
 /** 表情飞过来时，超过这么久没等到胶囊就作罢，毫秒。 */
 const FLIGHT_WAIT = 1500;
 
+/** 换会话时跟着浮上来的消息组数。 */
+const ENTERING_BLOCKS = 7;
+/** 连着换会话快过这个间隔，就不再播上一个会话的退场，毫秒。 */
+const FAST_SWITCH = 420;
+let lastLeave = Number.NEGATIVE_INFINITY;
+
 /** 挂在气泡下沿的一个回应。 */
 interface Bud {
 	element: HTMLElement;
@@ -90,6 +96,8 @@ export interface TimelineMotionOptions {
 	composer: () => DOMRect | null;
 	/** 在湖面上落一滴。 */
 	drop: (x: number, y: number, strength: number) => void;
+	/** 从另一个会话换过来的，第一次有消息时依次浮上来。 */
+	entering: boolean;
 	/** 自己的消息离开输入框时调用，`x` 为屏幕坐标。 */
 	onLaunch: (x: number) => void;
 }
@@ -106,6 +114,12 @@ export interface TimelineMotion {
 	react: (article: HTMLElement, key: string, from?: HTMLElement) => void;
 	/** 胶囊缩回气泡里，缩完调用 `done`。 */
 	retract: (bud: HTMLElement, done: () => void) => void;
+	/** 气泡压一下再弹回来，编辑保存后用。 */
+	bump: (article: HTMLElement) => void;
+	/** 跳到这条消息后：气泡抖一下，水面从它荡开。 */
+	pulse: (article: HTMLElement) => void;
+	/** 会话要换走了：留一份看得见的消息在原处淡出，`dispose` 之前、元素还在页面上时调用。 */
+	leave: () => void;
 	dispose: () => void;
 }
 
@@ -248,6 +262,7 @@ export function createTimelineMotion({
 	content,
 	composer,
 	drop,
+	entering,
 	onLaunch,
 }: TimelineMotionOptions): TimelineMotion {
 	const blocks = new Map<HTMLElement, Block>();
@@ -519,6 +534,34 @@ export function createTimelineMotion({
 		}, 60);
 	};
 
+	const veil = {
+		opacity: 1,
+		paint: () => {
+			content.style.opacity = veil.opacity > 0.995 ? "" : String(round(clamp(veil.opacity)));
+		},
+	};
+	/** 屏幕里最后几组依次从下面浮上来。 */
+	const enter = (top: number, view: number) => {
+		const visible = [...blocks.values()].filter(
+			(block) => block.top + block.element.offsetHeight + top > 0 && block.top + top < view,
+		);
+		visible
+			.slice(-ENTERING_BLOCKS)
+			.reverse()
+			.forEach((block, index) => {
+				springSet(block, "y", 34 + index * 5);
+				springTo(block, "y", 0, {
+					...MAKE_ROOM,
+					delay: 40 + index * 14,
+					onDone: settled,
+				});
+			});
+		if (window.innerWidth < 768) return;
+		springSet(veil, "opacity", 0);
+		springTo(veil, "opacity", 1, { stiffness: 300, damping: 34, delay: 50 });
+		veil.paint();
+	};
+
 	function sync() {
 		const fresh = collect();
 		const { next, boxes, sprouts } = measure();
@@ -588,6 +631,7 @@ export function createTimelineMotion({
 				if (bud !== flown) land(row, bud);
 			}
 		}
+		if (!started && rows.size > 0 && entering && !document.hidden) enter(top - scroll, view);
 		for (const block of blocks.values()) block.paint();
 		scrolled = scroll;
 		contentTop = top;
@@ -652,7 +696,78 @@ export function createTimelineMotion({
 			}
 			done();
 		},
+		bump(article) {
+			const row = rows.get(article);
+			if (!row) return;
+			springSet(row, "squash", 1.4);
+			springTo(row, "squash", 0, { stiffness: 170, damping: 7 });
+		},
+		pulse(article) {
+			const row = rows.get(article);
+			if (!row || prefersReducedMotion()) return;
+			const box = (row.bubble ?? article).getBoundingClientRect();
+			drop(box.left + box.width / 2, box.top + box.height / 2, 15);
+			springSet(row, "squash", 1.6);
+			springTo(row, "squash", 0, { stiffness: 170, damping: 7, velocity: -30 });
+		},
+		leave() {
+			const now = performance.now();
+			const fast = now - lastLeave < FAST_SWITCH;
+			lastLeave = now;
+			const host = viewport.closest<HTMLElement>("[data-chat-panel]")?.parentElement;
+			const frame = host?.offsetParent?.getBoundingClientRect();
+			if (!host || !frame || fast || !started) return;
+			if (document.hidden || prefersReducedMotion() || window.innerWidth < 768) return;
+			const area = viewport.getBoundingClientRect();
+			const inner = content.getBoundingClientRect();
+			const place = (element: HTMLElement, x: number, y: number, width: number) =>
+				Object.assign(element.style, {
+					position: "absolute",
+					left: `${round(x)}px`,
+					top: `${round(y)}px`,
+					width: `${round(width)}px`,
+					margin: "0",
+				});
+			const ghost = viewport.cloneNode(false) as HTMLElement;
+			const list = content.cloneNode(false) as HTMLElement;
+			for (const block of blocks.values()) {
+				const y = inner.top - area.top + block.top;
+				if (y > area.height || y + block.element.offsetHeight < 0) continue;
+				const copy = block.element.cloneNode(true) as HTMLElement;
+				place(copy, block.element.offsetLeft, block.top, block.element.offsetWidth);
+				for (const node of copy.querySelectorAll("[data-testid]")) {
+					node.removeAttribute("data-testid");
+				}
+				list.append(copy);
+			}
+			place(list, inner.left - area.left, inner.top - area.top, inner.width);
+			place(ghost, area.left - frame.left, area.top - frame.top, area.width);
+			list.style.height = `${round(inner.height)}px`;
+			ghost.style.height = `${round(area.height)}px`;
+			ghost.style.overflow = "hidden";
+			ghost.setAttribute("aria-hidden", "true");
+			ghost.removeAttribute("data-testid");
+			ghost.dataset.chatLeaving = "";
+			ghost.inert = true;
+			ghost.append(list);
+			// 排在前面，新的消息盖在它上面
+			host.prepend(ghost);
+			const fade = {
+				opacity: 1,
+				paint: () => {
+					ghost.style.opacity = String(round(clamp(fade.opacity)));
+					ghost.style.transform = `translateY(${round((1 - fade.opacity) * -18)}px)`;
+				},
+			};
+			springTo(fade, "opacity", 0, {
+				stiffness: 2000,
+				damping: 90,
+				onDone: () => ghost.remove(),
+			});
+		},
 		dispose() {
+			springStop(veil);
+			content.style.opacity = "";
 			for (const flyer of flyers) flyer.remove();
 			viewport.removeEventListener("scroll", onScroll);
 			observer?.disconnect();

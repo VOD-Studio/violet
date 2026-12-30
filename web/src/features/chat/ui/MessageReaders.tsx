@@ -76,7 +76,7 @@ export function MessageReadLabel({
 	kind: "direct" | "group";
 }) {
 	const count = useMessageReaders(message).length;
-	return kind === "group" ? `${count} 人已读` : count > 0 ? "已读" : "未读";
+	return kind === "group" ? `${count} 人读过` : count > 0 ? "已读" : "未读";
 }
 
 function ReaderMark({ user }: { user: ChatUser }) {
@@ -181,7 +181,7 @@ export function MessageReaderMarks({
 				}}
 			>
 				<p className="px-2 pt-1 pb-1.5 text-sm font-semibold text-foreground">
-					{readers.length > 0 ? `${readers.length} 人已读` : "还没有人读到"}
+					{readers.length > 0 ? `${readers.length} 人读过` : "还没有人读到"}
 				</p>
 				<ul className="max-h-60 overflow-y-auto">
 					{readers.map(({ user, read_at }) => (

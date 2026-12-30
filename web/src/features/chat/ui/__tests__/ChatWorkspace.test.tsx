@@ -341,6 +341,7 @@ vi.mock("../api/queries", () => ({
 	useChatReadPositions: () => ({ data: mockPositions }),
 }));
 
+import { ChatAvatar } from "../ChatAvatar";
 import { ChatWorkspace } from "../ChatWorkspace";
 import { ConversationPanel } from "../ConversationPanel";
 
@@ -649,10 +650,17 @@ describe("ChatWorkspace", () => {
 	});
 
 	it("聊天用户头像链接到对应的公开个人主页", () => {
-		render(<ChatWorkspace />, { wrapper: createWrapper() });
-
-		const profileLinks = screen.getAllByRole("link", { name: "dfy 的个人主页" });
-		expect(profileLinks[0]?.getAttribute("href")).toBe("/users/dfy");
+		render(
+			<ChatAvatar
+				user={{ id: "u_dfy", username: "dfy", display_name: "dfy", avatar_url: "" }}
+			/>,
+			{
+				wrapper: createWrapper(),
+			},
+		);
+		expect(screen.getByRole("link", { name: "dfy 的个人主页" }).getAttribute("href")).toBe(
+			"/users/dfy",
+		);
 	});
 
 	function renderRoom() {
@@ -889,7 +897,7 @@ describe("ChatWorkspace", () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
 		fireEvent.click(screen.getByRole("button", { name: "消息操作" }));
-		fireEvent.click(await screen.findByRole("menuitem", { name: "回复消息" }));
+		fireEvent.click(await screen.findByRole("menuitem", { name: "回复" }));
 		await screen.findByRole("button", { name: "取消回复" });
 		fireEvent.input(screen.getByRole("textbox", { name: "消息内容" }), {
 			target: { textContent: "这是回复" },
@@ -1149,7 +1157,7 @@ describe("ChatWorkspace", () => {
 	it("返回列表再进入会话仍保留未发送正文与引用", async () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 		fireEvent.click(screen.getByRole("button", { name: "消息操作" }));
-		fireEvent.click(await screen.findByRole("menuitem", { name: "回复消息" }));
+		fireEvent.click(await screen.findByRole("menuitem", { name: "回复" }));
 		await screen.findByRole("button", { name: "取消回复" });
 		const editor = screen.getByRole("textbox", { name: "消息内容" });
 		editor.textContent = "尚未发送的草稿";
@@ -1212,7 +1220,7 @@ describe("ChatWorkspace", () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
 		expect(screen.getByTestId("chat-load-older-sentinel")).toBeTruthy();
-		expect(screen.getByText("加载更早的消息…")).toBeTruthy();
+		expect(screen.getByText("正在加载更早的消息")).toBeTruthy();
 	});
 
 	it("历史读完后按消息日期显示分隔，不把建群日期当作消息日期", () => {
