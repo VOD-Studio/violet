@@ -224,6 +224,22 @@
 	background-image: url("./bg-drops-dark.webp");
 }
 
+/* 画不出动画时，让静止图极慢地飘。湖面的静止图是平铺的水线，不飘。 */
+@media (prefers-reduced-motion: no-preference) {
+	.chat-lake-scene[data-flat]:not(.chat-lake-scene-lake, .chat-lake-scene-plain) {
+		animation: chat-lake-drift 52s ease-in-out infinite alternate;
+	}
+
+	@keyframes chat-lake-drift {
+		from {
+			transform: scale(1.03);
+		}
+		to {
+			transform: translate(-26px, 14px) scale(1.06);
+		}
+	}
+}
+
 /* 不支持 WebGL 时代替水波的一圈光，只动 transform 和 opacity。 */
 .chat-lake-ring {
 	position: absolute;

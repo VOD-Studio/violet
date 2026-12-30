@@ -1155,7 +1155,7 @@ describe("ChatWorkspace", () => {
 		editor.textContent = "尚未发送的草稿";
 		fireEvent.input(editor);
 		fireEvent.click(screen.getByRole("button", { name: "返回会话列表" }));
-		fireEvent.click(screen.getByRole("button", { name: "dfy" }));
+		fireEvent.click(screen.getByRole("button", { name: "dfy，有未发出的草稿" }));
 
 		expect(screen.getByRole("textbox", { name: "消息内容" }).textContent).toBe(
 			"尚未发送的草稿",
@@ -1187,7 +1187,7 @@ describe("ChatWorkspace", () => {
 			});
 		});
 		await act(async () => {
-			fireEvent.click(screen.getByRole("button", { name: "dfy" }));
+			fireEvent.click(screen.getByRole("button", { name: "dfy，有未发出的草稿" }));
 		});
 		await waitFor(() => {
 			const image = screen
