@@ -13,6 +13,7 @@ Status: accepted（2026-08-31）
 - 成员是否读过消息 M = 其水位不早于 M（比较口径与未读计数完全一致：创建时间在前，或同时刻但消息 ID 不大于水位 ID，见 `MemberReadState.Covers`）。
 - 私聊中自己发送的每条消息带「已读/未读」状态；房间中按聚合计数显示「N 人已读」（不计发送者本人），名单经 `GET /conversations/{id}/messages/{messageId}/readers` 按需查询，仅发送者可见。
 - 阅读位置推进时向其他有效成员广播 `read.advanced` 事件，复用聊天事件表与 SSE 断线补发；重复标记同一位置不广播。
+- `GET /conversations/{id}/read-positions` 向会话成员返回全部有效成员的阅读位置；`read.advanced` 事件带同样的水位（消息 ID、消息创建时间与标记时间）。客户端据此自行推导每条消息的阅读状态，不必为已读变化重拉消息页。
 - 回执对称可见，不提供关闭开关。
 
 ## 理由

@@ -204,8 +204,23 @@ func (j *CleanupJob) CleanExpiredDrawPresets(ctx context.Context) (int64, error)
 	return res.RowsAffected, nil
 }
 
+// chatEventRetention 是聊天事件的保留时长。事件只用于断线重连补发，
+// 离开更久的客户端重连时会全量刷新，不依赖它。
+const chatEventRetention = 7 * 24 * time.Hour
+
+// CleanExpiredChatEvents 清理超过保留时长的聊天事件；每条消息会为每个成员写一行，不清理会一直增长。
+func (j *CleanupJob) CleanExpiredChatEvents(ctx context.Context) (int64, error) {
+	res := j.db.WithContext(ctx).
+		Where("created_at < ?", time.Now().UTC().Add(-chatEventRetention)).
+		Delete(&model.ChatEvent{})
+	if res.Error != nil {
+		return 0, fmt.Errorf("清理过期聊天事件失败: %w", res.Error)
+	}
+	return res.RowsAffected, nil
+}
+
 // Start 启动后台定时清理任务
-// 每 1 小时清理过期会话和孤立临时文件
+// 每 1 小时清理过期会话、孤立临时文件、过期抽签预设和过期聊天事件
 // 每 24 小时物理删除已软删超过 7 天的文件
 // 通过 ctx 取消时优雅退出
 func (j *CleanupJob) Start(ctx context.Context) {
@@ -232,7 +247,7 @@ func (j *CleanupJob) Start(ctx context.Context) {
 	}
 }
 
-// runHourly 执行每小时清理：过期会话 + 孤立临时文件
+// runHourly 执行每小时清理：过期会话、孤立临时文件、过期抽签预设与聊天事件
 func (j *CleanupJob) runHourly(ctx context.Context) {
 	sessions, err := j.CleanExpiredSessions(ctx)
 	if err != nil {
@@ -253,6 +268,13 @@ func (j *CleanupJob) runHourly(ctx context.Context) {
 		log.Printf("清理任务: 清理过期抽签预设出错: %v", err)
 	} else if presets > 0 {
 		log.Printf("清理任务: 清理了 %d 条过期抽签预设", presets)
+	}
+
+	events, err := j.CleanExpiredChatEvents(ctx)
+	if err != nil {
+		log.Printf("清理任务: 清理过期聊天事件出错: %v", err)
+	} else if events > 0 {
+		log.Printf("清理任务: 清理了 %d 条过期聊天事件", events)
 	}
 }
 
