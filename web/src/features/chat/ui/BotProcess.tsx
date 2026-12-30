@@ -212,7 +212,7 @@ function TerminalGlimpse({ children }: { children: ReactNode }) {
 			<div className="min-h-17 shrink-0">{children}</div>
 			<span
 				aria-hidden="true"
-				className="absolute inset-x-0 top-0 h-6.5 bg-linear-to-b from-[#0E2A35] from-30% to-transparent"
+				className="absolute inset-x-0 top-0 h-6.5 bg-linear-to-b from-(--ag-term) from-30% to-transparent"
 			/>
 		</TerminalBlock>
 	);
@@ -227,14 +227,14 @@ function DiffGlimpse({ step }: { step: BotStep }) {
 	const lines = file.diff?.replace(/\n+$/, "").split("\n") ?? [];
 	return (
 		<TerminalGlimpse>
-			<p className="truncate text-[#8FB4C3]">{file.path}</p>
+			<p className="truncate text-(--ag-term-dim)">{file.path}</p>
 			{lines.slice(-GLIMPSE_LINES).map((line, index) => (
 				<p
 					key={index}
 					className={cn(
 						"min-h-[1lh] truncate whitespace-pre",
-						line[0] === "+" && "text-[#9BD9A8]",
-						line[0] === "-" && "text-[#FF9C8A]",
+						line[0] === "+" && "text-(--ag-term-good)",
+						line[0] === "-" && "text-(--ag-term-bad)",
 					)}
 				>
 					{line}

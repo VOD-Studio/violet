@@ -32,6 +32,29 @@
 	--lake: #0a212b;
 }
 
+/* 终端、示意地图和唱片的颜色，深浅色主题里一样。 */
+.chat-lake {
+	--ag-term: #0e2a35;
+	--ag-term-ink: #cfe3ea;
+	--ag-term-dim: #8fb4c3;
+	--ag-term-prompt: #6ccbe4;
+	--ag-term-good: #9bd9a8;
+	--ag-term-bad: #ff9c8a;
+	--ag-map-grass: #ddecc5;
+	--ag-map-lake: #9cc7d6;
+	--ag-map-sand: #f7e3c0;
+	--ag-map-sea: #a9cfdd;
+	--ag-map-field: #cde3da;
+	--ag-map-wood: #8db66f;
+	--ag-map-town: #e3e9ec;
+	--ag-map-brick: #f0be8e;
+	--ag-map-pin: #d43f29;
+	--ag-record: #17394b;
+	--ag-record-groove: #2a5a70;
+	--ag-image-shade: #00000073;
+	--ag-on-image: #fff;
+}
+
 .chat-lake {
 	--lake-sheet: #fff;
 	--lake-pop: #fff;

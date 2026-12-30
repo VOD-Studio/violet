@@ -18,7 +18,7 @@ export function TerminalBlock({
 	return (
 		<div
 			className={cn(
-				"overflow-hidden rounded-[13px] bg-[#0E2A35] px-3.25 py-2.5 font-mono text-[12.5px] leading-[1.65] text-[#CFE3EA]",
+				"overflow-hidden rounded-[13px] bg-(--ag-term) px-3.25 py-2.5 font-mono text-[12.5px] leading-[1.65] text-(--ag-term-ink)",
 				className,
 			)}
 		>
@@ -41,7 +41,7 @@ export function TerminalLines({ command, lines = [], clip = false }: TerminalLin
 		<>
 			{command && (
 				<p className={wrap}>
-					<span className="text-[#6CCBE4]">$</span> {command}
+					<span className="text-(--ag-term-prompt)">$</span> {command}
 				</p>
 			)}
 			{lines.map((line, index) => (
@@ -50,8 +50,8 @@ export function TerminalLines({ command, lines = [], clip = false }: TerminalLin
 					className={cn(
 						wrap,
 						"min-h-[1lh]",
-						BAD.test(line) && "text-[#FF9C8A]",
-						GOOD.test(line) && "text-[#9BD9A8]",
+						BAD.test(line) && "text-(--ag-term-bad)",
+						GOOD.test(line) && "text-(--ag-term-good)",
 					)}
 				>
 					{line}
@@ -78,7 +78,7 @@ export function AgentTerminal({ command, lines, omitted, onMore }: AgentTerminal
 		<div>
 			<TerminalBlock>
 				{!onMore && omitted > 0 && (
-					<p className="text-[#8FB4C3]">前面还有 {omitted} 行没有留下</p>
+					<p className="text-(--ag-term-dim)">前面还有 {omitted} 行没有留下</p>
 				)}
 				<TerminalLines command={command} lines={shown} />
 			</TerminalBlock>

@@ -34,10 +34,10 @@ const SHAPES: Record<BotPick["kind"], string> = {
 
 /** 陆地和水面的颜色与岸线，按名称取一种，同一个地方总是同一张。 */
 const MAPS = [
-	["#DDECC5", "#9CC7D6", "M0 0h34q14 34-6 90H0z"],
-	["#F7E3C0", "#A9CFDD", "M0 58q40-20 90 2v30H0z"],
-	["#CDE3DA", "#8DB66F", "M90 0v90H40Q56 40 90 0z"],
-	["#E3E9EC", "#F0BE8E", "M0 0h90v30Q40 46 0 26z"],
+	["fill-(--ag-map-grass)", "fill-(--ag-map-lake)", "M0 0h34q14 34-6 90H0z"],
+	["fill-(--ag-map-sand)", "fill-(--ag-map-sea)", "M0 58q40-20 90 2v30H0z"],
+	["fill-(--ag-map-field)", "fill-(--ag-map-wood)", "M90 0v90H40Q56 40 90 0z"],
+	["fill-(--ag-map-town)", "fill-(--ag-map-brick)", "M0 0h90v30Q40 46 0 26z"],
 ];
 
 /** 没有封面的地点：一小块示意地图，不代表真实位置。 */
@@ -45,14 +45,18 @@ function MapPicture({ name }: { name: string }) {
 	const [land, water, shore] = MAPS[[...name].length % MAPS.length];
 	return (
 		<svg viewBox="0 0 90 90" aria-hidden="true" className="absolute inset-0 size-full">
-			<rect width="90" height="90" fill={land} />
-			<path fill={water} d={shore} />
-			<path d="M-4 70Q30 52 52 66T94 40" stroke="#fff" strokeWidth="5" fill="none" />
+			<rect width="90" height="90" className={land} />
+			<path className={water} d={shore} />
 			<path
-				fill="#D43F29"
+				d="M-4 70Q30 52 52 66T94 40"
+				strokeWidth="5"
+				className="fill-none stroke-(--ag-on-image)"
+			/>
+			<path
+				className="fill-(--ag-map-pin)"
 				d="M50 22a13 13 0 0 1 13 13c0 9-13 21-13 21S37 44 37 35a13 13 0 0 1 13-13z"
 			/>
-			<circle cx="50" cy="35" r="5" fill="#fff" />
+			<circle cx="50" cy="35" r="5" className="fill-(--ag-on-image)" />
 		</svg>
 	);
 }
@@ -61,9 +65,15 @@ function MapPicture({ name }: { name: string }) {
 function Record() {
 	return (
 		<svg viewBox="0 0 90 90" aria-hidden="true" className="absolute inset-0 size-full">
-			<circle cx="45" cy="45" r="45" fill="#17394B" />
+			<circle cx="45" cy="45" r="45" className="fill-(--ag-record)" />
 			{[37, 31, 25].map((r) => (
-				<circle key={r} cx="45" cy="45" r={r} fill="none" stroke="#2A5A70" />
+				<circle
+					key={r}
+					cx="45"
+					cy="45"
+					r={r}
+					className="fill-none stroke-(--ag-record-groove)"
+				/>
 			))}
 			<circle cx="45" cy="45" r="19" className="fill-(--tone)" />
 		</svg>
@@ -102,7 +112,7 @@ export function PickThing({ pick }: { pick: BotPick }) {
 				<span className="absolute size-5 rounded-full bg-(--lake-bubble)" />
 			)}
 			{kind === "video" && image && (
-				<span className="absolute grid size-9 place-items-center rounded-full bg-black/45 text-white">
+				<span className="absolute grid size-9 place-items-center rounded-full bg-(--ag-image-shade) text-(--ag-on-image)">
 					<Play {...iconProps(18, "fill-current")} aria-hidden />
 				</span>
 			)}
