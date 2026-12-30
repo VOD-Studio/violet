@@ -11,6 +11,7 @@ import (
 	appchat "violet-api/internal/application/chat"
 	"violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func TestChatRoomManagementIntegration(t *testing.T) {
@@ -99,6 +100,11 @@ func TestChatRoomManagementIntegration(t *testing.T) {
 		assert.ErrorIs(t, err, chat.ErrConversationNotFound)
 		_, err = svc.InviteMember(ctx, member, room, guest)
 		require.NoError(t, err)
+		ban := model.ChatRoomBan{ConversationID: room.UUID(), UserID: guest.UUID(), BannedBy: new(owner.UUID()), CreatedAt: now}
+		require.NoError(t, db.Create(&ban).Error)
+		assert.Error(t, svc.DecideJoinRequest(ctx, admin, room, guest, true))
+		assert.Len(t, management().JoinRequests, 1, "没加入成功时申请还在")
+		require.NoError(t, svc.UnbanMember(ctx, admin, room, guest))
 		require.NoError(t, svc.DecideJoinRequest(ctx, admin, room, guest, true))
 		_, err = svc.GetConversation(ctx, guest, room)
 		require.NoError(t, err)
