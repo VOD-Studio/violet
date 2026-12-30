@@ -209,6 +209,7 @@ services:
 
   kizuna:
     profiles: [kizuna]
+    # Kizuna v0.4.1 (linux/amd64, linux/arm64)
     image: ghcr.io/vod-studio/kizuna@sha256:f8b113af73cf2af804b105c05a9cc933ec3bbdcad387e0b2c7e92d770e2b96f2
     container_name: violet-kizuna
     restart: always
