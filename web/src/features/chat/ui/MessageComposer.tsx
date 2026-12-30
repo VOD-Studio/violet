@@ -1,6 +1,6 @@
-import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
-import { Button, iconProps, Segmented } from "@violet/ui";
-import { FileText, ImagePlay, Images, Mic, Music, Reply, Send, X } from "lucide-react";
+import { Button, Segmented } from "@violet/ui";
+import { cn } from "cn";
+import { ArrowUp, FileText, ImagePlay, Mic, Music } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFileDrop } from "../hooks/use-file-drop";
@@ -11,11 +11,14 @@ import { scatter } from "../lib/particles";
 import { ChatRichInput } from "./ChatRichInput";
 import { ComposerAttachments } from "./ComposerAttachments";
 import { ComposerFiles } from "./ComposerFiles";
+import { COMPOSER_DOCK } from "./ComposerGate";
+import { ComposerReply } from "./ComposerReply";
 import { FileDropOverlay } from "./FileDropOverlay";
+import { ComposerSkin } from "./lake/ComposerSkin";
 import { ShareMusicDialog } from "./ShareMusicDialog";
 import { VoiceHoldButton, VoiceRecorderBar } from "./VoiceRecorder";
 
-/** 回复预览与输入栏共用一张纸面。 */
+/** 输入栏：回复、待发的文件和文字在同一块底上，右端的圆钮录音或发送。 */
 export interface MessageComposerProps extends UseMessageComposerOptions {
 	/** 当前会话的展示名，用于群聊和私信输入提示。 */
 	conversationTitle?: string;
@@ -101,82 +104,45 @@ export function MessageComposer({
 				event.stopPropagation();
 				composer.addFiles(files);
 			}}
-			className="flex max-h-[50%] min-h-0 shrink-0 flex-col px-(--chat-gutter) pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:pb-3"
+			className={cn("flex max-h-[50%] min-h-0 flex-col", COMPOSER_DOCK)}
 		>
 			<div className="relative mx-auto flex min-h-0 w-full max-w-205 flex-col">
-				<div className="-m-1 min-h-0 overflow-y-auto p-1">
+				<ComposerSkin split={sends || recording} />
+				<div
+					className="relative -m-1 min-h-0 overflow-y-auto p-1"
+					onScrollCapture={(event) => {
+						// 文字滚上去以后，上沿淡出
+						const target = event.target;
+						if (target instanceof HTMLElement && target.role === "textbox") {
+							target.toggleAttribute("data-scrolled", target.scrollTop > 2);
+						}
+					}}
+				>
 					<ChatRichInput
-						inputClassName="min-h-10 py-2 text-[15px] leading-6"
+						className="min-h-13.5 rounded-none bg-transparent! p-0 shadow-none!"
+						inputClassName="my-1.5 min-h-10.5 max-h-38.5 [scrollbar-width:none] px-1 py-2.5 text-base leading-5.5 data-scrolled:mask-t-from-[calc(100%-14px)] md:text-[15px]"
+						emojiButtonClassName="size-10.5 rounded-full text-muted-foreground [&_svg]:size-6"
 						inlineHeader={
-							<>
-								{(replyTarget || composer.canChooseImageSendMode) && (
-									<div className="divide-y divide-border border-b border-border">
-										{replyTarget && (
-											<div className="flex items-center gap-2 px-3 py-1.5">
-												<Reply className="size-3.5 shrink-0 text-muted-foreground" />
-												<div className="flex min-w-0 flex-1 items-baseline gap-2 text-xs">
-													<span className="max-w-1/2 shrink-0 truncate font-semibold text-primary">
-														回复{" "}
-														{replyTarget.sender.display_name ||
-															replyTarget.sender.username}
-													</span>
-													<span className="truncate text-muted-foreground">
-														{stripPlaceholdersForPreview(
-															replyTarget.content ?? "",
-															replyTarget.mentions,
-														).trim() ||
-															(replyTarget.type === "image"
-																? "图片消息"
-																: replyTarget.type === "video"
-																	? "视频消息"
-																	: replyTarget.type === "voice"
-																		? "语音消息"
-																		: replyTarget.type ===
-																				"file"
-																			? replyTarget.media?.[0]
-																					?.name ||
-																				"文件消息"
-																			: replyTarget.type ===
-																					"music_share"
-																				? replyTarget
-																						.music_share
-																						?.title
-																					? `歌曲：${replyTarget.music_share.title}`
-																					: "音乐分享"
-																				: "文本消息")}
-													</span>
-												</div>
-												<Button
-													aria-label="取消回复"
-													iconOnly
-													onClick={onCancelReply}
-													size="sm"
-													variant="ghost"
-												>
-													<X {...iconProps(14)} />
-												</Button>
-											</div>
-										)}
-										{composer.canChooseImageSendMode && (
-											<div className="flex items-center justify-between gap-2 px-3 py-1.5">
-												<div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-													<Images className="size-3.5 shrink-0" />
-													<span className="truncate">
-														已选 {composer.imageCount} 张图片
-													</span>
-												</div>
-												<Segmented
-													aria-label="多图发送方式"
-													size="sm"
-													value={composer.imageSendMode}
-													onValueChange={composer.setImageSendMode}
-													segments={[
-														{ value: "merged", label: "合并发送" },
-														{ value: "separate", label: "单独发送" },
-													]}
-												/>
-											</div>
-										)}
+							// 右边是圆钮的位置，底在那里已经断开
+							<div className="me-15">
+								{replyTarget && (
+									<ComposerReply message={replyTarget} onCancel={onCancelReply} />
+								)}
+								{composer.canChooseImageSendMode && (
+									<div className="flex items-center justify-between gap-2 pt-2.5 ps-4.5 pe-3">
+										<span className="min-w-0 truncate text-sm text-muted-foreground">
+											已选 {composer.imageCount} 张图片
+										</span>
+										<Segmented
+											aria-label="多图发送方式"
+											size="sm"
+											value={composer.imageSendMode}
+											onValueChange={composer.setImageSendMode}
+											segments={[
+												{ value: "merged", label: "合并发送" },
+												{ value: "separate", label: "单独发送" },
+											]}
+										/>
 									</div>
 								)}
 								{composer.files.length > 0 && (
@@ -185,7 +151,7 @@ export function MessageComposer({
 										onRemove={composer.removeFile}
 									/>
 								)}
-							</>
+							</div>
 						}
 						ref={composer.editorRef}
 						value={composer.content}
@@ -225,27 +191,29 @@ export function MessageComposer({
 						}
 						renderInlineActions={({ emojiPicker }) => ({
 							start: (
-								<ComposerAttachments
-									items={[
-										{
-											icon: ImagePlay,
-											label: "图片和视频",
-											onSelect: () => mediaInputRef.current?.click(),
-										},
-										{
-											icon: FileText,
-											label: "文件",
-											onSelect: () => fileInputRef.current?.click(),
-										},
-										{
-											icon: Music,
-											label: "音乐",
-											onSelect: () => setMusicDialogOpen(true),
-										},
-									]}
-								/>
+								<div className="p-1.5 pe-0">
+									<ComposerAttachments
+										items={[
+											{
+												icon: ImagePlay,
+												label: "图片和视频",
+												onSelect: () => mediaInputRef.current?.click(),
+											},
+											{
+												icon: FileText,
+												label: "文件",
+												onSelect: () => fileInputRef.current?.click(),
+											},
+											{
+												icon: Music,
+												label: "音乐",
+												onSelect: () => setMusicDialogOpen(true),
+											},
+										]}
+									/>
+								</div>
 							),
-							end: emojiPicker,
+							end: <div className="py-1.5 pe-2.5">{emojiPicker}</div>,
 						})}
 						toolbarEnd={
 							<Button
@@ -258,14 +226,23 @@ export function MessageComposer({
 								}
 								iconOnly
 								size="sm"
-								variant={sends ? "primary" : "ghost"}
-								className="touch-none select-none [-webkit-touch-callout:none]"
+								variant="ghost"
+								className={cn(
+									"size-13.5 touch-none rounded-full transition-colors select-none [-webkit-touch-callout:none]",
+									sends
+										? "bg-(--lake-mine-to) text-(--lake-mine-ink) hover:bg-(--lake-mine-from) hover:text-(--lake-mine-ink)"
+										: "bg-card text-foreground hover:bg-card hover:text-primary",
+								)}
 								{...hold.handlers}
 								onClick={() => {
 									if (!hold.consumeClick()) action.run();
 								}}
 							>
-								{sends ? <Send className="size-4" /> : <Mic className="size-4" />}
+								{sends ? (
+									<ArrowUp className="size-6" />
+								) : (
+									<Mic className="size-6" />
+								)}
 							</Button>
 						}
 					/>

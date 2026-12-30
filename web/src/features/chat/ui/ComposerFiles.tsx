@@ -6,7 +6,6 @@ import {
 } from "@shared/ui/file-preview/utils/mime-utils";
 import { formatTime } from "@shared/ui/video-preview/utils/format";
 import { iconProps } from "@violet/ui";
-import { cn } from "cn";
 import { RotateCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { DraftFile } from "../hooks/use-chat-draft";
@@ -37,7 +36,7 @@ function useUpload(task: ImageUploadTask) {
 	return { ...state, retry: () => setAttempt((current) => current + 1) };
 }
 
-/** 左下角的上传进度，失败时在同一位置换成重试。 */
+/** 盖在图标上的上传进度，失败时在同一位置换成重试。 */
 function UploadMark({ name, upload }: { name: string; upload: ReturnType<typeof useUpload> }) {
 	if (upload.status === "done") return null;
 	if (upload.status === "failed") {
@@ -47,9 +46,9 @@ function UploadMark({ name, upload }: { name: string; upload: ReturnType<typeof 
 				aria-label={`重新上传 ${name}`}
 				title="上传失败，点击重试"
 				onClick={upload.retry}
-				className="absolute bottom-1 left-1 grid size-6 place-items-center rounded-full bg-destructive text-destructive-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+				className="absolute top-2.5 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-destructive text-destructive-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
 			>
-				<RotateCw {...iconProps(14)} />
+				<RotateCw {...iconProps(16)} />
 			</button>
 		);
 	}
@@ -60,7 +59,7 @@ function UploadMark({ name, upload }: { name: string; upload: ReturnType<typeof 
 			aria-valuemin={0}
 			aria-valuemax={100}
 			aria-valuenow={upload.progress}
-			className="absolute bottom-1 left-1 grid size-6 place-items-center rounded-full bg-(--image-overlay-strong) text-(--image-overlay-foreground)"
+			className="absolute top-2.5 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-(--image-overlay-strong) text-(--image-overlay-foreground)"
 		>
 			<svg aria-hidden="true" viewBox="0 0 24 24" className="size-full -rotate-90">
 				<circle
@@ -98,11 +97,8 @@ function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }
 	const video = item.kind === "video";
 	return (
 		<li
-			title={file.name}
-			className={cn(
-				"relative h-16 shrink-0 animate-in duration-200 fade-in zoom-in-95 motion-reduce:animate-none",
-				video ? "w-24" : "w-56",
-			)}
+			title={`${file.name} · ${formatFileSize(file.size)}`}
+			className="relative size-18.5 shrink-0 animate-in duration-200 fade-in zoom-in-95 motion-reduce:animate-none"
 		>
 			{video ? (
 				<>
@@ -113,7 +109,7 @@ function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }
 						playsInline
 						preload="metadata"
 						onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-						className="size-full rounded-xl bg-(--image-overlay-strong) object-cover"
+						className="size-full rounded-2xl bg-(--image-overlay-strong) object-cover"
 					/>
 					{duration !== undefined && Number.isFinite(duration) && (
 						<span className="absolute bottom-1 right-1 rounded-full bg-(--image-overlay-strong) px-1.5 text-[11px] leading-4 tabular-nums text-(--image-overlay-foreground)">
@@ -122,20 +118,15 @@ function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }
 					)}
 				</>
 			) : (
-				<div className="flex size-full items-center gap-2.5 rounded-xl bg-muted p-2 pe-8">
-					<span
-						aria-hidden="true"
-						className="grid size-12 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
-					>
-						<Icon className="size-5" />
+				<div className="flex size-full flex-col items-center justify-center gap-1 rounded-2xl bg-muted p-1">
+					<Icon aria-hidden="true" className="size-7 text-primary" />
+					<span className="max-w-full truncate px-0.5 text-[11px] text-muted-foreground">
+						{file.name}
 					</span>
-					<span className="min-w-0 flex-1">
-						<span className="block truncate text-sm font-medium">{file.name}</span>
-						<span className="block truncate text-xs tabular-nums text-muted-foreground">
-							{upload.status === "failed"
-								? "上传失败"
-								: `${extension ? `${extension} · ` : ""}${formatFileSize(file.size)}`}
-						</span>
+					<span className="sr-only">
+						{upload.status === "failed"
+							? "上传失败"
+							: `${extension ? `${extension}，` : ""}${formatFileSize(file.size)}`}
 					</span>
 				</div>
 			)}
@@ -144,7 +135,7 @@ function DraftTile({ item, onRemove }: { item: DraftFile; onRemove: () => void }
 				type="button"
 				aria-label={`移除 ${file.name}`}
 				onClick={onRemove}
-				className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-(--image-overlay-strong) text-(--image-overlay-foreground) transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+				className="absolute -right-1.25 -top-1.25 grid size-6.5 place-items-center rounded-full bg-foreground text-card transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
 			>
 				<X {...iconProps(14)} />
 			</button>
@@ -161,7 +152,10 @@ export function ComposerFiles({
 	onRemove: (id: string) => void;
 }) {
 	return (
-		<ul aria-label="待发送的视频和文件" className="flex gap-2 overflow-x-auto p-2">
+		<ul
+			aria-label="待发送的视频和文件"
+			className="flex gap-2 overflow-x-auto px-3.5 pt-3 pb-0.5"
+		>
 			{files.map((item) => (
 				<DraftTile key={item.id} item={item} onRemove={() => onRemove(item.id)} />
 			))}

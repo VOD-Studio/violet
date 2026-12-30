@@ -1,7 +1,7 @@
 import { formatTime } from "@shared/ui/audio-preview/utils/format";
 import { Button } from "@violet/ui";
 import { cn } from "cn";
-import { ChevronLeft, ChevronUp, LockKeyhole, Mic, Pause, Trash2 } from "lucide-react";
+import { ChevronLeft, LockKeyhole, Mic, Pause, Trash2 } from "lucide-react";
 import { motion, useTransform } from "motion/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,7 +14,7 @@ import { VoiceWaveform } from "./VoiceWaveform";
 
 const BAR_STEP = 5;
 
-/** 录音时的实时声波，新的声音从右边进来。 */
+/** 录音时的实时声波，新的声音从右边的话筒那头进来。 */
 function LiveWave({ levels, moving }: { levels: RefObject<number[]>; moving: boolean }) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	useEffect(() => {
@@ -41,13 +41,13 @@ function LiveWave({ levels, moving }: { levels: RefObject<number[]>; moving: boo
 			context.setTransform(ratio, 0, 0, ratio, 0, 0);
 			context.clearRect(0, 0, clientWidth, clientHeight);
 			context.strokeStyle = color;
-			context.lineWidth = 3;
+			context.lineWidth = 2.6;
 			context.lineCap = "round";
 			for (let i = 0; ; i++) {
 				const x = clientWidth + 2 - shift - i * BAR_STEP;
 				if (x < 2) break;
 				const level = levels.current[seen - 1 - i];
-				context.globalAlpha = level === undefined ? 0.25 : 0.9;
+				context.globalAlpha = level === undefined ? 0.32 : 1;
 				const height = Math.max(0.01, (level ?? 0) * (clientHeight - 4));
 				context.beginPath();
 				context.moveTo(x, (clientHeight - height) / 2);
@@ -59,7 +59,7 @@ function LiveWave({ levels, moving }: { levels: RefObject<number[]>; moving: boo
 		frame = requestAnimationFrame(draw);
 		return () => cancelAnimationFrame(frame);
 	}, [levels, moving]);
-	return <canvas ref={canvasRef} data-dust className="h-7 min-w-0 flex-1" />;
+	return <canvas ref={canvasRef} data-dust className="h-9 min-w-10 flex-1 text-primary" />;
 }
 
 /** 试听的波形占满剩余宽度，竖线条数随宽度变化。 */
@@ -121,7 +121,7 @@ function RecordingClock({ voice }: { voice: UseVoiceRecorderReturn }) {
 	return (
 		<span
 			data-dust
-			className="flex shrink-0 items-center gap-2 text-sm tabular-nums text-foreground"
+			className="flex min-w-14 shrink-0 items-center gap-2 text-[15px] font-semibold tabular-nums"
 		>
 			<span
 				aria-hidden="true"
@@ -156,22 +156,28 @@ export function VoiceRecorderBar({ ref, voice, hold, onCancel }: VoiceRecorderBa
 	const hintOpacity = useTransform(hold.slide, [-SLIDE_CANCEL_PX, 0], [0, 1]);
 	const paused = voice.status === "paused";
 	return (
-		<div ref={ref} className="flex size-full items-center gap-2">
+		<div
+			ref={ref}
+			className="absolute inset-x-0 bottom-0 flex h-13.5 items-center gap-1.5 ps-1.5 pe-4"
+		>
 			<span role="status" className="sr-only">
 				{ANNOUNCEMENTS[voice.status]}
 			</span>
 			{hold.holding ? (
-				<div className="flex min-w-0 flex-1 items-center gap-3 px-2">
+				<div className="flex min-w-0 flex-1 items-center gap-3 ps-3">
 					<RecordingClock voice={voice} />
 					<motion.span
 						data-dust
 						aria-hidden="true"
 						style={{ x: hold.slide, opacity: hintOpacity }}
-						className="mx-auto flex min-w-0 items-center gap-1 truncate pe-6 text-sm text-muted-foreground"
+						className="mx-auto flex min-w-0 items-center gap-1 truncate text-sm text-muted-foreground"
 					>
 						<ChevronLeft className="size-4 shrink-0" />
 						{voice.status === "starting" ? "正在打开麦克风" : "左滑取消"}
 					</motion.span>
+					<div className="flex max-w-[46%] min-w-0 flex-1">
+						<LiveWave levels={voice.levels} moving={voice.status === "recording"} />
+					</div>
 				</div>
 			) : (
 				<>
@@ -181,10 +187,11 @@ export function VoiceRecorderBar({ ref, voice, hold, onCancel }: VoiceRecorderBa
 						iconOnly
 						size="sm"
 						variant="ghost"
+						className="size-10.5 rounded-full"
 						disabled={voice.status === "encoding"}
 						onClick={onCancel}
 					>
-						<Trash2 className="size-4 text-destructive" />
+						<Trash2 className="size-5.5 text-destructive" />
 					</Button>
 					{paused ? (
 						<VoiceTakePreview voice={voice} />
@@ -200,10 +207,14 @@ export function VoiceRecorderBar({ ref, voice, hold, onCancel }: VoiceRecorderBa
 						iconOnly
 						size="sm"
 						variant="ghost"
+						className={cn(
+							"size-10.5 rounded-full",
+							paused ? "text-destructive" : "text-muted-foreground",
+						)}
 						disabled={voice.status !== "recording" && !paused}
 						onClick={paused ? voice.resume : voice.pause}
 					>
-						{paused ? <Mic className="size-4" /> : <Pause className="size-4" />}
+						{paused ? <Mic className="size-5.5" /> : <Pause className="size-5.5" />}
 					</Button>
 				</>
 			)}
@@ -214,7 +225,7 @@ export function VoiceRecorderBar({ ref, voice, hold, onCancel }: VoiceRecorderBa
 /**
  * 按住录音时浮在手指下的大按钮，随音量起伏，上方是锁定提示。
  *
- * @remarks 输入栏的滚动容器会裁掉超出的部分，所以挂到 body 上；只作视觉反馈，不接收事件。
+ * @remarks 输入栏的滚动容器会裁掉超出的部分，所以挂到湖面上；只作视觉反馈，不接收事件。
  */
 export function VoiceHoldButton({
 	anchorRef,
@@ -236,6 +247,7 @@ export function VoiceHoldButton({
 	}, [anchorRef]);
 
 	const { levels } = voice;
+	const host = anchorRef.current?.closest(".chat-lake") ?? document.body;
 	useEffect(() => {
 		if (!center) return;
 		let frame = 0;
@@ -262,14 +274,13 @@ export function VoiceHoldButton({
 				initial={{ opacity: 0, y: 24 }}
 				animate={{ opacity: 1, y: 0 }}
 				transition={{ duration: 0.18 }}
-				className="absolute -inset-s-5 bottom-14"
+				className="absolute -inset-s-5.25 bottom-21"
 			>
 				<motion.div
 					style={{ y: lockY, scale: lockScale }}
-					className="flex h-18 w-10 flex-col items-center justify-between rounded-full bg-card py-3 text-muted-foreground shadow-(--shadow-soft) dark:ring-1 dark:ring-border"
+					className="grid size-10.5 place-items-center rounded-full bg-card text-foreground shadow-soft"
 				>
-					<LockKeyhole className="size-4" />
-					<ChevronUp className="size-4 animate-bounce motion-reduce:animate-none" />
+					<LockKeyhole className="size-5" />
 				</motion.div>
 			</motion.div>
 			<motion.div
@@ -284,13 +295,13 @@ export function VoiceHoldButton({
 				>
 					<span
 						ref={haloRef}
-						className="absolute inset-0 rounded-full bg-primary/20 will-change-transform"
+						className="absolute inset-0 rounded-full bg-destructive/20 will-change-transform"
 					/>
-					<span className="absolute inset-0 rounded-full bg-primary" />
-					<Mic className="relative size-7 text-primary-foreground" />
+					<span className="absolute inset-0 rounded-full bg-destructive" />
+					<Mic className="relative size-7 text-destructive-foreground" />
 				</motion.div>
 			</motion.div>
 		</div>,
-		document.body,
+		host,
 	);
 }
