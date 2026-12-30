@@ -1,0 +1,73 @@
+@import "../water-button/water-button.css";
+
+/* 新外观的搜索框：一条浅底药丸，聚焦环画在外框上。 */
+@layer components {
+	.v-water-search {
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		min-inline-size: 0;
+		block-size: 2.75rem;
+		padding-inline: 1rem 0.375rem;
+		border-radius: 999px;
+		background-color: var(--secondary);
+		color: var(--muted-foreground);
+	}
+
+	.v-water-search:has(.v-water-search__input:focus-visible) {
+		outline: 2px solid var(--ring);
+	}
+
+	.v-water-search:has(.v-water-search__input:disabled) {
+		opacity: 0.45;
+	}
+
+	.v-water-search__icon {
+		flex-shrink: 0;
+		inline-size: 1.125rem;
+		block-size: 1.125rem;
+	}
+
+	.v-water-search__input {
+		appearance: none;
+		flex: 1;
+		min-inline-size: 0;
+		block-size: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		outline: none;
+		background: none;
+		color: var(--foreground);
+		font: inherit;
+		font-size: 0.9375rem;
+	}
+
+	/* 小于 16px 时 iOS 聚焦会放大页面 */
+	@media (width < 48rem) {
+		.v-water-search__input {
+			font-size: 1rem;
+		}
+	}
+
+	.v-water-search__input::placeholder {
+		color: var(--muted-foreground);
+		opacity: 1;
+	}
+
+	.v-water-search__input::-webkit-search-cancel-button {
+		display: none;
+	}
+
+	.v-water-search > .v-water-search__clear {
+		inline-size: 2rem;
+		block-size: 2rem;
+		color: var(--muted-foreground);
+	}
+
+	.v-water-search__clear > svg {
+		inline-size: 1rem;
+		block-size: 1rem;
+	}
+}

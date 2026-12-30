@@ -1,0 +1,142 @@
+/* 新外观的按钮：药丸形，只有图标时是正圆。反馈只变底色。 */
+@layer components {
+	.v-water-button {
+		box-sizing: border-box;
+		display: inline-flex;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		block-size: 2.625rem;
+		margin: 0;
+		padding: 0 1.25rem;
+		border: 0;
+		border-radius: 999px;
+		background-color: transparent;
+		color: var(--foreground);
+		font-family: inherit;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		line-height: 1;
+		text-decoration: none;
+		white-space: nowrap;
+		user-select: none;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+		transition: background-color 150ms ease-out;
+	}
+
+	.v-water-button:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+
+	.v-water-button:is(:disabled, [aria-disabled="true"]) {
+		cursor: not-allowed;
+		opacity: 0.45;
+	}
+
+	.v-water-button[aria-busy="true"] {
+		cursor: progress;
+	}
+
+	.v-water-button > svg {
+		flex-shrink: 0;
+		inline-size: 1.0625rem;
+		block-size: 1.0625rem;
+		pointer-events: none;
+	}
+
+	.v-water-button--sm {
+		block-size: 2.25rem;
+		padding: 0 0.875rem;
+		font-size: 0.875rem;
+	}
+
+	.v-water-button--solid {
+		background-color: var(--primary);
+		color: var(--primary-foreground);
+	}
+
+	.v-water-button--solid:where(:not(:disabled, [aria-disabled="true"])):hover {
+		background-color: var(--primary-hover);
+	}
+
+	.v-water-button--danger {
+		background-color: var(--destructive);
+		color: var(--destructive-foreground);
+	}
+
+	.v-water-button--danger:where(:not(:disabled, [aria-disabled="true"])):hover {
+		background-color: var(--destructive-hover);
+	}
+
+	.v-water-button--soft {
+		background-color: var(--selected);
+	}
+
+	.v-water-button--soft:where(:not(:disabled, [aria-disabled="true"])):hover {
+		background-color: color-mix(in oklab, var(--selected) 90%, var(--foreground));
+	}
+
+	.v-water-button--ghost {
+		font-weight: 500;
+	}
+
+	.v-water-button--ghost:where(:not(:disabled, [aria-disabled="true"])):is(
+		:hover,
+		[aria-pressed="true"],
+		[aria-expanded="true"]
+	) {
+		background-color: var(--v-water-button-hover, var(--secondary));
+	}
+
+	.v-water-button--icon {
+		inline-size: 2.625rem;
+		padding: 0;
+	}
+
+	.v-water-button--icon.v-water-button--sm {
+		inline-size: 2.25rem;
+	}
+
+	.v-water-button--icon > svg {
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
+	}
+
+	.v-water-button__spinner {
+		box-sizing: border-box;
+		inline-size: 1.0625rem;
+		block-size: 1.0625rem;
+		border: 2px solid currentcolor;
+		border-block-start-color: transparent;
+		border-radius: 50%;
+		animation: v-water-button-spin 800ms linear infinite;
+	}
+
+	@keyframes v-water-button-spin {
+		to {
+			transform: rotate(1turn);
+		}
+	}
+
+	[data-motion="reduce"] :is(.v-water-button, .v-water-button__spinner) {
+		transition: none;
+		animation: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.v-water-button,
+		.v-water-button__spinner {
+			transition: none;
+			animation: none;
+		}
+	}
+
+	@media (forced-colors: active) {
+		.v-water-button:where(:not(.v-water-button--ghost)) {
+			outline: 1px solid ButtonText;
+		}
+	}
+}

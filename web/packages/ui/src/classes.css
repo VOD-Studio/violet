@@ -70,3 +70,10 @@
 @import "./components/tree-select/tree-select.css";
 @import "./components/upload/upload.css";
 @import "./components/upload-tile/upload-tile.css";
+@import "./components/water-button/water-button.css";
+@import "./components/water-dialog/water-dialog.css";
+@import "./components/water-menu/water-menu.css";
+@import "./components/water-row/water-row.css";
+@import "./components/water-search/water-search.css";
+@import "./components/water-segments/water-segments.css";
+@import "./components/water-switch/water-switch.css";

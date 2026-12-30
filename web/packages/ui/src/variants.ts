@@ -16,3 +16,7 @@ export {
 	numberInputVariants,
 } from "./components/number-input/styles";
 export { type TextareaVariantProps, textareaVariants } from "./components/textarea/styles";
+export {
+	type WaterButtonVariantProps,
+	waterButtonVariants,
+} from "./components/water-button/styles";

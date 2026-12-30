@@ -5,6 +5,7 @@ import { ReactionConsumer } from "./reaction.js";
 import { EmojiPickerConsumer } from "./emoji-picker.js";
 import { SortableConsumer } from "./sortable.js";
 import { TextMarkConsumer } from "./text-mark.js";
+import { WaterConsumer } from "./water.js";
 import { Button, Checkbox, DocumentScrollbar, Dropdown, DropdownContent, DropdownGroup, DropdownItem, DropdownTrigger, ImagePixelReveal, Field, Input, Label, ScrollArea, SearchInput, Segmented, UploadTile, type PixelRevealVariant } from "@violet/ui";
 import { ListHighlight, ListHighlightItem } from "@violet/ui/list-highlight";
 import { buttonVariants } from "@violet/ui/variants";
@@ -784,6 +785,7 @@ const previews = new Map<string, ComponentType>([
 	["emoji-picker", EmojiPickerConsumer],
 	["sortable", SortableConsumer],
 	["text-mark", TextMarkConsumer],
+	["water", WaterConsumer],
 	["annotation", AnnotationConsumer],
 	["mention", MentionConsumer],
 	["quote-card", QuoteCardPreview],
