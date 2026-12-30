@@ -9,6 +9,8 @@ import (
 
 // ConversationCursor 会话列表游标。
 type ConversationCursor struct {
+	// Pinned 上一页末会话是否置顶；置顶的排在前面。
+	Pinned bool
 	// UpdatedAt 上一页末会话更新时间。
 	UpdatedAt time.Time
 	// ID 上一页末会话 ID，用于同一时间戳下稳定排序。
@@ -53,6 +55,16 @@ type ConversationRepository interface {
 	ListCoMemberIDs(ctx context.Context, userID shared.ID) ([]shared.ID, error)
 	// SetMemberSilenced 更新成员是否被房主禁言。
 	SetMemberSilenced(ctx context.Context, conversationID, userID shared.ID, silenced bool) error
+	// FindSaved 查找用户的收藏会话。
+	FindSaved(ctx context.Context, userID shared.ID) (*Conversation, error)
+	// SetMemberPinned 置顶会话或取消，超过 MaxPinnedConversations 时返回冲突。
+	SetMemberPinned(ctx context.Context, conversationID, userID shared.ID, at *time.Time) error
+	// PinMessage 置顶一条消息，已置顶时不变，超过 MaxPinnedMessages 时返回冲突。
+	PinMessage(ctx context.Context, message *Message, userID shared.ID, now time.Time) error
+	// UnpinMessages 取消置顶；messageIDs 为空时取消会话的全部置顶。
+	UnpinMessages(ctx context.Context, conversationID shared.ID, messageIDs []shared.ID) error
+	// ListPins 按消息时间正序列出会话的置顶。
+	ListPins(ctx context.Context, conversationID shared.ID) ([]MessagePin, error)
 	// SetMemberMuted 更新当前成员的会话通知静音状态。
 	SetMemberMuted(ctx context.Context, conversationID, userID shared.ID, muted bool) error
 
@@ -65,7 +77,9 @@ type ConversationRepository interface {
 	ListMessages(ctx context.Context, conversationID shared.ID, cursor *MessageCursor, limit int) ([]*Message, error)
 	// FindMessage 查找当前会话中的消息。
 	FindMessage(ctx context.Context, conversationID, messageID shared.ID) (*Message, error)
-	// DeleteMessage 标记管理员删除消息，并在同一事务写入收件人的 message.deleted 事件。
+	// SearchMessages 在一个会话的全部历史里找消息。
+	SearchMessages(ctx context.Context, query MessageQuery) ([]*Message, error)
+	// DeleteMessage 标记消息删除，并在同一事务写入收件人的 message.deleted 事件。
 	DeleteMessage(ctx context.Context, message *Message, recipientIDs []shared.ID) ([]Event, error)
 	// UpdateMessage 保存发送者的消息编辑结果（正文、编辑时间与媒体关联），并在同一事务写入收件人的 message.updated 事件。
 	UpdateMessage(ctx context.Context, message *Message, recipientIDs []shared.ID) ([]Event, error)

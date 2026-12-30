@@ -66,7 +66,7 @@ func (s *Service) SetMemberSilenced(ctx context.Context, in SetMemberSilencedInp
 	if err != nil {
 		return MemberDTO{}, err
 	}
-	if conversation.Kind() == domainchat.ConversationDirect {
+	if !conversation.Kind().IsGroup() {
 		return MemberDTO{}, domainshared.BadRequest("私聊不支持禁言")
 	}
 	if conversation.IsArchived() {

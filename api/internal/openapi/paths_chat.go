@@ -109,7 +109,7 @@ func registerChatPaths(t *openapi3.T) {
 		"type":       reqStr("被引用消息类型"),
 		"content":    optStr("被引用文本预览"),
 		"media":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMediaDTO"},
-		"is_deleted": optBool("原消息是否已被管理员删除"),
+		"is_deleted": optBool("原消息是否已撤回或被管理员删除"),
 	})
 	registerSchema(t, "ChatMessageDTO", openapi3.Schemas{
 		"client_message_id": optStr("发送者可见的原始 Idempotency-Key，用于合并本地待发送消息"),
@@ -126,13 +126,15 @@ func registerChatPaths(t *openapi3.T) {
 		"poll":              optRef("房间持有方确认的联邦投票状态", "ChatFederationPoll"),
 		"card":              optRef("外站机器人的权限申请或执行确认", "ChatFederationCard"),
 		"reply_to":          &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageReferenceDTO"},
-		"is_deleted":        optBool("是否已被管理员删除"),
+		"forwarded_from":    &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
+		"is_deleted":        optBool("是否已撤回或被管理员删除"),
+		"is_recalled":       optBool("是否由发送者自己撤回"),
 		"deleted_at":        optStr("删除时间"),
 		"created_at":        reqStr("RFC3339 时间"),
 	})
 	registerSchema(t, "ChatConversationDTO", openapi3.Schemas{
 		"id":                   reqStr("会话 ID"),
-		"kind":                 strEnum("会话形态：私聊、私有房间或公开频道", "direct", "room", "channel"),
+		"kind":                 strEnum("会话形态：私聊、私有房间、公开频道，或只有自己的收藏", "direct", "room", "channel", "saved"),
 		"title":                reqStr("房间或频道名称；私聊为空"),
 		"description":          optStr("频道简介；其它形态省略"),
 		"archived_at":          optStr("频道归档时间；未归档省略"),
@@ -140,6 +142,7 @@ func registerChatPaths(t *openapi3.T) {
 		"members":              &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMemberDTO"}}},
 		"last_message":         &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageDTO"},
 		"unread_count":         optInt64("当前用户未读数"),
+		"is_pinned":            optBool("当前用户是否把会话置顶；置顶的排在列表前面"),
 		"unread_mention_count": optInt64("当前用户未读消息中提及自己（含 @所有人）的条数"),
 		"created_at":           reqStr("RFC3339 时间"),
 		"updated_at":           reqStr("RFC3339 时间"),
@@ -168,6 +171,17 @@ func registerChatPaths(t *openapi3.T) {
 		"music_track_id":  optStr("type=music_share 时必填；服务端解析歌曲资料并保存快照，歌曲不存在或音乐服务未配置时返回 400，不保存消息"),
 		"reply_to_id":     optStr("被引用消息 ID"),
 	}, "type")
+	registerSchema(t, "ChatForwardMessageRequest", openapi3.Schemas{
+		"conversation_ids": strArray("目标会话 ID，1 至 20 个；有一个不能发言时整次拒绝"),
+		"comment":          optStr("附带的一句话，单独成一条消息"),
+		"with_source":      optBool("是否写明最初是谁说的"),
+	}, "conversation_ids")
+	registerSchema(t, "ChatPinRequest", openapi3.Schemas{"pinned": optBool("是否置顶会话")}, "pinned")
+	registerSchema(t, "ChatMessagePinDTO", openapi3.Schemas{
+		"message":   &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageDTO"},
+		"pinned_by": &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
+		"pinned_at": reqStr("RFC3339 时间"),
+	}, "message", "pinned_at")
 	registerSchema(t, "ChatPushSubscriptionRequest", openapi3.Schemas{
 		"endpoint":     reqStr("浏览器 Push endpoint"),
 		"keys":         &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeObject}, Properties: openapi3.Schemas{"p256dh": reqStr("浏览器公钥"), "auth": reqStr("浏览器认证密钥")}}},
@@ -212,8 +226,8 @@ func registerChatPaths(t *openapi3.T) {
 		Responses: responses(200, dataResponse("ChatConversationDTO", "会话详情", 200)),
 	})
 	get(t, "/chat/conversations/{conversationId}/messages", &openapi3.Operation{
-		Tags: []string{"聊天"}, Summary: "消息历史", Security: secure,
-		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), queryStrParam("cursor", "消息游标"), limitParam(50)}, Responses: responses(200, dataArrayResponse("ChatMessageDTO", "消息历史", 200, true)),
+		Tags: []string{"聊天"}, Summary: "消息历史", Description: "带 q 或 kind 时在全部历史里找，不含已删除的和系统消息。", Security: secure,
+		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), queryStrParam("q", "正文、配文或文件名里要有的字，至多 100 字"), queryStrParam("kind", "只要这一类：media 图片和视频，file 文件"), queryStrParam("cursor", "消息游标"), limitParam(50)}, Responses: responses(200, dataArrayResponse("ChatMessageDTO", "消息历史", 200, true)),
 	})
 	post(t, "/chat/conversations/{conversationId}/messages", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "发送消息", Security: secure,
@@ -271,7 +285,20 @@ func registerChatPaths(t *openapi3.T) {
 	patch(t, "/chat/conversations/{conversationId}/mute", &openapi3.Operation{Tags: []string{"聊天通知"}, Summary: "静音会话", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()}, RequestBody: jsonBody("ChatMuteRequest", true, "通知静音设置"), Responses: responses(200, dataResponse("ChatMuteResponse", "静音状态", 200))})
 	post(t, "/chat/conversations/{conversationId}/read", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "标记会话已读", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()}, RequestBody: jsonBody("ChatReadRequest", true, "阅读位置"), Responses: responses(200, dataResponse("ChatUnreadCount", "会话未读数", 200))})
 	post(t, "/chat/conversations/{conversationId}/typing", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "上报输入状态", Description: "瞬态事件，不参与断线补发。", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()}, RequestBody: jsonBody("ChatTypingRequest", true, "输入状态"), Responses: responses(204, noContentResponse("输入状态已上报"))})
-	del(t, "/chat/conversations/{conversationId}/messages/{messageId}", &openapi3.Operation{Tags: []string{"聊天管理"}, Summary: "删除违规消息", Description: "需 chat:manage 权限。", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), csrfHeaderParam()}, Responses: responses(204, noContentResponse("消息已删除"))})
+	del(t, "/chat/conversations/{conversationId}/messages/{messageId}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "撤回或删除消息", Description: "发送者可以撤回自己的；有 chat:manage 权限时可以删除任何人的。", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), csrfHeaderParam()}, Responses: responses(204, noContentResponse("消息已删除"))})
+	conversationParam := func() openapi3.Parameters {
+		return openapi3.Parameters{pathStrParam("conversationId", "会话 ID")}
+	}
+	messageParams := func() openapi3.Parameters {
+		return append(conversationParam(), pathStrParam("messageId", "消息 ID"), csrfHeaderParam())
+	}
+	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/forward", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "转发消息", Description: "需要 Idempotency-Key（至多 80 字节）。返回新发出的消息，附带的话紧跟在各会话的转发后面。", Security: secure, Parameters: messageParams(), RequestBody: jsonBody("ChatForwardMessageRequest", true, "转发到哪里"), Responses: responses(201, dataArrayResponse("ChatMessageDTO", "新发出的消息", 201, false))})
+	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/collect", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "收藏消息", Description: "放进只有自己的收藏会话，第一次收藏时建立。", Security: secure, Parameters: messageParams(), Responses: responses(201, dataResponse("ChatMessageDTO", "收藏里的消息", 201))})
+	get(t, "/chat/conversations/{conversationId}/pins", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "置顶消息", Description: "按消息时间正序。", Security: secure, Parameters: conversationParam(), Responses: responses(200, dataArrayResponse("ChatMessagePinDTO", "置顶消息", 200, false))})
+	del(t, "/chat/conversations/{conversationId}/pins", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "取消全部置顶", Security: secure, Parameters: append(conversationParam(), csrfHeaderParam()), Responses: responses(204, noContentResponse("已取消"))})
+	put(t, "/chat/conversations/{conversationId}/pins/{messageId}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "置顶消息", Description: "私聊两个人都能，房间归房主和房管，频道需 chat:manage。至多 50 条。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已置顶"))})
+	del(t, "/chat/conversations/{conversationId}/pins/{messageId}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "取消置顶", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已取消"))})
+	patch(t, "/chat/conversations/{conversationId}/pin", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "置顶会话", Description: "只影响自己的列表，至多 10 个。", Security: secure, Parameters: append(conversationParam(), csrfHeaderParam()), RequestBody: jsonBody("ChatPinRequest", true, "是否置顶"), Responses: responses(204, noContentResponse("已保存"))})
 	del(t, "/chat/push/subscription", &openapi3.Operation{Tags: []string{"聊天通知"}, Summary: "关闭浏览器通知", Security: secure, Parameters: openapi3.Parameters{csrfHeaderParam()}, RequestBody: jsonBody("ChatPushUnsubscribeRequest", true, "推送订阅"), Responses: responses(204, noContentResponse("浏览器通知已关闭"))})
 
 	// ---- 消息反应 / 已读回执 / 编辑 ----

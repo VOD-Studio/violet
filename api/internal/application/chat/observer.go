@@ -81,3 +81,11 @@ func (s *Service) notifyMessageReactionChanged(event MessageReactionEvent) {
 		obs.MessageReactionChanged(event)
 	}
 }
+
+// tellObserver 把新写入或编辑后的消息交给观察者；收藏只属于本人，不交给任何人。
+func (s *Service) tellObserver(conversation *domainchat.Conversation, message MessageDTO, mentioned []domainshared.ID, edited bool) {
+	if s.observer == nil || conversation.Kind() == domainchat.ConversationSaved {
+		return
+	}
+	s.observer.MessageSaved(conversation, message, mentioned, edited)
+}

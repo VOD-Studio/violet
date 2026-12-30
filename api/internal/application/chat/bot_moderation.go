@@ -14,7 +14,7 @@ func (s *Service) UnmuteMemberByBot(ctx context.Context, botUserID, conversation
 	if err != nil {
 		return err
 	}
-	if conversation.Kind() == domainchat.ConversationDirect {
+	if !conversation.Kind().IsGroup() {
 		return domainshared.BadRequest("私聊不支持禁言管理")
 	}
 	if conversation.IsArchived() {

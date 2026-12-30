@@ -78,10 +78,10 @@ func (r *ChatRepository) ListForMember(ctx context.Context, userID domainshared.
 		Select("c.*").
 		Joins("JOIN chat_conversation_members cm ON cm.conversation_id = c.id").
 		Where("cm.user_id = ? AND cm.left_at IS NULL", userID.UUID()).
-		Order("c.updated_at DESC, c.id DESC").
+		Order("cm.pinned_at IS NOT NULL DESC, c.updated_at DESC, c.id DESC").
 		Limit(limit)
 	if cursor != nil {
-		q = q.Where("(c.updated_at < ?) OR (c.updated_at = ? AND c.id < ?)", cursor.UpdatedAt, cursor.UpdatedAt, cursor.ID.UUID())
+		q = q.Where("(cm.pinned_at IS NOT NULL, c.updated_at, c.id) < (?, ?, ?)", cursor.Pinned, cursor.UpdatedAt, cursor.ID.UUID())
 	}
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
@@ -472,6 +472,10 @@ func (r *ChatRepository) ListMessages(ctx context.Context, conversationID domain
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	return r.messagesToDomain(ctx, rows)
+}
+
+func (r *ChatRepository) messagesToDomain(ctx context.Context, rows []model.ChatMessage) ([]*domainchat.Message, error) {
 	messageIDs := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		messageIDs = append(messageIDs, row.ID)
@@ -509,7 +513,7 @@ func messageEventPayload(message *domainchat.Message) map[string]any {
 	return map[string]any{"conversation_id": message.ConversationID().String(), "message_id": message.ID().String()}
 }
 
-// DeleteMessage 保存管理员删除状态与收件人事件。
+// DeleteMessage 保存删除状态与收件人事件，并取消它的置顶。
 func (r *ChatRepository) DeleteMessage(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID) ([]domainchat.Event, error) {
 	var deletedBy any
 	if message.DeletedBy() != nil {
@@ -522,8 +526,13 @@ func (r *ChatRepository) DeleteMessage(ctx context.Context, message *domainchat.
 			Updates(map[string]any{"deleted_at": message.DeletedAt(), "deleted_by": deletedBy, "updated_at": message.UpdatedAt}).Error; err != nil {
 			return err
 		}
+		if err := tx.Delete(&model.ChatMessagePin{}, "message_id = ?", message.ID().UUID()).Error; err != nil {
+			return err
+		}
+		payload := messageEventPayload(message)
+		payload["is_recalled"] = message.IsRecalled()
 		var err error
-		events, err = saveEvents(tx, recipientIDs, domainchat.EventMessageDeleted, messageEventPayload(message))
+		events, err = saveEvents(tx, recipientIDs, domainchat.EventMessageDeleted, payload)
 		return err
 	})
 	return events, err
@@ -999,6 +1008,7 @@ func memberToDomain(po model.ChatConversationMember) *domainchat.Member {
 	if po.IsSilencedAt(time.Now()) {
 		member.SetSilence(true, po.SilencedUntil, po.SilencedReason)
 	}
+	member.SetPinnedAt(po.PinnedAt)
 	return member
 }
 
@@ -1016,9 +1026,14 @@ func messageToPO(m *domainchat.Message) *model.ChatMessage {
 		u := m.DeletedBy().UUID()
 		deletedBy = &u
 	}
+	var forwardedFrom *uuid.UUID
+	if m.ForwardedFrom() != nil {
+		u := m.ForwardedFrom().UUID()
+		forwardedFrom = &u
+	}
 	po := &model.ChatMessage{
 		ID: m.ID().UUID(), ConversationID: m.ConversationID().UUID(), SenderID: m.SenderID().UUID(),
-		MessageType: string(m.Type()), Content: m.Content(), Sticker: m.IsSticker(), SharedTweetID: sharedTweetID, ReplyToID: replyToID, IdempotencyKey: m.IdempotencyKey(),
+		MessageType: string(m.Type()), Content: m.Content(), Sticker: m.IsSticker(), SharedTweetID: sharedTweetID, ReplyToID: replyToID, ForwardedFrom: forwardedFrom, IdempotencyKey: m.IdempotencyKey(),
 		DeletedAt: m.DeletedAt(), DeletedBy: deletedBy, EditedAt: m.EditedAt(), CreatedAt: m.CreatedAt(), UpdatedAt: m.UpdatedAt,
 		BotToolCalls: datatypes.JSON([]byte("[]")),
 	}
@@ -1068,6 +1083,9 @@ func messageToDomain(po model.ChatMessage, mediaIDs []domainshared.ID) *domainch
 	message := domainchat.ReconstructMessage(domainshared.IDFromUUID(po.ID), domainshared.IDFromUUID(po.ConversationID), domainshared.IDFromUUID(po.SenderID), domainchat.MessageType(po.MessageType), po.Content, mediaIDs, sharedTweetID, replyToID, po.IdempotencyKey, po.DeletedAt, deletedBy, po.EditedAt, botReply, musicShare, po.CreatedAt, po.UpdatedAt)
 	if po.Sticker {
 		message.MarkSticker()
+	}
+	if po.ForwardedFrom != nil {
+		message.SetForwardedFrom(domainshared.IDFromUUID(*po.ForwardedFrom))
 	}
 	return message
 }

@@ -17,13 +17,15 @@ const (
 	ConversationDirect ConversationKind = "direct"
 	// ConversationRoom 私有多人房间。
 	ConversationRoom ConversationKind = "room"
+	// ConversationSaved 收藏，只有自己的会话。
+	ConversationSaved ConversationKind = "saved"
 	// ConversationChannel 公开频道：登录用户无需邀请即可加入，由站长创建与归档。
 	ConversationChannel ConversationKind = "channel"
 )
 
 // IsValid 判断会话形态是否合法。
 func (k ConversationKind) IsValid() bool {
-	return k == ConversationDirect || k == ConversationRoom || k == ConversationChannel
+	return k == ConversationDirect || k == ConversationRoom || k == ConversationChannel || k == ConversationSaved
 }
 
 // IsGroup 房间与频道都是多人会话，沿用房间的消息、回应与已读能力。
@@ -80,7 +82,9 @@ const (
 	EventConversationCreated ChatEventType = "conversation.created"
 	// EventMemberChanged 成员变更事件。
 	EventMemberChanged ChatEventType = "member.changed"
-	// EventMessageDeleted 消息被管理员删除事件。
+	// EventPinsUpdated 置顶消息变化事件，客户端重新读取置顶列表。
+	EventPinsUpdated ChatEventType = "pins.updated"
+	// EventMessageDeleted 消息被撤回或被管理员删除事件。
 	EventMessageDeleted ChatEventType = "message.deleted"
 	// EventMessageReactionUpdated 消息反应发生变化事件。
 	EventMessageReactionUpdated ChatEventType = "message.reaction.updated"
@@ -180,7 +184,7 @@ func NewConversation(kind ConversationKind, ownerID shared.ID, title string, now
 	if ownerID.IsZero() {
 		return nil, shared.BadRequest("会话创建者不能为空")
 	}
-	if kind == ConversationDirect {
+	if kind == ConversationDirect || kind == ConversationSaved {
 		title = ""
 	} else {
 		title = strings.TrimSpace(title)
@@ -271,6 +275,8 @@ type Member struct {
 	leftAt *time.Time
 	// muted 是否静音该会话的系统通知。
 	muted bool
+	// pinnedAt 本人把会话置顶的时间，只影响自己的列表。
+	pinnedAt *time.Time
 	// silenced 是否被禁言；被禁言成员（含真人、机器人与跨站成员）在到期前不能在会话中发言。
 	silenced bool
 	// silencedUntil 禁言截止时间；nil 表示永久禁言或未禁言。
@@ -381,11 +387,13 @@ type Message struct {
 	musicShare *MusicShare
 	// replyToID 被引用的同会话文本或图片消息 ID；nil 表示普通消息。
 	replyToID *shared.ID
+	// forwardedFrom 转发来源的最初作者；nil 表示不是转发或没带来源。
+	forwardedFrom *shared.ID
 	// idempotencyKey 客户端发送幂等键。
 	idempotencyKey string
-	// deletedAt 管理员删除时间；非空表示内容已删除。
+	// deletedAt 删除时间；非空表示内容已删除。
 	deletedAt *time.Time
-	// deletedBy 执行删除的管理员 ID。
+	// deletedBy 删除的人；是发送者自己时为撤回。
 	deletedBy *shared.ID
 	// editedAt 最后编辑时间；非空表示发送者修订过内容，界面展示「已编辑」标识。
 	editedAt *time.Time
@@ -621,16 +629,19 @@ func ReconstructMessage(id, conversationID, senderID shared.ID, messageType Mess
 	return m
 }
 
-// Delete 标记消息已被管理员删除。
-func (m *Message) Delete(adminID shared.ID, now time.Time) error {
-	if adminID.IsZero() {
+// Delete 标记消息已删除，actorID 是发送者自己时为撤回。
+func (m *Message) Delete(actorID shared.ID, now time.Time) error {
+	if m.messageType == MessageSystem {
+		return shared.BadRequest("系统消息不能删除")
+	}
+	if actorID.IsZero() {
 		return shared.BadRequest("删除者不能为空")
 	}
 	if m.deletedAt != nil {
 		return shared.Conflict("消息已删除")
 	}
 	m.deletedAt = &now
-	m.deletedBy = &adminID
+	m.deletedBy = &actorID
 	m.UpdatedAt = now
 	return nil
 }

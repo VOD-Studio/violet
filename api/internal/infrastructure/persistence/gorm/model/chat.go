@@ -34,6 +34,7 @@ type ChatConversationMember struct {
 	Silenced       bool       `gorm:"column:silenced;not null;default:false" json:"silenced"`
 	SilencedUntil  *time.Time `gorm:"column:silenced_until" json:"-"`
 	SilencedReason string     `gorm:"column:silenced_reason;not null;default:''" json:"-"`
+	PinnedAt       *time.Time `gorm:"column:pinned_at" json:"-"`
 }
 
 // TableName 显式指定表名。
@@ -64,6 +65,7 @@ type ChatMessage struct {
 	SharedTweetID  *uuid.UUID      `gorm:"type:uuid;column:shared_tweet_id" json:"shared_tweet_id,omitempty"`
 	MusicShare     *ChatMusicShare `gorm:"column:music_share;type:jsonb;serializer:json" json:"music_share,omitempty"`
 	ReplyToID      *uuid.UUID      `gorm:"type:uuid;column:reply_to_id" json:"reply_to_id,omitempty"`
+	ForwardedFrom  *uuid.UUID      `gorm:"type:uuid;column:forwarded_from" json:"-"`
 	IdempotencyKey string          `gorm:"type:varchar(128);column:idempotency_key;not null" json:"-"`
 	DeletedAt      *time.Time      `gorm:"column:deleted_at" json:"deleted_at,omitempty"`
 	DeletedBy      *uuid.UUID      `gorm:"type:uuid;column:deleted_by" json:"deleted_by,omitempty"`
@@ -79,6 +81,17 @@ type ChatMessage struct {
 
 // TableName 显式指定表名。
 func (ChatMessage) TableName() string { return "chat_messages" }
+
+// ChatMessagePin 置顶消息持久化模型。
+type ChatMessagePin struct {
+	MessageID      uuid.UUID  `gorm:"type:uuid;column:message_id;primaryKey"`
+	ConversationID uuid.UUID  `gorm:"type:uuid;column:conversation_id;not null"`
+	PinnedBy       *uuid.UUID `gorm:"type:uuid;column:pinned_by"`
+	PinnedAt       time.Time  `gorm:"column:pinned_at;not null"`
+}
+
+// TableName 显式指定表名。
+func (ChatMessagePin) TableName() string { return "chat_message_pins" }
 
 type ChatMusicShare struct {
 	TrackID    string   `json:"track_id"`

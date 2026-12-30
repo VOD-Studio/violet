@@ -7,7 +7,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"violet-api/internal/domain/permission"
 	"violet-api/internal/middleware"
 	"violet-api/internal/openapi"
 )
@@ -564,8 +563,15 @@ func registerChatRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/mute", h.SetMuted)
 		r.With(d.SessionAuth).Get("/settings", h.GetSettings)
 		r.With(d.SessionAuth).Patch("/settings", h.UpdateSettings)
-		r.With(d.SessionAuth, middleware.RequirePermission(d.PermissionChecker, permission.ChatManage.String())).
-			Delete("/conversations/{conversationId}/messages/{messageId}", h.DeleteMessage)
+		// 发送者撤回自己的，chat:manage 能删任何人的，由应用层判定。
+		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/messages/{messageId}", h.DeleteMessage)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/forward", h.ForwardMessage)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/collect", h.CollectMessage)
+		r.With(d.SessionAuth).Get("/conversations/{conversationId}/pins", h.ListPins)
+		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/pins", h.UnpinMessage)
+		r.With(d.SessionAuth).Put("/conversations/{conversationId}/pins/{messageId}", h.PinMessage)
+		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/pins/{messageId}", h.UnpinMessage)
+		r.With(d.SessionAuth).Patch("/conversations/{conversationId}/pin", h.SetPinned)
 	})
 }
 

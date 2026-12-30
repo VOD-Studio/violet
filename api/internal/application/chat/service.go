@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -403,8 +404,12 @@ type MessageDTO struct {
 	ReplyTo *MessageReferenceDTO `json:"reply_to,omitempty"`
 	// Reactions 消息的聚合表情反应。
 	Reactions []MessageReactionDTO `json:"reactions"`
-	// IsDeleted 是否已被管理员删除。
+	// ForwardedFrom 转发来源的最初作者；不是转发或没带来源时省略。
+	ForwardedFrom *UserDTO `json:"forwarded_from,omitempty"`
+	// IsDeleted 是否已撤回或被管理员删除。
 	IsDeleted bool `json:"is_deleted"`
+	// IsRecalled 是否由发送者自己撤回。
+	IsRecalled bool `json:"is_recalled,omitempty"`
 	// DeletedAt 删除时间。
 	DeletedAt *string `json:"deleted_at,omitempty"`
 	// EditedAt 最后编辑时间；空值表示从未编辑。
@@ -466,6 +471,8 @@ type ConversationDTO struct {
 	LastMessage *MessageDTO `json:"last_message,omitempty"`
 	// UnreadCount 当前用户未读数。
 	UnreadCount int64 `json:"unread_count"`
+	// IsPinned 当前用户是否把会话置顶。
+	IsPinned bool `json:"is_pinned"`
 	// UnreadMentionCount 当前用户未读消息中提及自己（含 @所有人）的条数。
 	UnreadMentionCount int64 `json:"unread_mention_count"`
 	// CreatedAt 创建时间。
@@ -527,7 +534,7 @@ func (s *Service) ListConversations(ctx context.Context, userID domainshared.ID,
 	result.Items = items
 	if result.HasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		result.NextCursor = encodeConversationCursor(domainchat.ConversationCursor{UpdatedAt: last.UpdatedAt, ID: last.ID()})
+		result.NextCursor = encodeConversationCursor(domainchat.ConversationCursor{Pinned: items[len(items)-1].IsPinned, UpdatedAt: last.UpdatedAt, ID: last.ID()})
 	}
 	return result, nil
 }
@@ -811,6 +818,9 @@ func (s *Service) LeaveConversation(ctx context.Context, userID, conversationID 
 	if err != nil {
 		return err
 	}
+	if conversation.Kind() == domainchat.ConversationSaved {
+		return domainshared.BadRequest("收藏不能离开")
+	}
 	member, err := s.repo.FindMember(ctx, conversationID, userID)
 	if err != nil {
 		return err
@@ -1037,6 +1047,11 @@ func (s *Service) listMessagePage(ctx context.Context, userID, conversationID do
 	if err != nil {
 		return ListResult[MessageDTO]{}, err
 	}
+	return s.messagePage(ctx, userID, conversationID, rows, limit)
+}
+
+// messagePage 把多取了一条的查询结果组装成一页消息。
+func (s *Service) messagePage(ctx context.Context, userID, conversationID domainshared.ID, rows []*domainchat.Message, limit int) (ListResult[MessageDTO], error) {
 	result := ListResult[MessageDTO]{Items: make([]MessageDTO, 0, min(len(rows), limit))}
 	if len(rows) > limit {
 		result.HasMore = true
@@ -1155,12 +1170,17 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	if err != nil {
 		return MessageDTO{}, err
 	}
-	members, err := s.repo.ListMembers(ctx, in.ConversationID, false)
+	return s.deliverMessage(ctx, conversation, message, files, mentioned)
+}
+
+// deliverMessage 保存构造好的新消息并通知成员；files 是消息引用的媒体，mentioned 是正文提到的成员。
+func (s *Service) deliverMessage(ctx context.Context, conversation *domainchat.Conversation, message *domainchat.Message, files []*domainupload.File, mentioned []domainshared.ID) (MessageDTO, error) {
+	members, err := s.repo.ListMembers(ctx, message.ConversationID(), false)
 	if err != nil {
 		return MessageDTO{}, err
 	}
 	for _, member := range members {
-		if member.IsActive() && member.UserID().Equal(in.UserID) && member.IsSilenced() {
+		if member.IsActive() && member.UserID().Equal(message.SenderID()) && member.IsSilenced() {
 			return MessageDTO{}, silencedError(member)
 		}
 	}
@@ -1168,7 +1188,7 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	if hasMentionAll(message.Content()) {
 		mentioned = make([]domainshared.ID, 0, len(members))
 		for _, member := range members {
-			if member.IsActive() && member.UserID() != in.UserID {
+			if member.IsActive() && member.UserID() != message.SenderID() {
 				mentioned = append(mentioned, member.UserID())
 			}
 		}
@@ -1234,12 +1254,12 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 				}
 			}
 		}
-		if existing, findErr := s.repo.FindMessageByIdempotency(ctx, in.ConversationID, in.UserID, in.IdempotencyKey); findErr == nil {
-			return s.messageDTO(ctx, existing, in.UserID)
+		if existing, findErr := s.repo.FindMessageByIdempotency(ctx, message.ConversationID(), message.SenderID(), message.IdempotencyKey()); findErr == nil {
+			return s.messageDTO(ctx, existing, message.SenderID())
 		}
 		return MessageDTO{}, err
 	}
-	dto, dtoErr := s.newMessageDTOWithReadState(ctx, message, in.UserID)
+	dto, dtoErr := s.newMessageDTOWithReadState(ctx, message, message.SenderID())
 	if dtoErr == nil {
 		s.notifyCreatedMessage(ctx, events, message, dto)
 	} else {
@@ -1261,9 +1281,7 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		s.observeMessage(ctx, conversation, message, mentioned)
 		return MessageDTO{}, dtoErr
 	}
-	if s.observer != nil {
-		s.observer.MessageSaved(conversation, dto, mentioned, false)
-	}
+	s.tellObserver(conversation, dto, mentioned, false)
 	return dto, nil
 }
 
@@ -1291,7 +1309,7 @@ func (s *Service) observeMessage(ctx context.Context, conversation *domainchat.C
 		log.Warn().Err(err).Str("message_id", message.ID().String()).Msg("消息快照组装失败")
 		return
 	}
-	s.observer.MessageSaved(conversation, dto, mentioned, false)
+	s.tellObserver(conversation, dto, mentioned, false)
 }
 
 // MarkRead 更新用户在会话中的阅读位置。
@@ -1482,13 +1500,21 @@ func (s *Service) attachReadState(ctx context.Context, dto *MessageDTO, message 
 	return nil
 }
 
-// DeleteMessage 管理员删除违规消息。
-func (s *Service) DeleteMessage(ctx context.Context, adminID, conversationID, messageID domainshared.ID) error {
+// DeleteMessage 撤回自己的消息；canManage 时可以删除任何人的，不必在会话里。
+func (s *Service) DeleteMessage(ctx context.Context, actorID, conversationID, messageID domainshared.ID, canManage bool) error {
+	if !canManage {
+		if _, err := s.repo.FindByIDForMember(ctx, conversationID, actorID); err != nil {
+			return err
+		}
+	}
 	message, err := s.repo.FindMessage(ctx, conversationID, messageID)
 	if err != nil {
 		return err
 	}
-	if err := message.Delete(adminID, s.now()); err != nil {
+	if !canManage && !message.SenderID().Equal(actorID) {
+		return domainshared.Forbidden("只能撤回自己的消息")
+	}
+	if err := message.Delete(actorID, s.now()); err != nil {
 		return err
 	}
 	members, err := s.repo.ListMembers(ctx, conversationID, false)
@@ -1635,7 +1661,7 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	}
 	dto, err := s.messageDTOWithReadState(ctx, message, in.UserID)
 	if err == nil && s.observer != nil {
-		s.observer.MessageSaved(conversation, dto, nil, true)
+		s.tellObserver(conversation, dto, nil, true)
 	}
 	return dto, err
 }
@@ -1801,6 +1827,11 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 		members, err := s.repo.ListMembers(ctx, conversation.ID(), false)
 		if err != nil {
 			return ConversationDTO{}, err
+		}
+		for _, member := range members {
+			if member.UserID().Equal(userID) {
+				dto.IsPinned = member.PinnedAt() != nil
+			}
 		}
 		dto.Members, err = s.membersToDTO(ctx, members, userID)
 		if err != nil {
@@ -2633,7 +2664,7 @@ func min(a, b int) int {
 }
 
 func encodeConversationCursor(cursor domainchat.ConversationCursor) string {
-	raw := cursor.UpdatedAt.UTC().Format(time.RFC3339Nano) + cursorSep + cursor.ID.String()
+	raw := cursor.UpdatedAt.UTC().Format(time.RFC3339Nano) + cursorSep + cursor.ID.String() + cursorSep + strconv.FormatBool(cursor.Pinned)
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }
 
@@ -2646,7 +2677,7 @@ func decodeConversationCursor(value string) (*domainchat.ConversationCursor, err
 		return nil, domainshared.BadRequest("非法的分页游标")
 	}
 	parts := strings.Split(string(raw), cursorSep)
-	if len(parts) != 2 {
+	if len(parts) != 3 {
 		return nil, domainshared.BadRequest("非法的分页游标")
 	}
 	updatedAt, err := time.Parse(time.RFC3339Nano, parts[0])
@@ -2657,7 +2688,11 @@ func decodeConversationCursor(value string) (*domainchat.ConversationCursor, err
 	if err != nil {
 		return nil, domainshared.BadRequest("非法的分页游标")
 	}
-	return &domainchat.ConversationCursor{UpdatedAt: updatedAt, ID: id}, nil
+	pinned, err := strconv.ParseBool(parts[2])
+	if err != nil {
+		return nil, domainshared.BadRequest("非法的分页游标")
+	}
+	return &domainchat.ConversationCursor{Pinned: pinned, UpdatedAt: updatedAt, ID: id}, nil
 }
 
 type contactCursor struct {

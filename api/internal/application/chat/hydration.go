@@ -135,6 +135,9 @@ func (s *Service) preloadMessageBatch(
 		if m.DeletedAt() != nil {
 			continue
 		}
+		if origin := m.ForwardedFrom(); origin != nil {
+			addUser(*origin)
+		}
 		if m.HasTextContent() {
 			content := m.Content()
 			mentionIDs, _ := parseMentionTokens(content)
@@ -406,7 +409,7 @@ func (s *Service) hydrateMessageDTO(
 		dto.ClientMessageID = message.IdempotencyKey()
 	}
 	if message.DeletedAt() != nil {
-		dto.IsDeleted = true
+		dto.IsDeleted, dto.IsRecalled = true, message.IsRecalled()
 		deletedAt := message.DeletedAt().Format(time.RFC3339Nano)
 		dto.DeletedAt = &deletedAt
 		dto.Reactions = []MessageReactionDTO{}
@@ -430,6 +433,12 @@ func (s *Service) hydrateMessageDTO(
 			}
 		}
 		dto.BotReply = botReply
+	}
+	if origin := message.ForwardedFrom(); origin != nil {
+		if author, err := s.userFromCache(ctx, cache, *origin); err == nil {
+			from := userToDTO(author)
+			dto.ForwardedFrom = &from
+		}
 	}
 	if message.EditedAt() != nil {
 		editedAt := message.EditedAt().Format(time.RFC3339Nano)
@@ -666,6 +675,9 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 		members := membersByConv[convKey]
 		memberDTOs := make([]MemberDTO, 0, len(members))
 		for _, member := range members {
+			if member.UserID().Equal(userID) {
+				dto.IsPinned = member.PinnedAt() != nil
+			}
 			u := cache.users[member.UserID().String()]
 			if u == nil {
 				continue
