@@ -5,7 +5,7 @@
 #   - workflow_run: Deploy 流水线成功完成后触发——部署完成才拉生产活 spec,保证内容与线上一致
 #   - workflow_dispatch: 手动补推(如 token 权限修复后)
 #
-# 文件版本:workflow_run 类 workflow 取默认分支版本,修复合并到 release/2.0 即生效(与 auto-retry 一致)。
+# 文件版本:workflow_run 类 workflow 取默认分支版本,修复合并到 release/3.0 即生效(与 auto-retry 一致)。
 
 name: Publish API Docs
 
@@ -29,7 +29,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'release/2.0')
+       github.event.workflow_run.head_branch == 'release/3.0')
     uses: ./.github/workflows/pick-runner.yml
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
