@@ -7,6 +7,73 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.1](https://github.com/VOD-Studio/violet/compare/v2.34.57...v3.0.0-beta.1) (2026-12-30)
+
+
+### 新增
+
+* **chat:** 切换会话时把录音留在原会话 ([81257f8](https://github.com/VOD-Studio/violet/commit/81257f88ec7ee127aaf9b454bf81a0eee372f6ae))
+* **chat:** 固定消息旁按钮并重做消息菜单 ([132c767](https://github.com/VOD-Studio/violet/commit/132c7676e7df786efd3e4035687d316aa449d8fd))
+* **chat:** 固定消息旁按钮并重做消息菜单 ([ae03179](https://github.com/VOD-Studio/violet/commit/ae03179221c2d2caec81746999076ee770c9d51f))
+* **chat:** 多个链接叠成一摞 ([b6c43a6](https://github.com/VOD-Studio/violet/commit/b6c43a6ff950c54fb83896ba9ebb65e30855db4a))
+* **chat:** 多个链接叠成一摞 ([f6f78d0](https://github.com/VOD-Studio/violet/commit/f6f78d08767ab6d5c6003765cd31bb8648f24364))
+* **chat:** 按湖面设计重做消息气泡与已读 ([92d5595](https://github.com/VOD-Studio/violet/commit/92d559502566bf63b0325683bb9d695681ac4ed3))
+* **chat:** 按湖面设计重做消息气泡与已读 ([ec22da7](https://github.com/VOD-Studio/violet/commit/ec22da7efcd5d37dfcec429c0141b4e8e27b3f36))
+* **chat:** 按湖面设计重做聊天主界面与会话列表 ([8a24cc0](https://github.com/VOD-Studio/violet/commit/8a24cc047fbaacd9ef25288ee0c851f1a8bb04ac))
+* **chat:** 按湖面设计重做聊天主界面与会话列表 ([9d24270](https://github.com/VOD-Studio/violet/commit/9d2427016648f99bb3cb083bbd6d38b53068a1b1))
+* **chat:** 按湖面设计重做输入栏，录音按会话保留 ([b01bf2f](https://github.com/VOD-Studio/violet/commit/b01bf2f9d1c193cedcf66eddff7e4edcb8e46c53))
+* **chat:** 按湖面设计重做输入栏和录音条 ([f33480e](https://github.com/VOD-Studio/violet/commit/f33480ee82d9f612f4f5fce6ac69bb0094d983dd))
+* **chat:** 清理七天前的聊天事件 ([c2f5096](https://github.com/VOD-Studio/violet/commit/c2f5096a3838b3fad176aeba687da23c8432d620))
+* **chat:** 灵伴的过程和正文放进同一个气泡 ([be270d6](https://github.com/VOD-Studio/violet/commit/be270d656f758ef4ab6245465eecd219ee0795fb))
+* **chat:** 灵伴的过程和正文放进同一个气泡 ([986f989](https://github.com/VOD-Studio/violet/commit/986f989f526afdba12df265cdf2ea1f32817d088))
+* **chat:** 看图沿用湖面配色并直接显示缩略图 ([e578ef9](https://github.com/VOD-Studio/violet/commit/e578ef91e8e7634a8c5eb0186d6ea16d860152ce))
+* **chat:** 背景默认改为流动的湖面 ([ce25690](https://github.com/VOD-Studio/violet/commit/ce2569069141ecb7c9f8a92e950599c80f446a9e))
+* **chat:** 让对话背景缓缓流动 ([da36ad2](https://github.com/VOD-Studio/violet/commit/da36ad246e23d58eab4025be9b174ce5a5208881))
+* **chat:** 返回会话成员的阅读位置 ([f0bf8e0](https://github.com/VOD-Studio/violet/commit/f0bf8e04c0e11715a0bee05ce6259f9a31bad2c9))
+* **chat:** 返回会话成员的阅读位置 ([27cd973](https://github.com/VOD-Studio/violet/commit/27cd9730fc8d6374b40b2e686caf0e055752d5f8))
+* **image-preview:** 旋转后重新适配屏幕，上下拖动可关闭 ([9637975](https://github.com/VOD-Studio/violet/commit/96379759fd63e7352adff5e6e8405adc8392a472))
+* **image-preview:** 看图旋转后适配屏幕并支持拖动关闭 ([920c4fa](https://github.com/VOD-Studio/violet/commit/920c4fa68b08d404389d0dbd05749508a82cfa78))
+* **ui:** 新增湖面外观的通用控件 ([8728c84](https://github.com/VOD-Studio/violet/commit/8728c846e48d4422a92e8339be021835f0f437e0))
+
+
+### 修复
+
+* **chat:** 事件积压时断开连接等待补发 ([33c2a8a](https://github.com/VOD-Studio/violet/commit/33c2a8ae830661752acd99714686d6862d4d60df))
+* **chat:** 会话列表取回全部会话 ([45aa142](https://github.com/VOD-Studio/violet/commit/45aa14256bc7aefc5d5c2996f1f8460ee4d949f6))
+* **chat:** 会话列表改用全部会话 ([46976b1](https://github.com/VOD-Studio/violet/commit/46976b1014dcba0ff18fce850feb24c0bc32f9ab))
+* **chat:** 修正聊天重做评审里的遗留问题 ([e9fc88f](https://github.com/VOD-Studio/violet/commit/e9fc88f24bdb5c7c9715ebd8d6c5e881a57bc454))
+* **chat:** 只在聊天页取回全部会话 ([3b9076a](https://github.com/VOD-Studio/violet/commit/3b9076ad71c4e07adb0fb2442eac349d5231fac1))
+* **chat:** 回应更新时不再重复贴底滚动 ([21b4bd5](https://github.com/VOD-Studio/violet/commit/21b4bd5ed81129b0c0213a061befb484cfac9099))
+* **chat:** 恢复水波的时长与精度 ([b3d6a3e](https://github.com/VOD-Studio/violet/commit/b3d6a3ecadece295050d7ee9beca6034592926d8))
+* **chat:** 收起中的消息菜单不再被读屏和测试选中 ([4a3c4be](https://github.com/VOD-Studio/violet/commit/4a3c4be9d26ae1b494cc73484d72a29f532f9fd7))
+* **chat:** 数据变更与事件同事务写入 ([fe0cbc2](https://github.com/VOD-Studio/violet/commit/fe0cbc2e5826bac8bb7ee1a150d9fd985e87541f))
+* **chat:** 禁言进入最后一天时开始倒数 ([6675e72](https://github.com/VOD-Studio/violet/commit/6675e72c29504df33191f46326ce4019ef860b1a))
+* **chat:** 给聊天事件加按时间的索引 ([fbeb23e](https://github.com/VOD-Studio/violet/commit/fbeb23e803d50bb911ce9057e9653b5540f157de))
+* **chat:** 给聊天事件加按时间的索引 ([ece29c6](https://github.com/VOD-Studio/violet/commit/ece29c68f0608ce94dd1196dda497acf4beb8dda))
+* **chat:** 编辑消息增减链接后重排这一摞 ([c1bd191](https://github.com/VOD-Studio/violet/commit/c1bd191da140c5e627e96820bfd7df8bf0e24e41))
+* **chat:** 读屏能听到会话在输入和有草稿 ([6184b00](https://github.com/VOD-Studio/violet/commit/6184b00e2a9dd338eca06d90444e375642eee496))
+* **chat:** 退出登录时清掉聊天缓存 ([a2a536c](https://github.com/VOD-Studio/violet/commit/a2a536c9f6e2ce95e39019d4c7a7b1b503a905ae))
+* **chat:** 逐页留下已取到的会话 ([82e1e1d](https://github.com/VOD-Studio/violet/commit/82e1e1d68fca405ef30f4ed4798a308010046467))
+* **chat:** 避免聊天事件漏写、丢失和无限增长 ([47e428b](https://github.com/VOD-Studio/violet/commit/47e428b5ade1c305f2474694b4ba5832a9b39ce0))
+* **chat:** 部分会话取失败时列表仍可用 ([f7af2d4](https://github.com/VOD-Studio/violet/commit/f7af2d40091880298b13aec6d8a782b149cda76c))
+* **mofubot:** 登记读取阅读位置接口的开放方式 ([0d03deb](https://github.com/VOD-Studio/violet/commit/0d03deb425bfc888e24e7a28ecb1ed7840aae8f8))
+* **ui:** 等待或禁用时拦住链接按钮 ([287778b](https://github.com/VOD-Studio/violet/commit/287778b541e4d84384d93dc344719a445099c282))
+* **ui:** 让湖面控件保留图标指定的大小 ([2cfbdaa](https://github.com/VOD-Studio/violet/commit/2cfbdaad70ce66b961a2f12f727d7eb9fde77966))
+
+
+### 重构
+
+* **chat:** 合并单条与列表的消息组装 ([08a9386](https://github.com/VOD-Studio/violet/commit/08a9386c945a771bbb5eadc39e94ff5b9f3115f1))
+* **chat:** 把湖面控件抽成通用组件 ([db12e04](https://github.com/VOD-Studio/violet/commit/db12e040417aa39cba199ef9ff1aa3e12cc3e9b3))
+* **chat:** 抽出歌曲播放和视频弹窗供别处复用 ([139edbe](https://github.com/VOD-Studio/violet/commit/139edbe20cf87f42c06a48ff6912db928ba00c18))
+* **chat:** 聊天改用湖面通用控件 ([c4befd4](https://github.com/VOD-Studio/violet/commit/c4befd4b452d462fd32d97813fd15885bb4fad63))
+* **emojis:** 抽出可复用的回应选择逻辑 ([059a046](https://github.com/VOD-Studio/violet/commit/059a0464cc7cc962ce5a6306320557fedb195c01))
+
+
+### CI 与构建
+
+* **release:** 从 release/3.0 发布并部署 3.0.0 的 beta 版本 ([375d00a](https://github.com/VOD-Studio/violet/commit/375d00ad0ab181ebf589f68be83012f1224756e1))
+
 ## [2.34.57](https://github.com/VOD-Studio/violet/compare/v2.34.56...v2.34.57) (2026-12-30)
 
 
