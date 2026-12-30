@@ -81,7 +81,7 @@ describe("ImagePreview 焦点管理", () => {
 
 		fireEvent.click(document.querySelector("button") as HTMLButtonElement);
 		const overlay = dialog() as HTMLElement;
-		const buttons = Array.from(overlay.querySelectorAll("button"));
+		const buttons = Array.from(overlay.querySelectorAll("button:not([disabled])"));
 
 		// 打开时焦点在容器上：Tab 进入第一个按钮
 		fireEvent.keyDown(window, { key: "Tab" });

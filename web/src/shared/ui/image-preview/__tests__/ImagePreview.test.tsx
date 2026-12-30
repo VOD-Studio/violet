@@ -428,7 +428,7 @@ describe("ImagePreview 导航与手势", () => {
 			/>,
 		);
 		await image("湖畔");
-		fireEvent.wheel(screen.getByTitle("左旋转"), { deltaY: 600 });
+		fireEvent.wheel(screen.getByRole("button", { name: "左旋转" }), { deltaY: 600 });
 		fireEvent.click(screen.getByRole("button", { name: "显示图片列表" }));
 		fireEvent.wheel(screen.getByAltText("缩略图 1"), { deltaY: 600 });
 		expect(onClose).not.toHaveBeenCalled();
@@ -437,6 +437,36 @@ describe("ImagePreview 导航与手势", () => {
 		fireEvent.wheel(stage(), { deltaY: -400 });
 		expect(screen.getByText("100%")).not.toBeNull();
 		expect(onClose).toHaveBeenCalledTimes(1);
+	});
+
+	it("旋转后按新的方向适配屏幕，镜像和还原可用快捷键", async () => {
+		render(<Harness />);
+		await image("湖畔");
+		fireEvent.keyDown(window, { key: "ArrowRight" });
+		const portrait = await image("山峰");
+		// 900×1800 按高度适配成 360×720，横过来可以到 900×450
+		const shown = () => /scale\(([-\d.]+), ([-\d.]+)\)/.exec(portrait.style.transform);
+		fireEvent.keyDown(window, { key: "r" });
+		await waitFor(() => expect(Number(shown()?.[1])).toBeCloseTo(1.25));
+		expect(portrait.style.transform).toContain("rotate(90deg)");
+		expect(screen.getByText("100%")).not.toBeNull();
+		fireEvent.keyDown(window, { key: "h" });
+		await waitFor(() => expect(Number(shown()?.[1])).toBeCloseTo(-1.25));
+		fireEvent.keyDown(window, { key: "r", ctrlKey: true });
+		fireEvent.keyDown(window, { key: "0" });
+		await waitFor(() => expect(portrait.style.transform).toBe("scale(1, 1) rotate(0deg)"));
+	});
+
+	it("上下拖得够远就关闭，不够远回到原处", async () => {
+		const onClose = vi.fn();
+		render(<ImagePreview open images={images} alts={alts} onClose={onClose} />);
+		await image("湖畔");
+		swipe(0, 20);
+		expect(onClose).not.toHaveBeenCalled();
+		swipe(0, 200, true);
+		expect(onClose).not.toHaveBeenCalled();
+		swipe(-20, 200);
+		expect(onClose).toHaveBeenCalledOnce();
 	});
 
 	it("短拖动、纵向拖动与取消手势都不切图", async () => {
@@ -456,7 +486,6 @@ describe("ImagePreview 导航与手势", () => {
 		swipe(-100, 200);
 		swipe(-200, 0, true);
 		expect(onIndexChange).not.toHaveBeenCalled();
-		expect(onClose).not.toHaveBeenCalled();
 	});
 
 	it("第二根手指介入会取消单指切图", async () => {
@@ -640,9 +669,9 @@ describe("ImagePreview 收回关闭", () => {
 			100,
 		);
 		fireEvent.wheel(original, { deltaY: 10000 });
-		expect(screen.getByText("50%")).not.toBeNull();
+		expect(screen.getByText("100%")).not.toBeNull();
 		fireEvent.wheel(original, { deltaY: -10000 });
-		expect(screen.getByText("300%")).not.toBeNull();
+		expect(screen.getByText("600%")).not.toBeNull();
 		expect(onClose).not.toHaveBeenCalled();
 	});
 });

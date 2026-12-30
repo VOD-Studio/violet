@@ -4,12 +4,13 @@ import {
 	AnimatePresence,
 	animate,
 	motion,
+	useMotionValue,
 	usePresence,
 	useReducedMotion,
 	useTransform,
 } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useImagePreviewControls } from "../hooks/useImagePreviewControls";
 import type { ImagePreviewProps } from "../types/image-preview-types";
@@ -82,6 +83,8 @@ function ImagePreviewDialog({
 	thumbnails,
 	currentIndex = 0,
 	wheelAction = "close",
+	defaultListVisible = false,
+	className,
 	onIndexChange,
 	triggerElement,
 	triggerRect,
@@ -111,7 +114,8 @@ function ImagePreviewDialog({
 		handleRotateRight,
 		handleFlipX,
 		handleFlipY,
-		handleReset,
+		handleRestore,
+		resetKey,
 	} = useImagePreviewControls({
 		open: isPresent,
 		images,
@@ -121,7 +125,11 @@ function ImagePreviewDialog({
 		wheelAction,
 	});
 
-	const chromeOpacity = useTransform(closeProgress, [0, 1], [1, 0]);
+	/** 上下拖动关闭时的进度，松手没关就回到 0。 */
+	const dismiss = useMotionValue(0);
+	const chromeOpacity = useTransform(
+		() => (1 - closeProgress.get()) * (1 - dismiss.get() * 0.85),
+	);
 	useEffect(() => {
 		if (isPresent) return;
 		if (closeProgress.get() === 1) {
@@ -136,12 +144,7 @@ function ImagePreviewDialog({
 		return () => animation.stop();
 	}, [isPresent, closeProgress, reducedMotion, safeToRemove]);
 
-	const [resetKey, setResetKey] = useState(0);
-	const [listVisible, setListVisible] = useState(false);
-	const handleResetAll = useCallback(() => {
-		handleReset();
-		setResetKey((prev) => prev + 1);
-	}, [handleReset]);
+	const [listVisible, setListVisible] = useState(defaultListVisible && images.length > 1);
 
 	const [opening] = useState(() => {
 		const initialImage =
@@ -298,6 +301,7 @@ function ImagePreviewDialog({
 					className={cn(
 						"inset-0 overflow-hidden outline-none",
 						container ? "absolute" : "fixed z-(--layer-float)",
+						className,
 					)}
 					// Radix modal 会禁用 body 指针事件；只有当前会话恢复交互。
 					style={{ pointerEvents: isPresent ? "auto" : "none" }}
@@ -329,7 +333,7 @@ function ImagePreviewDialog({
 							onFlipX={handleFlipX}
 							onFlipY={handleFlipY}
 							onToggleList={() => setListVisible((visible) => !visible)}
-							onReset={handleResetAll}
+							onReset={handleRestore}
 						/>
 					</motion.div>
 
@@ -344,6 +348,9 @@ function ImagePreviewDialog({
 								triggerRect={returnRect}
 								placeholderAspectRatio={opening.aspectRatios[index]}
 								closeProgress={closeProgress}
+								dismiss={dismiss}
+								listVisible={listVisible}
+								onDismiss={onClose}
 								initialNaturalSize={
 									opening.index === index ? opening.size : undefined
 								}
@@ -354,7 +361,7 @@ function ImagePreviewDialog({
 								onLoad={() => setLoadedSource(images[index])}
 								onScale={handleScale}
 								onMaxScale={handleMaxScale}
-								onReset={handleResetAll}
+								onReset={handleRestore}
 								onWheelDelta={handleWheel}
 								onSwipeLeft={images.length > 1 ? handleNext : undefined}
 								onSwipeRight={images.length > 1 ? handlePrevious : undefined}
