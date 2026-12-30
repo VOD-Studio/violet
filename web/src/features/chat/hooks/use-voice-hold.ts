@@ -11,9 +11,9 @@ import { toast } from "sonner";
 import type { UseVoiceRecorderReturn } from "./use-voice-recorder";
 
 /** 左滑多远算取消。 */
-export const SLIDE_CANCEL_PX = 110;
+export const SLIDE_CANCEL_PX = 130;
 /** 上滑多远算锁定。 */
-export const LIFT_LOCK_PX = 72;
+export const LIFT_LOCK_PX = 80;
 
 /** 读屏软件代为点按时也会发出触摸事件，但没有真实的接触面积，按普通点击处理。 */
 const isVirtual = (event: PointerEvent) => event.width === 0 && event.height === 0;
@@ -43,9 +43,9 @@ export function useVoiceHold(
 		setHoldingState(next);
 	}, []);
 
-	// 到时自动发送、没有权限等情况会在手指松开前结束
+	// 到时自动发送、没有权限、切换会话等情况会在手指松开前结束
 	useEffect(() => {
-		if (voice.status === "idle" || voice.status === "encoding") setHolding(false);
+		if (voice.status !== "starting" && voice.status !== "recording") setHolding(false);
 	}, [voice.status, setHolding]);
 
 	// 系统弹窗可能吞掉松手事件。再次碰屏幕时改为锁定，录音和操作按钮都还在
