@@ -31,9 +31,12 @@ func (p *countingPush) Send(_ context.Context, _ *domainchat.PushSubscription, p
 	return nil
 }
 
-func (r *botReadRepo) UpdateBotReply(_ context.Context, message *domainchat.Message) error {
+func (r *botReadRepo) UpdateBotReply(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID) ([]domainchat.Event, error) {
 	r.saved = message
-	return nil
+	if !message.BotReply().Settled() {
+		return nil, nil
+	}
+	return r.SaveEvent(ctx, recipientIDs, domainchat.EventMessageUpdated, map[string]any{"conversation_id": message.ConversationID().String(), "message_id": message.ID().String()})
 }
 
 func (r *botReadRepo) FindMember(_ context.Context, _, userID domainshared.ID) (*domainchat.Member, error) {

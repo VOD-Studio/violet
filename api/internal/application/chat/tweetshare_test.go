@@ -25,10 +25,6 @@ type liveTweetReader struct {
 	batch int
 }
 
-func (r *liveTweetReader) GetByID(context.Context, string) (apptweet.TweetDTO, error) {
-	return r.view, nil
-}
-
 func (r *liveTweetReader) GetByIDs(context.Context, []domainshared.ID) ([]apptweet.TweetDTO, error) {
 	r.batch++
 	return []apptweet.TweetDTO{r.view}, nil
@@ -48,6 +44,7 @@ func TestSharedExternalTweetReadsCurrentSourceWithoutPersistingItsBody(t *testin
 	require.NoError(t, err)
 	require.NotNil(t, repo.saved)
 	assert.Empty(t, repo.saved.Content())
+	sendBatches := reader.batch
 	first, err := svc.ListMessages(context.Background(), userID, conversationID, "", 20)
 	require.NoError(t, err)
 	require.Len(t, first.Items, 1)
@@ -59,7 +56,7 @@ func TestSharedExternalTweetReadsCurrentSourceWithoutPersistingItsBody(t *testin
 	assert.Nil(t, second.Items[0].SharedTweet.ExternalTweet.Snapshot)
 	assert.Equal(t, "本站感想", second.Items[0].SharedTweet.Content)
 	assert.False(t, second.Items[0].SharedTweet.IsDeleted)
-	assert.Equal(t, 2, reader.batch)
+	assert.Equal(t, 2, reader.batch-sendBatches, "每次列表只批量读一次推文")
 }
 
 func (r *shareTweetRepo) FindByID(_ context.Context, id domainshared.ID) (*domaintweet.Tweet, error) {

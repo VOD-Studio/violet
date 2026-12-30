@@ -37,11 +37,11 @@ func (r *botReadRepo) SaveMessage(_ context.Context, message *domainchat.Message
 	return nil, nil
 }
 
-func (r *botReadRepo) SaveReadPosition(ctx context.Context, position *domainchat.ReadPosition) (bool, error) {
+func (r *botReadRepo) SaveReadPosition(ctx context.Context, position *domainchat.ReadPosition, recipientIDs []domainshared.ID, payload map[string]any) (bool, []domainchat.Event, error) {
 	if r.readErr != nil {
-		return false, r.readErr
+		return false, nil, r.readErr
 	}
-	return r.receiptChatRepo.SaveReadPosition(ctx, position)
+	return r.receiptChatRepo.SaveReadPosition(ctx, position, recipientIDs, payload)
 }
 
 func newBotReadService(t *testing.T) (*Service, *botReadRepo, domainshared.ID, domainshared.ID, domainshared.ID, domainshared.ID) {

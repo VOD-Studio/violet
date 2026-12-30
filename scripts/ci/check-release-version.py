@@ -10,15 +10,17 @@ from pathlib import Path
 
 
 MANIFEST = ".release-please-manifest.json"
-VERSION = re.compile(r"v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+VERSION = re.compile(r"v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.([1-9]\d*))?")
 RELEASE_AS = re.compile(r"^Release-As:\s*(\S+)\s*$", re.MULTILINE | re.IGNORECASE)
 
 
-def version(value: str) -> tuple[int, int, int]:
+def version(value: str) -> tuple[float, ...]:
     match = VERSION.fullmatch(value)
     if not match:
-        raise ValueError(f"Expected a stable release version, got {value!r}")
-    return tuple(int(part) for part in match.groups())
+        raise ValueError(f"Expected X.Y.Z or X.Y.Z-beta.N, got {value!r}")
+    *stable, beta = match.groups()
+    # 同一个 X.Y.Z 的正式版排在它的所有 beta 之后。
+    return (*map(int, stable), int(beta) if beta else float("inf"))
 
 
 def git(*args: str, cwd: Path) -> str:

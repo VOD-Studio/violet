@@ -51,7 +51,7 @@ class GitHubAPI:
         self.payload = archive_bytes()
         self.current = {
             "id": RUN, "run_attempt": ATTEMPT, "workflow_id": WORKFLOW,
-            "head_sha": SHA, "head_branch": "release/2.0", "event": "push",
+            "head_sha": SHA, "head_branch": "release/3.0", "event": "push",
             "path": ".github/workflows/ci.yml", "status": "in_progress" if creating else "completed",
             "conclusion": None if creating else "success",
             "repository": {"id": 123, "full_name": REPO},
@@ -70,7 +70,7 @@ class GitHubAPI:
         self.artifacts = [{
             "id": ARTIFACT, "name": release.evidence_artifact_name(ATTEMPT), "expired": False,
             "digest": "sha256:" + hashlib.sha256(self.payload).hexdigest(),
-            "workflow_run": {"id": RUN, "head_sha": SHA, "head_branch": "release/2.0"},
+            "workflow_run": {"id": RUN, "head_sha": SHA, "head_branch": "release/3.0"},
         }]
         self.permission = {"permission": "write", "user": {"login": "maintainer"}}
         self.version = "2.26.1"
@@ -112,7 +112,7 @@ class GitHubAPI:
             value = self.permission
         elif path == f"{ROOT}/commits/{SHA}":
             value = self.commit
-        elif path == f"{ROOT}/actions/workflows/ci.yml/runs?branch=release/2.0&head_sha={SHA}&status=success&per_page=100&page=1":
+        elif path == f"{ROOT}/actions/workflows/ci.yml/runs?branch=release/3.0&head_sha={SHA}&status=success&per_page=100&page=1":
             value = {"workflow_runs": [self.current]}
         else:
             raise AssertionError(f"unexpected API request: {path}")
@@ -218,7 +218,7 @@ class EvidenceTests(unittest.TestCase):
             "type": "file", "encoding": "base64",
             "content": base64.b64encode(json.dumps({".": "2.26.0"}).encode()).decode(),
         }
-        api.responses[f"{ROOT}/actions/workflows/ci.yml/runs?branch=release/2.0&head_sha={OTHER}&per_page=100&page=1"] = {
+        api.responses[f"{ROOT}/actions/workflows/ci.yml/runs?branch=release/3.0&head_sha={OTHER}&per_page=100&page=1"] = {
             "workflow_runs": [parent_run],
         }
         api.responses[f"{ROOT}/actions/runs/{parent_run_id}"] = parent_run

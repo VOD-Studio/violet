@@ -305,6 +305,13 @@ func registerChatPaths(t *openapi3.T) {
 		"read_at":      reqStr("读到该消息的时间（RFC3339）"),
 	})
 
+	registerSchema(t, "ChatReadPositionDTO", openapi3.Schemas{
+		"user":            &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
+		"last_message_id": optStr("最后读到的消息 ID；从未读过时不返回"),
+		"last_message_at": optStr("最后读到的消息的创建时间（RFC3339）"),
+		"read_at":         optStr("最近一次标记阅读的时间（RFC3339）"),
+	}, "user")
+
 	registerSchema(t, "ChatEditMessageRequest", openapi3.Schemas{
 		"content":   optStr("新正文"),
 		"media_ids": strArray("新附件媒体 ID 列表（全量替换）"),
@@ -330,6 +337,11 @@ func registerChatPaths(t *openapi3.T) {
 		Tags: []string{"聊天"}, Summary: "消息已读回执", Security: secure,
 		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID")},
 		Responses:  responses(200, dataArrayResponse("ChatMessageReaderDTO", "读过该消息的成员列表", 200, false)),
+	})
+	get(t, "/chat/conversations/{conversationId}/read-positions", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "成员阅读位置", Description: "列出会话全部有效成员读到的位置，仅成员可见。消息创建时间早于 last_message_at，或两者相同且消息 ID 不大于 last_message_id，即为已读。", Security: secure,
+		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID")},
+		Responses:  responses(200, dataArrayResponse("ChatReadPositionDTO", "成员阅读位置", 200, false)),
 	})
 	patch(t, "/chat/conversations/{conversationId}/messages/{messageId}", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "编辑已发消息", Description: "仅作者本人可编辑。", Security: secure,
