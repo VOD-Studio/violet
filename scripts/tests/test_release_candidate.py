@@ -159,7 +159,7 @@ class MemoryGitHub:
         self.checkpoint("create_release")
         value = {"id": len(self.releases) + 1, "tag_name": target,
                  "target_commitish": sha, "body": notes, "draft": True,
-                 "prerelease": False, "assets": []}
+                 "prerelease": release.is_beta(target), "assets": []}
         self.releases[target] = value
         self.effects.append(("create_release", target))
         self.checkpoint("create_release", True)
@@ -185,7 +185,7 @@ class MemoryGitHub:
     def install_release(self, target="v2.26.0", sha=S1, *, draft=False, manifest=True, tag=True):
         self.releases[target] = {
             "id": len(self.releases) + 1, "tag_name": target, "target_commitish": sha,
-            "body": "用户保留的 release notes", "draft": draft, "prerelease": False, "assets": [],
+            "body": "用户保留的 release notes", "draft": draft, "prerelease": release.is_beta(target), "assets": [],
         }
         if manifest:
             self.releases[target]["assets"] = [{"id": 10, "name": release.ASSET_NAME,
@@ -236,6 +236,33 @@ class CoordinatorTests(unittest.TestCase):
         proposed["web_image"] = f"ghcr.io/vod-studio/violet-web@{web_digest}"
         self.verification.write_text(release.compact(proposed))
         return self.controller.publish(target, sha, api_digest, web_digest, verification=self.verification)
+
+    def test_beta_release_must_be_marked_prerelease(self):
+        self.github.install_release("v3.0.0-beta.1")
+        self.assertTrue(self.controller.complete(self.controller.state("v3.0.0-beta.1")))
+        self.github.releases["v3.0.0-beta.1"]["prerelease"] = False
+        with self.assertRaisesRegex(release.ReleaseError, "prerelease"):
+            self.controller.state("v3.0.0-beta.1")
+
+    def test_create_release_marks_only_beta_as_prerelease(self):
+        for target, expected in (("v3.0.0-beta.2", True), ("v3.0.0", False)):
+            sent = []
+            github = release.GitHub("owner/repo")
+            github.request = lambda method, path, body: sent.append(body)
+            github.create_release(target, S1, "notes")
+            with self.subTest(target):
+                self.assertIs(sent[0]["prerelease"], expected)
+
+    def test_version_accepts_only_numbered_beta(self):
+        self.assertEqual(release.version("3.0.0-beta.12"), "v3.0.0-beta.12")
+        for value in ("3.0.0-beta", "3.0.0-beta.0", "3.0.0-rc.1", "3.0.0-beta.1\n"):
+            with self.subTest(value), self.assertRaises(release.ReleaseError):
+                release.version(value)
+
+    def test_beta_notes_do_not_mix_with_stable_section(self):
+        changelog = "# Changelog\n\n## [3.0.0](u) (d)\n\n正式\n\n## [3.0.0-beta.1](u) (d)\n\n测试\n"
+        self.assertEqual(release.release_notes(changelog, "v3.0.0-beta.1"), "测试")
+        self.assertEqual(release.release_notes(changelog, "v3.0.0"), "正式")
 
     def test_historical_manifest_reuse_keeps_original_verification_identity(self):
         self.freeze()
@@ -1170,7 +1197,7 @@ class GitHubAdapterTests(unittest.TestCase):
 
     def test_release_pr_labels_only_close_exact_merged_release_commit(self):
         eligible = {"number": 123, "merged_at": "2026-11-16T00:00:00Z",
-                    "base": {"ref": "release/2.0"}, "labels": [{"name": "autorelease: pending"}]}
+                    "base": {"ref": "release/3.0"}, "labels": [{"name": "autorelease: pending"}]}
         open_pr = {**eligible, "number": 124, "merged_at": None}
         other_merge = {**eligible, "number": 125}
         other_branch = {**eligible, "number": 126, "base": {"ref": "feature"}}
@@ -1186,7 +1213,7 @@ class GitHubAdapterTests(unittest.TestCase):
 
     def test_label_failure_never_removes_pending_before_tagged_is_added(self):
         pull = {"number": 123, "merged_at": "2026-11-16", "merge_commit_sha": S1,
-                "base": {"ref": "release/2.0"}, "labels": [{"name": "autorelease: pending"}]}
+                "base": {"ref": "release/3.0"}, "labels": [{"name": "autorelease: pending"}]}
         detail = {**pull, "merged": True}
         github, runner = self.adapter(response([pull]), response(detail), (1, "", "gh: Server Error (HTTP 500)"))
         with self.assertRaises(release.APIError):
