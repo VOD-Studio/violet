@@ -29,11 +29,11 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 		? "消息已删除"
 		: stripPlaceholdersForPreview(reference.content ?? "").trim() || fallback;
 	const className =
-		"mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-lg bg-foreground/5 px-2.5 py-1.5 text-left text-[13px] leading-normal text-muted-foreground";
+		"mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-[11px] bg-(--chat-quote,--alpha(var(--foreground)/5%)) px-2.75 py-1.5 text-left text-sm leading-normal text-foreground";
 	const body = (
 		<>
 			<div className="min-w-0 flex-1">
-				<p className="truncate font-semibold text-selected-foreground">
+				<p className="truncate font-semibold text-(--chat-quote-name,var(--selected-foreground))">
 					{reference.sender.display_name}
 				</p>
 				<p className="truncate">{content}</p>

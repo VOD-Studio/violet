@@ -35,9 +35,10 @@ import type { ChatMessageContentProps } from "./ChatMessageContent";
 import { ConversationHeader } from "./ConversationHeader";
 import { ConversationMessageSearch } from "./ConversationMessageSearch";
 import { ConversationMessageViewport } from "./ConversationMessageViewport";
-import { ConversationTimeline } from "./ConversationTimeline";
+import { ConversationTimeline, type MessagePlace } from "./ConversationTimeline";
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
+import { MessageReadersProvider } from "./MessageReaders";
 import { RoomDetails } from "./RoomDetails";
 import { formatSilenceUntil, isMemberSilenced } from "./UserSiteBadges";
 
@@ -347,7 +348,7 @@ export function ConversationPanel({
 	const [dropTarget, setDropTarget] = useState<HTMLElement | null>(null);
 	const [searchOpen, setSearchOpen] = useState(false);
 
-	const bubbleProps = (message: ChatMessage, isHead: boolean, lastInGroup = true) => {
+	const bubbleProps = (message: ChatMessage, place: MessagePlace) => {
 		const sending = pendingByID.get(message.id);
 		// 其他站点还没写完的回复不能操作
 		const unfinished = message.id in (liveReplies ?? {});
@@ -363,8 +364,9 @@ export function ConversationPanel({
 			sending,
 			onRetryMessage: sending ? handleRetryMessage : undefined,
 			registerMessageNode,
-			showSender: isHead,
-			lastInGroup,
+			showSender: place.first,
+			lastInGroup: place.last,
+			startsBlock: place.startsBlock,
 			showSenderName: isGroupKind(conversation.kind),
 			senderRole:
 				conversation.kind === "room" ? memberRoleByID.get(message.sender.id) : undefined,
@@ -430,14 +432,20 @@ export function ConversationPanel({
 								fetchingNext: isFetchingNextPage,
 							}}
 						>
-							<ConversationTimeline
-								messages={messages}
+							<MessageReadersProvider
+								conversationID={conversation.id}
 								currentUserID={currentUserID}
-								unreadDividerAfterID={scroll.unreadDividerAfterID}
-								renderMessage={(message, head, last) => (
-									<MessageBubble {...bubbleProps(message, head, last)} />
-								)}
-							/>
+								messages={serverMessages}
+							>
+								<ConversationTimeline
+									messages={messages}
+									currentUserID={currentUserID}
+									unreadDividerAfterID={scroll.unreadDividerAfterID}
+									renderMessage={(message, place) => (
+										<MessageBubble {...bubbleProps(message, place)} />
+									)}
+								/>
+							</MessageReadersProvider>
 						</ConversationMessageViewport>
 						{conversation.federation?.read_only ? (
 							<p

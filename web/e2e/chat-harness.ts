@@ -34,7 +34,6 @@ const messages = Array.from({ length: 36 }, (_, index) => ({
 			? "这是一段需要在会话列表中省略的长消息。".repeat(12)
 			: `记录 ${index}：浏览历史时保留当前位置。`,
 	reactions: [],
-	read_state: { read_count: 1, member_count: 1 },
 	is_deleted: false,
 	created_at: `2026-11-16T08:00:${String(index).padStart(2, "0")}Z`,
 }));
@@ -134,6 +133,16 @@ export async function prepareChat(
 				true,
 			);
 		if (path === "/api/v1/chat/conversations/c1") return reply(route, conversation);
+		if (path.endsWith("/read-positions"))
+			return reply(route, [
+				{ user: self },
+				{
+					user: peer,
+					last_message_id: "m35",
+					last_message_at: "2026-11-16T08:00:35Z",
+					read_at: "2026-11-16T08:00:40Z",
+				},
+			]);
 		if (path.endsWith("/members")) return reply(route, members);
 		if (path.endsWith("/messages"))
 			return reply(route, [...messages, ...newer].reverse(), true);

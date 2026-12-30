@@ -189,7 +189,7 @@ for (const viewport of [
 		if (!loadingBounds || !bubbleBounds) throw new Error("缺少发送指示或消息气泡");
 		expect(loadingBounds.x + loadingBounds.width).toBeLessThanOrEqual(bubbleBounds.x);
 		expect(loadingBounds.x).toBeGreaterThanOrEqual(0);
-		await expect(firstMessage.getByRole("button", { name: /人已读/ })).toHaveCount(0);
+		await expect(firstMessage.locator("[data-chat-reader-marks]")).toHaveCount(0);
 		const pendingTextBounds = await firstMessage.getByText("1", { exact: true }).boundingBox();
 		if (!pendingTextBounds) throw new Error("缺少待发送正文");
 		await page.screenshot({ path: testInfo.outputPath("sending.png") });
@@ -204,7 +204,7 @@ for (const viewport of [
 		await confirm(heldText);
 		await expect(page.getByText("发送中", { exact: true })).toHaveCount(0);
 		await expect(editor).toHaveText("正在输入下一条");
-		await expect(firstMessage.getByRole("button", { name: "0 人已读" })).toBeVisible();
+		await expect(firstMessage.locator("[data-chat-reader-marks]")).toHaveCount(1);
 		const sentBounds = await firstMessage.boundingBox();
 		if (!sentBounds) throw new Error("已确认消息不可见");
 		expect(Math.abs(sentBounds.height - pendingBounds.height)).toBeLessThanOrEqual(0.5);
@@ -390,9 +390,7 @@ test("上传时又发了文字、实时推送先到，图片全程不消失", as
 			message,
 		},
 	);
-	await expect(
-		page.locator("article").last().getByRole("button", { name: "0 人已读" }),
-	).toBeVisible();
+	await expect(page.locator("article").last().locator("[data-chat-reader-marks]")).toHaveCount(1);
 	await reply(held, message);
 	await page.waitForTimeout(1200);
 	expect(await page.evaluate(() => (window as unknown as { seen: unknown }).seen)).toEqual({

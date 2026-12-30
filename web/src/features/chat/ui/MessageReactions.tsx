@@ -33,7 +33,7 @@ export function MessageReactions(props: MessageReactionsProps) {
 		}
 		return (
 			<div
-				className={`v-reaction ${props.mine ? "justify-end" : "justify-start"} [--v-reaction-surface:var(--card)]`}
+				className={`v-reaction ${props.mine ? "justify-end" : "justify-start"} [--v-reaction-surface:var(--lake-bubble,var(--card))]`}
 			>
 				<button
 					type="button"
@@ -100,7 +100,7 @@ function ActiveMessageReactions({
 				allowSelected
 				collapseAfter={6}
 				disabled={disabled || readOnly}
-				className={`${mine ? "justify-end" : "justify-start"} [--v-reaction-surface:var(--card)]`}
+				className={`${mine ? "justify-end" : "justify-start"} [--v-reaction-surface:var(--lake-bubble,var(--card))]`}
 			/>
 		</div>
 	);

@@ -15,7 +15,7 @@ import {
 } from "../client";
 import { chatKeys } from "../keys";
 import {
-	refreshLatestChatReadStates,
+	applyChatReadAdvanced,
 	syncChatMessageReactions,
 	useAddChatMessageReaction,
 	useChatUnreadCount,
@@ -89,6 +89,8 @@ it("新消息经 SSE 刷新标签页未读提示，阅读成功后恢复原标�
 	qc.clear();
 });
 
+const reader = { id: "u2", username: "bob", display_name: "Bob", avatar_url: "" };
+
 function setup() {
 	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	const wrapper = ({ children }: { children: ReactNode }) => (
@@ -97,19 +99,15 @@ function setup() {
 	return { qc, wrapper };
 }
 
-it("发送响应晚于已读刷新时保留最新回执且不插入重复消息", async () => {
+it("发送响应晚于消息事件时不插入重复消息", async () => {
 	const { qc, wrapper } = setup();
 	const message = {
 		id: "m1",
 		conversation_id: "c1",
-		read_state: { read_count: 1, member_count: 1 },
 	} as ChatMessage;
 	const page = { data: [message], pagination: { has_more: false } };
 	qc.setQueryData(chatKeys.messages("c1"), { pages: [page], pageParams: [""] });
-	vi.mocked(sendChatMessage).mockResolvedValue({
-		...message,
-		read_state: { read_count: 0, member_count: 1 },
-	});
+	vi.mocked(sendChatMessage).mockResolvedValue({ ...message });
 	const { result } = renderHook(useSendChatMessage, { wrapper });
 	await act(async () => {
 		await result.current.mutateAsync({
@@ -152,7 +150,6 @@ it("已读与反应事件定点同步而不全量失效消息分页，重连重�
 						type: "text",
 						content: "hi",
 						created_at: "2026-08-21T00:00:00Z",
-						read_state: { read_count: 0, member_count: 1 },
 						reactions: [],
 					},
 				],
@@ -161,7 +158,7 @@ it("已读与反应事件定点同步而不全量失效消息分页，重连重�
 		],
 		pageParams: [""],
 	});
-	qc.setQueryData(chatKeys.messageReaders("c1", "m1"), []);
+	qc.setQueryData(chatKeys.readPositions("c1"), [{ user: reader }]);
 	vi.mocked(fetchChatMessages).mockResolvedValue({
 		data: [
 			{
@@ -173,7 +170,6 @@ it("已读与反应事件定点同步而不全量失效消息分页，重连重�
 				reactions: [],
 				is_deleted: false,
 				created_at: "2026-08-21T00:00:00Z",
-				read_state: { read_count: 1, member_count: 1 },
 			},
 		],
 		pagination: { has_more: false, limit: 50 },
@@ -192,18 +188,23 @@ it("已读与反应事件定点同步而不全量失效消息分页，重连重�
 	act(() =>
 		listeners.get("chat")?.(
 			new MessageEvent("chat", {
-				data: JSON.stringify({ type: "read.advanced", data: { conversation_id: "c1" } }),
+				data: JSON.stringify({
+					type: "read.advanced",
+					data: {
+						conversation_id: "c1",
+						user_id: "u2",
+						last_message_id: "m1",
+						last_message_at: "2026-08-21T00:00:00Z",
+					},
+				}),
 			}),
 		),
 	);
 	expect(qc.getQueryState(chatKeys.messages("c1"))?.isInvalidated).toBe(false);
-	expect(qc.getQueryState(chatKeys.messageReaders("c1", "m1"))?.isInvalidated).toBe(true);
-	await waitFor(() =>
-		expect(
-			qc.getQueryData<{ pages: Array<{ data: ChatMessage[] }> }>(chatKeys.messages("c1"))
-				?.pages[0]?.data[0]?.read_state?.read_count,
-		).toBe(1),
-	);
+	expect(qc.getQueryData(chatKeys.readPositions("c1"))).toMatchObject([
+		{ user: reader, last_message_id: "m1" },
+	]);
+	expect(fetchChatMessages).not.toHaveBeenCalled();
 
 	act(() =>
 		listeners.get("chat")?.(
@@ -261,111 +262,34 @@ it("标记已读成功时取消在途旧查询并同步清空会话列表与全�
 	expect(qc.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())?.unread_count).toBe(1);
 });
 
-it("read.advanced 同时刷新缓存中仍有未读回执的较早页，并跳过已全员已读的历史页", async () => {
+it("read.advanced 就地更新阅读位置，乱序的旧位置不会让它倒退", () => {
 	const { qc } = setup();
-	vi.mocked(fetchChatMessages).mockReset();
-	qc.setQueryData(chatKeys.messages("c1"), {
-		pages: [
-			{
-				data: [
-					{
-						id: "m-new",
-						conversation_id: "c1",
-						sender: { id: "u1", username: "u1", display_name: "U1", avatar_url: "" },
-						type: "text",
-						content: "new",
-						reactions: [],
-						is_deleted: false,
-						created_at: "2026-08-21T00:02:00Z",
-						read_state: { read_count: 0, member_count: 2 },
-					},
-				],
-				pagination: { has_more: true, next_cursor: "cur-1", limit: 50 },
-			},
-			{
-				data: [
-					{
-						id: "m-older-pending",
-						conversation_id: "c1",
-						sender: { id: "u1", username: "u1", display_name: "U1", avatar_url: "" },
-						type: "text",
-						content: "older pending",
-						reactions: [],
-						is_deleted: false,
-						created_at: "2026-08-21T00:01:00Z",
-						read_state: { read_count: 1, member_count: 2 },
-					},
-				],
-				pagination: { has_more: true, next_cursor: "cur-2", limit: 50 },
-			},
-			{
-				data: [
-					{
-						id: "m-oldest-done",
-						conversation_id: "c1",
-						sender: { id: "u1", username: "u1", display_name: "U1", avatar_url: "" },
-						type: "text",
-						content: "oldest done",
-						reactions: [],
-						is_deleted: false,
-						created_at: "2026-08-21T00:00:00Z",
-						read_state: { read_count: 2, member_count: 2 },
-					},
-				],
-				pagination: { has_more: false, limit: 50 },
-			},
-		],
-		pageParams: ["", "cur-1", "cur-2"],
+	qc.setQueryData(chatKeys.readPositions("c1"), [{ user: reader }]);
+	const at = (id: string, time: string) => ({
+		conversation_id: "c1",
+		user_id: "u2",
+		last_message_id: id,
+		last_message_at: time,
+		read_at: time,
 	});
+	applyChatReadAdvanced(qc, at("m2", "2026-08-21T00:02:00Z"));
+	applyChatReadAdvanced(qc, at("m1", "2026-08-21T00:01:00Z"));
+	expect(qc.getQueryData(chatKeys.readPositions("c1"))).toMatchObject([
+		{ user: reader, last_message_id: "m2" },
+	]);
+	expect(qc.getQueryState(chatKeys.readPositions("c1"))?.isInvalidated).toBe(false);
+});
 
-	vi.mocked(fetchChatMessages).mockImplementation(async (_id, cursor) => {
-		if (!cursor) {
-			return {
-				data: [
-					{
-						id: "m-new",
-						conversation_id: "c1",
-						sender: { id: "u1", username: "u1", display_name: "U1", avatar_url: "" },
-						type: "text",
-						content: "new",
-						reactions: [],
-						is_deleted: false,
-						created_at: "2026-08-21T00:02:00Z",
-						read_state: { read_count: 2, member_count: 2 },
-					},
-				],
-				pagination: { has_more: true, next_cursor: "cur-1", limit: 50 },
-			};
-		}
-		return {
-			data: [
-				{
-					id: "m-older-pending",
-					conversation_id: "c1",
-					sender: { id: "u1", username: "u1", display_name: "U1", avatar_url: "" },
-					type: "text",
-					content: "older pending",
-					reactions: [],
-					is_deleted: false,
-					created_at: "2026-08-21T00:01:00Z",
-					read_state: { read_count: 2, member_count: 2 },
-				},
-			],
-			pagination: { has_more: true, next_cursor: "cur-2", limit: 50 },
-		};
+it("名单里还没有这个成员时重新取阅读位置", () => {
+	const { qc } = setup();
+	qc.setQueryData(chatKeys.readPositions("c1"), []);
+	applyChatReadAdvanced(qc, {
+		conversation_id: "c1",
+		user_id: "u2",
+		last_message_id: "m1",
+		last_message_at: "2026-08-21T00:01:00Z",
 	});
-
-	await refreshLatestChatReadStates(qc, "c1");
-
-	expect(fetchChatMessages).toHaveBeenCalledTimes(2);
-	expect(fetchChatMessages).toHaveBeenCalledWith("c1", undefined, 50);
-	expect(fetchChatMessages).toHaveBeenCalledWith("c1", "cur-1", 50);
-	expect(fetchChatMessages).not.toHaveBeenCalledWith("c1", "cur-2", 50);
-	const cached = qc.getQueryData<{ pages: Array<{ data: ChatMessage[] }> }>(
-		chatKeys.messages("c1"),
-	);
-	expect(cached?.pages[0]?.data[0]?.read_state?.read_count).toBe(2);
-	expect(cached?.pages[1]?.data[0]?.read_state?.read_count).toBe(2);
+	expect(qc.getQueryState(chatKeys.readPositions("c1"))?.isInvalidated).toBe(true);
 });
 
 it("回应写入前取消在途消息查询，且回声窗口内的 SSE 回应事件安排尾随同步", async () => {

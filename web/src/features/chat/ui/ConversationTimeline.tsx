@@ -1,14 +1,34 @@
-import { formatDate } from "@shared/lib/date";
+import { formatDate, formatDateTime, formatTime } from "@shared/lib/date";
 import { Fragment, type ReactNode, useMemo, useRef } from "react";
 import { isSilentBotReply } from "../lib/bot-process";
 import type { ChatMessage } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
+import { BubbleNecks } from "./lake/LakeBubble";
 
 type TimelineUnit =
-	| { kind: "date"; date: string; id: string }
-	| { kind: "unread-divider"; id: string }
+	/** `date` 有值时先写日期再写时间。 */
+	| { kind: "time"; date?: string; time: string; id: string }
+	| { kind: "unread-divider"; time?: string; id: string }
 	| { kind: "system"; message: ChatMessage }
 	| { kind: "group"; key: string; messages: ChatMessage[] };
+
+/** 隔这么久没人说话，或者离上次写时间已经这么久，就再写一次时间。 */
+const TIME_AFTER_SILENCE_MS = 30 * 60_000;
+const TIME_EVERY_MS = 60 * 60_000;
+/** 同一个人隔这么久再说话另起一组。 */
+const GROUP_GAP_MS = 5 * 60_000;
+/** 连在一起的气泡最多这么多条，再多就断开一点，免得糊成一大块。 */
+const BLOCK_SIZE = 5;
+
+/** 消息在同一个人连着说的几条里的位置。 */
+export interface MessagePlace {
+	/** 组里第一条，显示名字。 */
+	first: boolean;
+	/** 相连的几条里最后一条，靠发送者的一角收小。 */
+	last: boolean;
+	/** 与上一条同组但不相连。 */
+	startsBlock: boolean;
+}
 
 const messageKey = (message: ChatMessage) => message.client_message_id ?? message.id;
 
@@ -36,10 +56,10 @@ interface ConversationTimelineProps {
 	currentUserID: string;
 	/** 在该消息 ID 之后插入「以下为新消息」分隔线；"__start__" 表示插在首条消息之前。 */
 	unreadDividerAfterID?: string | null;
-	renderMessage: (message: ChatMessage, first: boolean, last: boolean) => ReactNode;
+	renderMessage: (message: ChatMessage, place: MessagePlace) => ReactNode;
 }
 
-/** 日期、未读分隔线和系统事件打断连续消息；只在接收侧保留一枚组头像。 */
+/** 时间、未读分隔线和系统事件打断连续消息；只在接收侧保留一枚组头像。 */
 export function ConversationTimeline({
 	messages,
 	currentUserID,
@@ -52,6 +72,8 @@ export function ConversationTimeline({
 		let day = "";
 		let group: Extract<TimelineUnit, { kind: "group" }> | null = null;
 		let dividerPlaced = false;
+		let lastAt = Number.NaN;
+		let writtenAt = Number.NaN;
 
 		if (unreadDividerAfterID === "__start__" && messages.length > 0) {
 			result.push({ kind: "unread-divider", id: "unread-divider-start" });
@@ -60,11 +82,21 @@ export function ConversationTimeline({
 
 		for (let i = 0; i < messages.length; i++) {
 			const message = messages[i];
+			const at = Date.parse(message.created_at);
 			const currentDay = new Date(message.created_at).toDateString();
 			if (currentDay !== day) {
-				day = currentDay;
-				group = null;
-				result.push({ kind: "date", date: message.created_at, id: day });
+				if (!isSilentBotReply(message)) {
+					day = currentDay;
+					group = null;
+					lastAt = at;
+					writtenAt = at;
+					result.push({
+						kind: "time",
+						date: message.created_at,
+						time: message.created_at,
+						id: day,
+					});
+				}
 			}
 			if (isSilentBotReply(message)) {
 				// 不占位置；未读位置可能正好停在它上面，后面照常判断
@@ -72,11 +104,25 @@ export function ConversationTimeline({
 				group = null;
 				result.push({ kind: "system", message });
 			} else {
+				if (at - lastAt > TIME_AFTER_SILENCE_MS || at - writtenAt >= TIME_EVERY_MS) {
+					writtenAt = at;
+					group = null;
+					const above = result.at(-1);
+					if (above?.kind === "unread-divider") above.time = message.created_at;
+					else {
+						result.push({
+							kind: "time",
+							time: message.created_at,
+							id: `time-${messageKey(message)}`,
+						});
+					}
+				}
+				lastAt = at;
 				const previous = group?.messages.at(-1);
 				if (
 					previous &&
 					previous.sender.id === message.sender.id &&
-					Date.parse(message.created_at) - Date.parse(previous.created_at) < 5 * 60_000
+					at - Date.parse(previous.created_at) < GROUP_GAP_MS
 				) {
 					group?.messages.push(message);
 				} else {
@@ -112,26 +158,31 @@ export function ConversationTimeline({
 						<div
 							key={unit.id}
 							data-chat-unread-divider=""
-							className="flex items-center gap-3 py-2"
+							className="mt-5 mb-2.5 text-center text-[13px] font-semibold text-(--lake-coral)"
 						>
-							<span className="h-px flex-1 bg-primary/30" />
-							<span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-								以下为新消息
-							</span>
-							<span className="h-px flex-1 bg-primary/30" />
+							{unit.time && `${formatTime(unit.time)}，`}以下是新消息
 						</div>
 					);
 				}
-				if (unit.kind === "date") {
-					const day = new Date(unit.date).toDateString();
+				if (unit.kind === "time") {
+					const day = unit.date && new Date(unit.date).toDateString();
 					return (
-						<div key={unit.id} className="flex justify-center py-2">
-							<span className="rounded-full bg-card/85 px-2.5 py-0.5 text-xs text-muted-foreground">
-								{day === today
-									? "今天"
-									: day === yesterday.toDateString()
-										? "昨天"
-										: formatDate(unit.date, "long-month-day")}
+						<div key={unit.id} className="mt-5 mb-2.5 flex justify-center first:mt-0">
+							<span className="rounded-full bg-(--lake-bubble)/62 px-3.25 py-0.75 text-[13px] font-semibold tabular-nums text-muted-foreground">
+								{unit.date &&
+									`${
+										day === today
+											? "今天"
+											: day === yesterday.toDateString()
+												? "昨天"
+												: formatDate(unit.date, "long-month-day")
+									} `}
+								<time
+									dateTime={unit.time}
+									title={formatDateTime(unit.time, "long-minute")}
+								>
+									{formatTime(unit.time)}
+								</time>
 							</span>
 						</div>
 					);
@@ -139,37 +190,56 @@ export function ConversationTimeline({
 				if (unit.kind === "system") {
 					return (
 						<Fragment key={unit.message.id}>
-							{renderMessage(unit.message, false, true)}
+							{renderMessage(unit.message, {
+								first: false,
+								last: true,
+								startsBlock: false,
+							})}
 						</Fragment>
 					);
 				}
-				const first = unit.messages[0];
-				const mine = first.sender.id === currentUserID;
 				return (
-					<div
+					<MessageGroup
 						key={unit.key}
-						className="relative grid grid-cols-1"
-						style={{ gridTemplateRows: `repeat(${unit.messages.length * 2}, auto)` }}
-					>
-						{unit.messages.map((message, index) => (
-							<Fragment key={messageKey(message)}>
-								{renderMessage(
-									message,
-									index === 0,
-									index === unit.messages.length - 1,
-								)}
-							</Fragment>
-						))}
-						{!mine && (
-							<div className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse">
-								<div className="pointer-events-auto sticky bottom-2 top-0">
-									<ChatAvatar user={first.sender} className="size-9" />
-								</div>
-							</div>
-						)}
-					</div>
+						messages={unit.messages}
+						mine={unit.messages[0].sender.id === currentUserID}
+						renderMessage={renderMessage}
+					/>
 				);
 			})}
 		</>
+	);
+}
+
+/** 同一个人连着说的几条：相连的气泡之间有水颈，对方的头像停在最下面。 */
+function MessageGroup({
+	messages,
+	mine,
+	renderMessage,
+}: Pick<ConversationTimelineProps, "messages" | "renderMessage"> & { mine: boolean }) {
+	return (
+		<div
+			className="relative mt-3.5 grid grid-cols-1 first:mt-0 [:not([data-chat-group])+&]:mt-0"
+			data-chat-group=""
+			style={{ gridTemplateRows: `repeat(${messages.length * 2}, auto)` }}
+		>
+			<BubbleNecks mine={mine} count={messages.length} />
+			{messages.map((message, index) => (
+				<Fragment key={messageKey(message)}>
+					{renderMessage(message, {
+						first: index === 0,
+						last: index === messages.length - 1 || (index + 1) % BLOCK_SIZE === 0,
+						startsBlock: index > 0 && index % BLOCK_SIZE === 0,
+					})}
+				</Fragment>
+			))}
+			{!mine && (
+				<div className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse">
+					<div className="pointer-events-auto sticky top-0 bottom-2">
+						<ChatAvatar user={messages[0].sender} className="size-9" />
+					</div>
+				</div>
+			)}
+		</div>
 	);
 }

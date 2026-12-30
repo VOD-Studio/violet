@@ -13,12 +13,15 @@ import { CheckCheck, Copy, Ellipsis, Pencil, Reply, SmilePlus, Trash2 } from "lu
 import { type RefObject, useRef } from "react";
 import { toast } from "sonner";
 import type { ChatMessage } from "../model/types";
+import { MessageReadLabel } from "./MessageReaders";
 
 /** 消息菜单的可用操作与受控开合状态。 */
 export interface MessageActionsProps {
 	message: ChatMessage;
 	triggerRef: RefObject<HTMLButtonElement | null>;
-	readLabel?: string;
+	/** 自己发出去的消息在菜单里说明读没读：私聊写已读未读，群聊写人数。 */
+	readStatus?: "direct" | "group";
+	/** 群聊里打开已读名单。 */
 	onShowReaders?: () => void;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
@@ -34,7 +37,7 @@ export interface MessageActionsProps {
 export function MessageActions({
 	message,
 	triggerRef,
-	readLabel,
+	readStatus,
 	onShowReaders,
 	open,
 	onOpenChange,
@@ -112,17 +115,21 @@ export function MessageActions({
 					<time dateTime={message.created_at}>
 						{formatDateTime(message.created_at, "long-minute")}
 					</time>
-					{readLabel && !onShowReaders && <span className="ml-2">{readLabel}</span>}
+					{readStatus && !onShowReaders && (
+						<span className="ml-2">
+							<MessageReadLabel message={message} kind={readStatus} />
+						</span>
+					)}
 				</DropdownMenuLabel>
 				<DropdownMenuSeparator />
-				{onShowReaders && (
+				{readStatus && onShowReaders && (
 					<DropdownMenuItem
 						onSelect={() => {
 							selectedAction.current = onShowReaders;
 						}}
 					>
 						<CheckCheck {...iconProps(16)} />
-						{readLabel}
+						<MessageReadLabel message={message} kind={readStatus} />
 					</DropdownMenuItem>
 				)}
 				{onReply && (

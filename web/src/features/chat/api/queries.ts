@@ -24,9 +24,12 @@ import {
 	enqueueChatMessage,
 	reconcileChatOutbox,
 } from "../model/chat-outbox";
+import { isLaterPosition } from "../model/read-positions";
 import type {
 	ChatConversation,
 	ChatMessage,
+	ChatReadAdvancedEventData,
+	ChatReadPosition,
 	CreateConversationInput,
 	EditChatMessageInput,
 	PushSubscriptionInput,
@@ -43,9 +46,9 @@ import {
 	fetchChatConversations,
 	fetchChatMembers,
 	fetchChatMessageReactions,
-	fetchChatMessageReaders,
 	fetchChatMessages,
 	fetchChatPushConfig,
+	fetchChatReadPositions,
 	fetchChatSettings,
 	fetchChatUnreadCount,
 	fetchChatUser,
@@ -227,18 +230,34 @@ export function prefetchChatConversation(qc: QueryClient, id: string) {
 		staleTime: CHAT_LIVE_STALE_TIME,
 	});
 }
-/**
- * 消息已读成员名单（仅发送者可用）。
- *
- * @default 房间回执弹层打开时加载
- */
-export const useChatMessageReaders = (conversationID: string, messageID: string, enabled = false) =>
+
+/** 会话成员读到的位置；之后由 `read.advanced` 事件就地更新。 */
+export const useChatReadPositions = (conversationID: string) =>
 	useQuery({
 		meta: chatQueryMeta,
-		queryKey: chatKeys.messageReaders(conversationID, messageID),
-		queryFn: () => fetchChatMessageReaders(conversationID, messageID),
-		enabled,
+		queryKey: chatKeys.readPositions(conversationID),
+		queryFn: ({ signal }) => fetchChatReadPositions(conversationID, signal),
+		staleTime: CHAT_LIVE_STALE_TIME,
 	});
+
+/** 把事件里的阅读位置合入缓存；名单里还没有这个人时重新取名单。 */
+export function applyChatReadAdvanced(qc: QueryClient, data: ChatReadAdvancedEventData) {
+	const queryKey = chatKeys.readPositions(data.conversation_id);
+	const positions = qc.getQueryData<ChatReadPosition[]>(queryKey);
+	const { conversation_id: _, user_id: userID, ...advanced } = data;
+	qc.setQueryData<ChatReadPosition[]>(queryKey, (current) =>
+		current?.map((position) =>
+			position.user.id === userID && isLaterPosition(advanced, position)
+				? { ...position, ...advanced }
+				: position,
+		),
+	);
+	// 首次加载或对账途中到达的事件可能比响应新，重取一次才不会被旧响应盖住
+	const fetching = qc.getQueryState(queryKey)?.fetchStatus === "fetching";
+	if (fetching || !positions?.some((position) => position.user.id === userID)) {
+		void qc.invalidateQueries({ queryKey });
+	}
+}
 
 export const useChatUnreadCount = (enabled = true) => {
 	const query = useQuery({
@@ -381,7 +400,6 @@ interface ChatSyncState {
 	recentLocalReactionSyncAt: Map<string, number>;
 	deferredReactionSyncTimers: Map<string, ReturnType<typeof setTimeout>>;
 	latestReactionSyncSeq: Map<string, number>;
-	latestReadStateSyncSeq: Map<string, number>;
 }
 
 const syncStateByClient = new WeakMap<QueryClient, ChatSyncState>();
@@ -394,7 +412,6 @@ function getChatSyncState(qc: QueryClient): ChatSyncState {
 			recentLocalReactionSyncAt: new Map(),
 			deferredReactionSyncTimers: new Map(),
 			latestReactionSyncSeq: new Map(),
-			latestReadStateSyncSeq: new Map(),
 		};
 		syncStateByClient.set(qc, state);
 	}
@@ -477,87 +494,6 @@ export async function syncChatMessageReactions(
 		}
 	} catch {
 		// 单条回应同步失败时保留乐观或现有视图，不打断用户交互
-	}
-}
-
-/**
- * 收到 `read.advanced` 时刷新最新一页及缓存中仍有未读回执的历史页，避免全量失效重拉所有已全读历史页。
- */
-export async function refreshLatestChatReadStates(
-	qc: QueryClient,
-	conversationID: string,
-): Promise<void> {
-	const queryKey = chatKeys.messages(conversationID);
-	const cached = qc.getQueryData<InfiniteData<PagedResponse<ChatMessage>>>(queryKey);
-	if (!Array.isArray(cached?.pages) || cached.pages.length === 0) {
-		return;
-	}
-	const state = getChatSyncState(qc);
-	const seq = (state.latestReadStateSyncSeq.get(conversationID) ?? 0) + 1;
-	state.latestReadStateSyncSeq.set(conversationID, seq);
-
-	// 始终刷新最新一页；历史页仅在缓存中存在尚未全员已读的自发消息时按原游标定点刷新。
-	const pageParams = Array.isArray(cached.pageParams) ? cached.pageParams : [];
-	const cursorsToFetch: Array<string | undefined> = [undefined];
-	for (let i = 1; i < cached.pages.length; i += 1) {
-		const page = cached.pages[i];
-		const rawParam = pageParams[i];
-		const cursor =
-			typeof rawParam === "string" && rawParam.length > 0
-				? rawParam
-				: cached.pages[i - 1]?.pagination?.next_cursor;
-		if (!page || typeof cursor !== "string" || cursor.length === 0) continue;
-		const hasPendingReceipt = page.data.some(
-			(msg) =>
-				msg.read_state !== undefined &&
-				msg.read_state.read_count < msg.read_state.member_count,
-		);
-		if (hasPendingReceipt) {
-			cursorsToFetch.push(cursor);
-		}
-	}
-
-	try {
-		const settled = await Promise.allSettled(
-			cursorsToFetch.map((cursor) => fetchChatMessages(conversationID, cursor, 50)),
-		);
-		if (state.latestReadStateSyncSeq.get(conversationID) !== seq) {
-			return;
-		}
-		const readStates = new Map<string, ChatMessage["read_state"]>();
-		for (const result of settled) {
-			if (result.status !== "fulfilled") continue;
-			for (const msg of result.value.data) {
-				if (msg.read_state !== undefined) {
-					readStates.set(msg.id, msg.read_state);
-				}
-			}
-		}
-		if (readStates.size === 0) return;
-		qc.setQueryData<InfiniteData<PagedResponse<ChatMessage>>>(queryKey, (old) => {
-			if (!Array.isArray(old?.pages)) return old;
-			let changed = false;
-			const pages = old.pages.map((page) => {
-				let pageChanged = false;
-				const data = page.data.map((msg) => {
-					const nextState = readStates.get(msg.id);
-					if (!nextState) return msg;
-					if (
-						msg.read_state?.read_count === nextState.read_count &&
-						msg.read_state?.member_count === nextState.member_count
-					) {
-						return msg;
-					}
-					changed = true;
-					pageChanged = true;
-					return { ...msg, read_state: nextState };
-				});
-				return pageChanged ? { ...page, data } : page;
-			});
-			return changed ? { ...old, pages } : old;
-		});
-	} catch {
-		// 忽略瞬时刷新错误，下次进入会话或重连时自动对账
 	}
 }
 

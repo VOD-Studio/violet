@@ -9,9 +9,7 @@ export const chatKeys = {
 	members: (id: string) => [...root, "conversation", id, "members"] as const,
 	commands: (id: string) => [...root, "conversation", id, "commands"] as const,
 	messages: (id: string) => [...root, "conversation", id, "messages"] as const,
-	readers: (id: string) => [...root, "conversation", id, "message"] as const,
-	messageReaders: (conversationID: string, messageID: string) =>
-		[...root, "conversation", conversationID, "message", messageID, "readers"] as const,
+	readPositions: (id: string) => [...root, "conversation", id, "read-positions"] as const,
 	unreadCount: () => [...root, "unread-count"] as const,
 	user: (username: string) => [...root, "user", username] as const,
 	contacts: (query: string) => [...root, "contacts", query] as const,

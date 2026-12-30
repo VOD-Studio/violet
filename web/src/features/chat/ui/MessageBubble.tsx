@@ -21,6 +21,7 @@ import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
 import { imageBubbleContent, isGroupKind } from "../lib/conversation";
+import { senderNameColor } from "../lib/sender-name-color";
 import type { OutgoingMessage } from "../model/chat-outbox";
 import { holdSentPreviews, withSentPreviews } from "../model/sent-previews";
 import type {
@@ -43,7 +44,7 @@ import { MessageActions } from "./MessageActions";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
 import { MessageEditComposer } from "./MessageEditComposer";
 import { MessageReactions } from "./MessageReactions";
-import { MessageReadReceipt } from "./MessageReadReceipt";
+import { MessageReaderMarks } from "./MessageReaders";
 import { MessageReplyPreview } from "./MessageReplyPreview";
 import { MusicShareCard } from "./MusicShareCard";
 import { TweetShareCard } from "./TweetShareCard";
@@ -54,7 +55,7 @@ const ACTION_VISIBILITY =
 
 const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 
-/** 正文、引用与发送状态组成一条消息，回应保留在气泡下方。 */
+/** 正文与引用在气泡里，发送状态、读者头像和回应在气泡外。 */
 export interface MessageBubbleProps {
 	message: ChatMessage;
 	sending?: Pick<OutgoingMessage, "status" | "progress" | "error">;
@@ -72,6 +73,8 @@ export interface MessageBubbleProps {
 	/** 发送者在当前房间内的角色（仅群聊传入，用于在消息头展示房主/房管）。 */
 	senderRole?: MemberRole;
 	lastInGroup?: boolean;
+	/** 与上一条同属一组但不相连，两条之间多留一点空。 */
+	startsBlock?: boolean;
 	messageRef?: (node: HTMLElement | null) => void;
 	registerMessageNode?: (messageID: string, node: HTMLElement | null) => void;
 	onDelete?: () => void;
@@ -97,7 +100,7 @@ export interface MessageBubbleProps {
 }
 
 /**
- * 同组消息共用头像；回应与元信息在气泡外排布，长按打开消息菜单。
+ * 同组消息共用头像，长按打开消息菜单。
  *
  * @remarks 代码块占用气泡可用宽度，普通文本保持内容宽度；
  * inline-size 容器不贡献内容固有宽度，必须同时约束消息列与正文。
@@ -117,6 +120,7 @@ export const MessageBubble = memo(function MessageBubble({
 	showSenderName,
 	senderRole,
 	lastInGroup = true,
+	startsBlock = false,
 	messageRef,
 	registerMessageNode,
 	onDelete,
@@ -303,17 +307,36 @@ export const MessageBubble = memo(function MessageBubble({
 		);
 	}
 
+	const hasBody = linkPreview.displayContent.trim() !== "";
+	// 外站语音的文字带自定义表情时，表情图片和语音放在同一组媒体里
+	const voice =
+		message.type === "voice"
+			? message.media?.find((item) => item.mime_type.startsWith("audio/"))
+			: undefined;
+	/** 默认气泡把名字放在第一行；卡片、图片和选过外观的气泡仍放在上方。 */
+	const nameInBubble =
+		appearance.bubble_theme_id === "" &&
+		(hasBody || Boolean(voice)) &&
+		!standaloneMedia &&
+		!isBotReply &&
+		!message.poll &&
+		!message.card &&
+		!message.is_deleted;
 	const sender =
 		showSender && !mine && showSenderName ? (
 			<div
 				data-chat-sender
-				className="mb-1 flex max-w-full flex-wrap items-center gap-1.5 text-[13px]"
+				className={cn(
+					"flex max-w-full flex-wrap items-center gap-1.5 text-sm leading-[1.35]",
+					nameInBubble ? "mb-0.5" : "mb-1",
+				)}
 			>
 				<button
 					aria-label={`提及 ${message.sender.display_name}`}
-					className="min-w-0 truncate rounded text-left font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					className="min-w-0 truncate rounded text-left font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					disabled={!onMention}
 					onClick={() => onMention?.(message.sender)}
+					style={{ color: senderNameColor(message.sender) }}
 					type="button"
 				>
 					{message.sender.display_name}
@@ -345,6 +368,7 @@ export const MessageBubble = memo(function MessageBubble({
 				<AppearanceBadgeStrip badgeIDs={appearance.badge_ids} />
 			</div>
 		) : undefined;
+	const hasReactions = Boolean(message.reactions?.length);
 	const reply = message.reply_to ? (
 		<MessageReplyPreview reference={message.reply_to} onClick={handleReplyTo} />
 	) : undefined;
@@ -354,12 +378,6 @@ export const MessageBubble = memo(function MessageBubble({
 		) : message.type === "tweet_share" ? (
 			<TweetShareCard tweet={message.shared_tweet ?? { id: message.id, is_deleted: true }} />
 		) : null;
-	const hasBody = linkPreview.displayContent.trim() !== "";
-	// 外站语音的文字带自定义表情时，表情图片和语音放在同一组媒体里
-	const voice =
-		message.type === "voice"
-			? message.media?.find((item) => item.mime_type.startsWith("audio/"))
-			: undefined;
 	const cards = (
 		<>
 			<ChatLinkCards links={linkPreview.links} mine={mine} inBubble={hasBody} />
@@ -386,6 +404,9 @@ export const MessageBubble = memo(function MessageBubble({
 				/>
 			)}
 			{cards}
+			{message.edited_at && (
+				<span className="text-xs whitespace-nowrap opacity-70">已编辑</span>
+			)}
 		</>
 	);
 	const content =
@@ -395,7 +416,9 @@ export const MessageBubble = memo(function MessageBubble({
 				themeId={appearance.bubble_theme_id}
 				firstInGroup={showSender}
 				lastInGroup={lastInGroup}
+				hung={hasReactions}
 			>
+				{nameInBubble && sender}
 				{!standaloneMedia && reply}
 				{voice ? (
 					<ChatVoice media={voice} text={body.trim()}>
@@ -446,7 +469,6 @@ export const MessageBubble = memo(function MessageBubble({
 		message.type !== "voice" &&
 		message.type !== "file" &&
 		!isStickerOnly;
-	const hasReactions = Boolean(message.reactions?.length);
 	const reactions = (
 		<MessageReactions
 			conversationId={message.conversation_id}
@@ -459,47 +481,6 @@ export const MessageBubble = memo(function MessageBubble({
 			mine={mine}
 		/>
 	);
-	// 联邦卡片自带页脚时间，气泡外不再重复显示时间戳
-	const showMetadata = lastInGroup && !message.card;
-	const readCount = message.read_state?.read_count;
-	const readLabel =
-		mine && readCount !== undefined
-			? isGroupKind(conversationKind)
-				? `${readCount} 人已读`
-				: readCount > 0
-					? "已读"
-					: "未读"
-			: undefined;
-	const metadata = !editing && (
-		<div
-			data-chat-message-meta={showMetadata || undefined}
-			className={
-				showMetadata
-					? "inline-flex shrink-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground"
-					: "pointer-events-none absolute inset-x-0 top-0"
-			}
-		>
-			{showMetadata && (
-				<BubbleTimestamp
-					time={message.created_at}
-					editedAt={isBotReply ? undefined : message.edited_at}
-				/>
-			)}
-			{mine && !message.is_deleted && (
-				<MessageReadReceipt
-					conversationKind={conversationKind}
-					message={message}
-					onMention={onMention}
-					pending={Boolean(sending)}
-					open={readersOpen}
-					onOpenChange={setReadersOpen}
-					collapsed={!showMetadata}
-					returnFocusRef={actionTrigger}
-				/>
-			)}
-		</div>
-	);
-
 	const isStandaloneBlock =
 		(!hasBody && !voice) ||
 		Boolean(message.poll) ||
@@ -510,41 +491,33 @@ export const MessageBubble = memo(function MessageBubble({
 		"group/message relative col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
 		// 触屏长按留给消息菜单。编辑时要能选字，Safari 会把祖先的 user-select: none 用到输入框上。
 		!editing && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
-		!showSender && (isStandaloneBlock ? "mt-2" : "mt-0.5 [[data-chat-standalone]+&]:mt-2"),
+		!showSender &&
+			(isStandaloneBlock
+				? "mt-2"
+				: startsBlock
+					? "mt-1.75"
+					: "mt-0.75 [[data-chat-standalone]+&]:mt-2 [[data-chat-hung]+&]:mt-2.5"),
 		highlighted && "rounded-lg ring-2 ring-ring ring-offset-2 ring-offset-background",
 	);
 	const articleBody = (
 		<>
-			<div className={cn("row-start-1 flex min-w-0 items-end gap-2", mine && "justify-end")}>
+			<div
+				className={cn("row-start-1 flex min-w-0 items-end gap-2.5", mine && "justify-end")}
+			>
 				{!mine && <div className="size-9 shrink-0" />}
 				<div
 					className={cn(
 						"relative flex min-w-0 flex-col has-[.v-code-block]:w-full has-[kizuna-card]:w-full",
 						mine
-							? "max-w-[85%] items-end md:max-w-[75%]"
-							: "max-w-[calc(100%-2.75rem)] items-start md:max-w-[80%]",
+							? "max-w-[78%] items-end"
+							: "max-w-[calc((100%-2.875rem)*0.78)] items-start",
 					)}
 				>
-					{sender}
+					{!(nameInBubble && !editing) && sender}
 					<div
 						data-chat-message-body
 						className="relative min-w-0 max-w-full has-[.v-code-block]:w-full has-[kizuna-card]:w-full"
 					>
-						{sending && (
-							<div className="absolute right-full bottom-0 mr-2">
-								<MessageDeliveryStatus
-									sending={sending}
-									onRetry={handleRetry}
-									mediaKind={
-										message.type === "video" ||
-										message.type === "voice" ||
-										message.type === "file"
-											? message.type
-											: "image"
-									}
-								/>
-							</div>
-						)}
 						{editing && !message.is_deleted ? (
 							<MessageEditComposer
 								conversationKind={conversationKind}
@@ -573,6 +546,7 @@ export const MessageBubble = memo(function MessageBubble({
 								themeId={appearance.bubble_theme_id}
 								firstInGroup={showSender}
 								lastInGroup={lastInGroup}
+								hung={hasReactions}
 								standalone={standalone}
 							/>
 						) : (
@@ -580,11 +554,39 @@ export const MessageBubble = memo(function MessageBubble({
 						)}
 					</div>
 				</div>
+				{mine && !editing && !message.is_deleted && (
+					<div
+						data-chat-message-outside
+						className="relative -order-1 mb-0.75 flex h-6.5 shrink-0 items-center empty:hidden"
+					>
+						{sending ? (
+							<MessageDeliveryStatus
+								sending={sending}
+								onRetry={handleRetry}
+								mediaKind={
+									message.type === "video" ||
+									message.type === "voice" ||
+									message.type === "file"
+										? message.type
+										: "image"
+								}
+							/>
+						) : (
+							<MessageReaderMarks
+								message={message}
+								onMention={onMention}
+								open={readersOpen}
+								onOpenChange={setReadersOpen}
+								returnFocusRef={actionTrigger}
+							/>
+						)}
+					</div>
+				)}
 				{!editing && !message.is_deleted && (
 					<div
 						data-chat-message-actions
 						className={cn(
-							"flex w-17 shrink-0 items-center gap-1 pointer-coarse:w-0 pointer-coarse:gap-0 pointer-coarse:overflow-hidden pointer-coarse:has-focus-visible:w-17 pointer-coarse:has-focus-visible:gap-1 pointer-coarse:has-focus-visible:overflow-visible pointer-coarse:has-aria-expanded:overflow-visible",
+							"relative flex w-17 shrink-0 items-center gap-1 pointer-coarse:w-0 pointer-coarse:gap-0 pointer-coarse:overflow-hidden pointer-coarse:has-focus-visible:w-17 pointer-coarse:has-focus-visible:gap-1 pointer-coarse:has-focus-visible:overflow-visible pointer-coarse:has-aria-expanded:overflow-visible",
 							// 菜单以里面的按钮定位，按钮被完全裁掉时菜单不显示；打开时只取消裁切，不占宽度，气泡不会变窄。
 							actionsOpen && "pointer-coarse:overflow-visible",
 							mine
@@ -599,15 +601,27 @@ export const MessageBubble = memo(function MessageBubble({
 									"pointer-fine:pointer-events-auto pointer-fine:opacity-100",
 							)}
 						>
+							{!sending && (
+								<BubbleTimestamp
+									className={cn(
+										"absolute bottom-full whitespace-nowrap pointer-coarse:hidden",
+										mine ? "right-2" : "left-2",
+									)}
+									time={message.created_at}
+								/>
+							)}
 							<MessageActions
 								message={message}
 								triggerRef={actionTrigger}
-								readLabel={readLabel}
+								readStatus={
+									mine && !sending
+										? isGroupKind(conversationKind)
+											? "group"
+											: "direct"
+										: undefined
+								}
 								onShowReaders={
-									mine &&
-									isGroupKind(conversationKind) &&
-									message.read_state &&
-									!sending
+									mine && isGroupKind(conversationKind) && !sending
 										? () => setReadersOpen(true)
 										: undefined
 								}
@@ -631,15 +645,15 @@ export const MessageBubble = memo(function MessageBubble({
 			<div
 				data-chat-message-footer
 				className={cn(
-					"relative row-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
-					!editing && (hasReactions || showMetadata) && "pt-0.5",
+					"relative z-1 row-start-2 flex min-w-0",
+					// 回应挂在气泡下沿，和气泡叠一点
+					hasReactions && !editing && "-mt-1.25 px-3.5",
 					mine
-						? "max-w-[85%] justify-end justify-self-end md:max-w-[75%]"
-						: "ml-11 max-w-[calc(100%-2.75rem)] justify-start md:max-w-[80%]",
+						? "max-w-[78%] justify-end justify-self-end"
+						: "ml-11.5 max-w-[calc((100%-2.875rem)*0.78)] justify-start",
 				)}
 			>
 				{!editing && hasReactions && <div className="min-w-0 max-w-full">{reactions}</div>}
-				{metadata}
 			</div>
 		</>
 	);
@@ -650,6 +664,7 @@ export const MessageBubble = memo(function MessageBubble({
 				ref={handleNodeRef}
 				data-testid={`chat-message-${message.id}`}
 				data-chat-standalone={isStandaloneBlock || undefined}
+				data-chat-hung={hasReactions || undefined}
 				initial={{ opacity: 0 }}
 				animate={{ opacity: 1 }}
 				transition={{ duration: 0.15 }}
@@ -673,6 +688,7 @@ export const MessageBubble = memo(function MessageBubble({
 			ref={handleNodeRef}
 			data-testid={`chat-message-${message.id}`}
 			data-chat-standalone={isStandaloneBlock || undefined}
+			data-chat-hung={hasReactions || undefined}
 			onClickCapture={handleLongPressClickCapture}
 			onContextMenu={handleTouchContextMenu}
 			onPointerDown={startLongPress}

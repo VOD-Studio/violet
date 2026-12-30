@@ -17,8 +17,9 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OutgoingMessage } from "../../model/chat-outbox";
-import type { ChatMessage, ChatMessageReader, ConversationKind } from "../../model/types";
+import type { ChatMessage, ChatReadPosition, ConversationKind } from "../../model/types";
 import { MessageBubble, type MessageBubbleProps } from "../MessageBubble";
+import { MessageReadersProvider } from "../MessageReaders";
 
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({
@@ -40,14 +41,14 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const receiptMocks = vi.hoisted(() => ({
-	readers: { data: [] as ChatMessageReader[], isLoading: false, isError: false },
+	positions: [] as ChatReadPosition[],
 }));
 
 vi.mock("../../api/queries", () => ({
 	useAddChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
 	useRemoveChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
 	useEditChatMessage: () => ({ mutate: vi.fn(), isPending: false }),
-	useChatMessageReaders: () => receiptMocks.readers,
+	useChatReadPositions: () => ({ data: receiptMocks.positions }),
 	useChatMembers: () => ({ data: [] }),
 	useChatMessages: () => ({ data: undefined }),
 }));
@@ -105,20 +106,26 @@ function renderBubble(
 	onRetry?: () => void,
 ) {
 	return render(
-		<MessageBubble
-			animateIn={false}
-			conversationKind={conversationKind}
+		<MessageReadersProvider
+			conversationID="c_1"
 			currentUserID={currentUserID}
-			emoteMap={{}}
-			highlighted={false}
-			message={message}
-			sending={sending}
-			onRetry={onRetry}
-			messageRef={() => {}}
-			onImage={onImage}
-			showSender
-			showSenderName
-		/>,
+			messages={[message]}
+		>
+			<MessageBubble
+				animateIn={false}
+				conversationKind={conversationKind}
+				currentUserID={currentUserID}
+				emoteMap={{}}
+				highlighted={false}
+				message={message}
+				sending={sending}
+				onRetry={onRetry}
+				messageRef={() => {}}
+				onImage={onImage}
+				showSender
+				showSenderName
+			/>
+		</MessageReadersProvider>,
 	);
 }
 
@@ -488,46 +495,51 @@ describe("MessageBubble 已读回执", () => {
 		};
 	}
 
-	it("私聊：按对方阅读状态显示「已读/未读」", () => {
-		renderBubble(receiptMessage({ read_state: { read_count: 1, member_count: 1 } }));
+	const readTo = (at: string): ChatReadPosition => ({
+		user: bob,
+		last_message_id: "m_read",
+		last_message_at: at,
+		read_at: "2026-08-25T09:00:00Z",
+	});
+
+	afterEach(() => {
+		receiptMocks.positions = [];
+	});
+
+	it("私聊：对方读到这条时头像停在旁边，菜单写明已读或未读", async () => {
+		receiptMocks.positions = [readTo("2026-08-25T08:30:00Z")];
+		renderBubble(receiptMessage());
+		expect(screen.getByRole("button", { name: "Bob读到这里" })).toBeTruthy();
+		await openMessageActions();
 		expect(screen.getByText("已读")).toBeTruthy();
 
 		cleanup();
-		renderBubble(receiptMessage({ read_state: { read_count: 0, member_count: 1 } }));
+		receiptMocks.positions = [readTo("2026-08-25T07:30:00Z")];
+		renderBubble(receiptMessage());
+		expect(screen.queryByRole("button", { name: /读到这里/ })).toBeNull();
+		await openMessageActions();
 		expect(screen.getByText("未读")).toBeTruthy();
 	});
 
-	it("他人消息与缺省 read_state 不渲染回执", () => {
-		renderBubble(
-			receiptMessage({ sender: bob, read_state: { read_count: 1, member_count: 1 } }),
-		);
-		expect(screen.queryByText("已读")).toBeNull();
-
-		cleanup();
-		renderBubble(receiptMessage());
-		expect(screen.queryByText("已读")).toBeNull();
-		expect(screen.queryByText("未读")).toBeNull();
+	it("他人消息不显示谁读到了", async () => {
+		receiptMocks.positions = [readTo("2026-08-25T08:30:00Z")];
+		renderBubble(receiptMessage({ sender: bob }));
+		expect(screen.queryByRole("button", { name: /读到这里/ })).toBeNull();
+		await openMessageActions();
+		expect(screen.queryByText(/已读|未读/)).toBeNull();
 	});
 
-	it("房间：显示聚合计数，点击弹出已读成员名单", async () => {
-		receiptMocks.readers = {
-			data: [{ user: bob, read_at: "2026-08-25T09:00:00Z" }],
-			isLoading: false,
-			isError: false,
-		};
-		renderBubble(
-			receiptMessage({ read_state: { read_count: 2, member_count: 3 } }),
-			() => {},
-			"room",
-		);
-
-		fireEvent.click(screen.getByRole("button", { name: "2 人已读" }));
-		expect(await screen.findByText("Bob")).toBeTruthy();
+	it("房间：点头像弹出已读成员名单", async () => {
+		receiptMocks.positions = [readTo("2026-08-25T08:30:00Z")];
+		renderBubble(receiptMessage(), () => {}, "room");
+		fireEvent.click(screen.getByRole("button", { name: "Bob读到这里" }));
+		expect(await screen.findByText("1 人已读")).toBeTruthy();
+		expect(screen.getByText("Bob")).toBeTruthy();
 	});
 });
 
 it("待发送图片显示进度并隐藏编辑与已读，失败原因可通过键盘提示查看并原地重试", async () => {
-	const message = { ...imageMessage("配图"), read_state: { read_count: 0, member_count: 1 } };
+	const message = imageMessage("配图");
 	renderBubble(message, undefined, "direct", "u_1", { status: "uploading", progress: 42 });
 	expect(screen.getByRole("status").textContent).toContain("图片上传中 42%");
 	expect(screen.queryByRole("button", { name: "编辑消息" })).toBeNull();
