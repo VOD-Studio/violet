@@ -3,9 +3,10 @@
  */
 
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
+import type { PagedResponse } from "@shared/api/types";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import type { VideoSnapshot } from "@shared/ui/video-preview";
-import { useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { Archive, Pin, VolumeX } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -178,6 +179,19 @@ export function ConversationPanel({
 				? null
 				: chosenReply,
 		[messages, chosenReply],
+	);
+	const messageOfMedia = useCallback(
+		(url: string) => {
+			const has = (message: ChatMessage) => message.media?.some((media) => media.url === url);
+			// 资料栏的图片合集里有没翻到的消息
+			const collected = qc.getQueryData<InfiniteData<PagedResponse<ChatMessage>>>(
+				chatKeys.collections(conversation.id, "media"),
+			);
+			return (
+				serverMessages.find(has) ?? collected?.pages.flatMap(({ data }) => data).find(has)
+			);
+		},
+		[serverMessages, conversation.id, qc],
 	);
 	const nodeOf = useCallback((id: string) => messageNodes.current[id], []);
 	const pendingByID = useMemo(
@@ -563,7 +577,7 @@ export function ConversationPanel({
 						>
 							<Pin className="size-5" />
 						</span>
-						<ChatMediaLightboxes ref={lightboxesRef} />
+						<ChatMediaLightboxes ref={lightboxesRef} messageOf={messageOfMedia} />
 						{forwarding && (
 							<ForwardDialog
 								message={forwarding}

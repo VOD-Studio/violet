@@ -110,7 +110,7 @@ export function ForwardDialog({ message, currentUserID, onClose }: ForwardDialog
 
 	return (
 		<WaterDialog
-			className="chat-lake h-[min(600px,calc(100%-2.5rem))] max-md:mb-0 max-md:h-[78%] max-md:w-full max-md:rounded-b-none max-md:data-[state=open]:animate-in max-md:data-[state=open]:duration-300 max-md:data-[state=open]:slide-in-from-bottom"
+			className="chat-lake z-(--layer-float) h-[min(600px,calc(100%-2.5rem))] max-md:mb-0 max-md:h-[78%] max-md:w-full max-md:rounded-b-none max-md:data-[state=open]:animate-in max-md:data-[state=open]:duration-300 max-md:data-[state=open]:slide-in-from-bottom"
 			open
 			onOpenChange={(open) => !open && onClose()}
 			title="转发给"

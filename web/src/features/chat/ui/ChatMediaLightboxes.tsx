@@ -1,7 +1,10 @@
 import { ImagePreview, useImagePreview } from "@shared/ui/image-preview";
 import { VideoLightbox, type VideoSnapshot } from "@shared/ui/video-preview";
+import { Forward } from "lucide-react";
 import { type Ref, useImperativeHandle, useState } from "react";
-import type { ChatMedia } from "../model/types";
+import { useMessageActions } from "../hooks/use-message-actions";
+import { canForward } from "../lib/message-tools";
+import type { ChatMedia, ChatMessage } from "../model/types";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
 
 export interface ChatMediaLightboxesHandle {
@@ -10,8 +13,15 @@ export interface ChatMediaLightboxesHandle {
 	openVideo: (media: ChatMedia, snapshot: VideoSnapshot) => void;
 }
 
+export interface ChatMediaLightboxesProps {
+	ref: Ref<ChatMediaLightboxesHandle>;
+	/** 这张图片所在的消息，省略或找不到时不能转发。 */
+	messageOf?: (url: string) => ChatMessage | undefined;
+}
+
 /** 独立隔离图片与视频灯箱状态，开关预览时不触发聊天消息列表重渲染。 */
-export function ChatMediaLightboxes({ ref }: { ref: Ref<ChatMediaLightboxesHandle> }) {
+export function ChatMediaLightboxes({ ref, messageOf }: ChatMediaLightboxesProps) {
+	const actions = useMessageActions();
 	const imagePreview = useImagePreview();
 	const [videoPreview, setVideoPreview] = useState<{
 		media: ChatMedia;
@@ -60,9 +70,16 @@ export function ChatMediaLightboxes({ ref }: { ref: Ref<ChatMediaLightboxesHandl
 		[imagePreview.openPreview],
 	);
 
+	const shown = imagePreview.open && messageOf?.(imagePreview.images[imagePreview.currentIndex]);
+	const forward =
+		actions && shown && canForward(shown)
+			? { label: "转发", icon: Forward, onSelect: () => actions.forward(shown) }
+			: undefined;
+
 	return (
 		<>
 			<ImagePreview
+				action={forward}
 				open={imagePreview.open}
 				images={imagePreview.images}
 				currentIndex={imagePreview.currentIndex}
