@@ -184,7 +184,8 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 				</ChatLinkContextMenu>
 			))}
 			{previews.length > 2 ? (
-				<LinkStack links={previews} />
+				// 编辑消息增减链接后，这一摞按新的数量重来
+				<LinkStack key={previews.length} links={previews} />
 			) : (
 				previews.length === 2 && (
 					<div className={cn(LINK_WIDTH, LINK_SURFACE)}>
