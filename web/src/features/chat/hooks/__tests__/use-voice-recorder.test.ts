@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { recordingToWav } from "../../lib/voice-wav";
+import { ChatDraftProvider, useChatDraftSummary } from "../use-chat-draft";
 import { MAX_VOICE_SECONDS, MIN_VOICE_MS, useVoiceRecorder } from "../use-voice-recorder";
 
 const wav = new File(["wav"], "voice.wav", { type: "audio/wav" });
@@ -51,9 +52,13 @@ afterEach(() => {
 
 function setup() {
 	const onRecorded = vi.fn();
-	const hook = renderHook(({ room }) => useVoiceRecorder(room, onRecorded), {
-		initialProps: { room: "a" },
-	});
+	const hook = renderHook(
+		({ room }) => ({
+			...useVoiceRecorder(room, onRecorded),
+			draft: useChatDraftSummary("a"),
+		}),
+		{ initialProps: { room: "a" }, wrapper: ChatDraftProvider },
+	);
 	return { ...hook, onRecorded };
 }
 
@@ -122,15 +127,75 @@ it("暂停时直接发送，沿用已经转好的文件", async () => {
 	expect(result.current.status).toBe("idle");
 });
 
-it("取消或切换会话时丢弃录音", async () => {
+it("取消时丢弃录音并关闭麦克风", async () => {
+	const { result, onRecorded } = setup();
+	await act(async () => result.current.start());
+	speak(2000);
+	await act(async () => result.current.cancel());
+	expect(result.current.status).toBe("idle");
+	expect(stopTrack).toHaveBeenCalledOnce();
+	expect(onRecorded).not.toHaveBeenCalled();
+});
+
+it("切换会话时停下并留在原会话，回来能接着录再一起发出", async () => {
 	const { result, rerender, onRecorded } = setup();
 	await act(async () => result.current.start());
-	await act(async () => result.current.cancel());
-	await act(async () => result.current.start());
+	speak(2000);
 	await act(async () => rerender({ room: "b" }));
 	expect(result.current.status).toBe("idle");
-	expect(stopTrack).toHaveBeenCalledTimes(2);
-	expect(onRecorded).not.toHaveBeenCalled();
+	expect(stopTrack, "离开后不再占用麦克风").toHaveBeenCalledOnce();
+	expect(result.current.draft).toBe("语音 0:02");
+
+	await act(async () => rerender({ room: "a" }));
+	expect(result.current.status).toBe("paused");
+	expect(result.current.seconds).toBe(2);
+	expect(result.current.previewURL).toBe("blob:take");
+	expect(result.current.draft).toBe("");
+
+	await act(async () => result.current.resume());
+	expect(getUserMedia).toHaveBeenCalledTimes(2);
+	expect(result.current.status).toBe("recording");
+	speak(1000);
+	await act(async () => result.current.finish());
+	expect(vi.mocked(recordingToWav).mock.lastCall?.[0]).toHaveLength(2);
+	expect(onRecorded).toHaveBeenCalledExactlyOnceWith(wav);
+});
+
+it("回来继续录时打不开麦克风，已录的内容还在", async () => {
+	const { result, rerender } = setup();
+	await act(async () => result.current.start());
+	speak(2000);
+	await act(async () => rerender({ room: "b" }));
+	await act(async () => rerender({ room: "a" }));
+	getUserMedia.mockRejectedValue(new DOMException("", "NotAllowedError"));
+	await act(async () => result.current.resume());
+	expect(result.current.status).toBe("paused");
+	expect(result.current.previewURL).toBe("blob:take");
+});
+
+it("误触的录音切走就丢弃", async () => {
+	const { result, rerender } = setup();
+	await act(async () => result.current.start());
+	speak(MIN_VOICE_MS - 1);
+	await act(async () => rerender({ room: "b" }));
+	expect(result.current.draft).toBe("");
+});
+
+it("点了发送再切走，仍发到原来的会话；取消才作废", async () => {
+	for (const leave of [true, false]) {
+		let finishEncoding: (file: File) => void = () => {};
+		vi.mocked(recordingToWav).mockReturnValueOnce(
+			new Promise((resolve) => (finishEncoding = resolve)),
+		);
+		const { result, rerender, onRecorded } = setup();
+		await act(async () => result.current.start());
+		speak(2000);
+		await act(async () => void result.current.finish());
+		if (leave) await act(async () => rerender({ room: "b" }));
+		else await act(async () => result.current.cancel());
+		await act(async () => finishEncoding(wav));
+		expect(onRecorded).toHaveBeenCalledTimes(leave ? 1 : 0);
+	}
 });
 
 it("授权期间取消不会留下打开的麦克风", async () => {

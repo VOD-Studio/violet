@@ -128,3 +128,12 @@ test("退格删空提及后再点击成员名不会产生上方空行，且 Shif
 	if (!multilineBox) throw new Error("缺少输入区");
 	expect(multilineBox.height).toBeGreaterThan(initialBox.height + 16);
 });
+
+test("归档的会话在输入栏位置说明不能发言", async ({ page }) => {
+	await prepareChat(page, {
+		others: [{ id: "c2", title: "旧频道", archived_at: "2026-11-16T08:00:00Z" }],
+	});
+	await page.getByRole("button", { name: /旧频道/ }).click();
+	await expect(page.getByRole("status").filter({ hasText: "这个频道已归档" })).toBeVisible();
+	await expect(page.getByRole("textbox", { name: "消息内容" })).toHaveCount(0);
+});

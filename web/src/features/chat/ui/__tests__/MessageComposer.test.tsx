@@ -1047,12 +1047,12 @@ describe("MessageComposer 语音", () => {
 			rerender(composerElement());
 		};
 		hold();
-		fireEvent.pointerMove(button, { ...touch, clientX: 180, clientY: 690 });
+		fireEvent.pointerMove(button, { ...touch, clientX: 160, clientY: 690 });
 		expect(voice.cancel).toHaveBeenCalledOnce();
 
 		hold();
-		fireEvent.pointerMove(button, { ...touch, clientX: 295, clientY: 620 });
-		fireEvent.pointerUp(button, { ...touch, clientX: 295, clientY: 620 });
+		fireEvent.pointerMove(button, { ...touch, clientX: 295, clientY: 610 });
+		fireEvent.pointerUp(button, { ...touch, clientX: 295, clientY: 610 });
 		fireEvent.click(button);
 		expect(voice.finish).not.toHaveBeenCalled();
 		expect(voice.cancel).toHaveBeenCalledOnce();

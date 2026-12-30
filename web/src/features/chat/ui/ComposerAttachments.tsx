@@ -10,7 +10,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@violet/ui";
-import { type LucideIcon, Paperclip } from "lucide-react";
+import { type LucideIcon, Plus } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 /** 附件面板的一项，新增附件类型时在 MessageComposer 里追加。 */
@@ -30,7 +30,7 @@ function subscribe(onChange: () => void) {
 	return () => media?.removeEventListener("change", onChange);
 }
 
-/** 回形针按钮：手机上从底部升起面板，宽屏是小菜单。 */
+/** 加号按钮：手机上从底部升起面板，宽屏是小菜单。 */
 export function ComposerAttachments({ items }: { items: readonly ComposerAttachment[] }) {
 	const [open, setOpen] = useState(false);
 	const narrow = useSyncExternalStore(
@@ -44,7 +44,8 @@ export function ComposerAttachments({ items }: { items: readonly ComposerAttachm
 		iconOnly: true,
 		size: "sm",
 		variant: "ghost",
-		children: <Paperclip className="size-4" />,
+		children: <Plus className="size-6" />,
+		className: "size-10.5 rounded-full text-muted-foreground",
 	} as const;
 
 	if (!narrow) {

@@ -139,6 +139,21 @@ test("鼠标点一下录音，输入栏高度和按钮位置不变，暂停后�
 	await expect(page.locator("body > canvas")).toHaveCount(0);
 });
 
+test("切换会话时录音留在原会话，回来还能试听和接着录", async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await prepareChat(page, { others: [{ id: "c2", title: "第二个群" }] });
+	await page.getByRole("button", { name: "录制语音", exact: true }).click();
+	await expect(page.getByText("0:01", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: /第二个群/ }).click();
+	await expect(page.getByRole("button", { name: "录制语音", exact: true })).toBeVisible();
+	const row = page.getByRole("button", { name: /回归群聊/ }).first();
+	await expect(row).toContainText(/草稿：\s*语音 0:0\d/);
+	await row.click();
+	await expect(page.getByRole("button", { name: "试听录音" })).toBeEnabled();
+	await page.getByRole("button", { name: "继续录音" }).click();
+	await expect(page.getByRole("button", { name: "暂停录音" })).toBeEnabled();
+});
+
 test.describe("触屏", () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 

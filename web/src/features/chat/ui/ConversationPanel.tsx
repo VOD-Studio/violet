@@ -7,8 +7,7 @@ import { ImagePreview, useImagePreview } from "@shared/ui/image-preview";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import { VideoLightbox, type VideoSnapshot } from "@shared/ui/video-preview";
 import { useQueryClient } from "@tanstack/react-query";
-import { iconProps } from "@violet/ui";
-import { VolumeX } from "lucide-react";
+import { Archive, VolumeX } from "lucide-react";
 import {
 	useCallback,
 	useEffect,
@@ -32,6 +31,7 @@ import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
+import { ComposerGate, SilenceCountdown } from "./ComposerGate";
 import { ConversationHeader } from "./ConversationHeader";
 import { ConversationMessageSearch } from "./ConversationMessageSearch";
 import { ConversationMessageViewport } from "./ConversationMessageViewport";
@@ -40,7 +40,7 @@ import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { MessageReadersProvider } from "./MessageReaders";
 import { RoomDetails } from "./RoomDetails";
-import { formatSilenceUntil, isMemberSilenced } from "./UserSiteBadges";
+import { isMemberSilenced } from "./UserSiteBadges";
 
 export interface ConversationPanelProps {
 	/** 被外观编辑遮住时暂停已读推进。 */
@@ -448,35 +448,36 @@ export function ConversationPanel({
 							</MessageReadersProvider>
 						</ConversationMessageViewport>
 						{conversation.federation?.read_only ? (
-							<p
-								role="status"
-								className="flex min-h-15 shrink-0 items-center px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
-							>
-								此联邦会话已归档，可以查看历史。
-							</p>
+							<ComposerGate
+								icon={Archive}
+								title="此联邦会话已归档"
+								detail="可以查看历史，不能再发言。"
+							/>
 						) : conversation.archived_at ? (
-							<p
-								role="status"
-								className="flex min-h-15 shrink-0 items-center px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
-							>
-								这个频道已归档，可以查看历史，不能再发言。
-							</p>
+							<ComposerGate
+								icon={Archive}
+								title="这个频道已归档"
+								detail="可以查看历史，不能再发言。"
+							/>
 						) : silenced ? (
-							<p
-								role="status"
-								className="flex min-h-15 shrink-0 items-center gap-2 px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
-							>
-								<VolumeX {...iconProps(16, "shrink-0 text-destructive")} />
-								<span>
-									你已被禁言，暂时无法发言
-									{currentMember?.silenced_until
-										? `（${formatSilenceUntil(currentMember.silenced_until, silenceNow)}解除）`
-										: "（永久）"}
-									{currentMember?.silenced_reason
-										? ` · 原因：${currentMember.silenced_reason}`
-										: ""}
-								</span>
-							</p>
+							<ComposerGate
+								icon={VolumeX}
+								title="你已被禁言，暂时无法发言"
+								detail={
+									<>
+										{currentMember?.silenced_until ? (
+											<SilenceCountdown
+												key={currentMember.silenced_until}
+												until={currentMember.silenced_until}
+											/>
+										) : (
+											"永久禁言"
+										)}
+										{currentMember?.silenced_reason &&
+											` · 原因：${currentMember.silenced_reason}`}
+									</>
+								}
+							/>
 						) : (
 							<MessageComposer
 								key={conversation.id}

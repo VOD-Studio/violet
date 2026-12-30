@@ -123,6 +123,8 @@ export interface RichTextInputProps {
 	commandsLoading?: boolean;
 	editorLabel?: string;
 	toolbarEnd?: ReactNode;
+	/** inline 布局里表情按钮的类名，消费方换尺寸和颜色用。 */
+	emojiButtonClassName?: string;
 	/** inline 输入容器顶部的宿主内容，不参与正文编辑。 */
 	inlineHeader?: ReactNode;
 	/**
@@ -182,6 +184,7 @@ export function RichTextInput({
 	commandsLoading = false,
 	editorLabel = "评论内容",
 	toolbarEnd,
+	emojiButtonClassName,
 	inlineHeader,
 	inlineOverlay,
 	renderInlineActions,
@@ -580,6 +583,7 @@ export function RichTextInput({
 			trigger: isInline ? (
 				<Button
 					aria-label="添加表情"
+					className={emojiButtonClassName}
 					disabled={disabled || !overlayActive}
 					iconOnly
 					onMouseDown={(event) => event.preventDefault()}

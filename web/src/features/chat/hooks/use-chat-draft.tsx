@@ -1,4 +1,5 @@
 import type { ImageUploadReference } from "@shared/lib/image-upload-task";
+import { formatTime } from "@shared/ui/audio-preview/utils/format";
 import { stripImagePlaceholders } from "@shared/ui/rich-text-input/use-rich-text-input";
 import {
 	createContext,
@@ -6,6 +7,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useMemo,
 	useState,
 	useSyncExternalStore,
 } from "react";
@@ -14,6 +16,15 @@ import type { ChatMessage } from "../model/types";
 /** 输入框上方等待发送的视频或文件。 */
 export interface DraftFile extends ImageUploadReference {
 	kind: "video" | "file";
+}
+
+/** 切走时停下的录音，回到会话可以试听、接着录或发送。 */
+export interface ParkedVoice {
+	segments: Blob[];
+	/** 已录的毫秒数。 */
+	recorded: number;
+	file: Promise<File>;
+	levels: number[];
 }
 
 type ChatDraft = {
@@ -26,7 +37,10 @@ type ChatDraft = {
 type Uploads = "images" | "files";
 type DraftCache = Map<
 	string,
-	Partial<ChatDraft> & { releases?: Partial<Record<Uploads, (() => void)[]>> }
+	Partial<ChatDraft> & {
+		voice?: ParkedVoice;
+		releases?: Partial<Record<Uploads, (() => void)[]>>;
+	}
 >;
 interface DraftStore {
 	drafts: DraftCache;
@@ -86,12 +100,32 @@ export function useChatDraftField<K extends keyof ChatDraft>(conversationID: str
 	return [value, update] as const;
 }
 
+/** 存取一个会话停下的录音；取走后草稿里就没有了。工作区外不保存。 */
+export function useParkedVoice(conversationID: string) {
+	const store = useContext(DraftContext);
+	return useMemo(() => {
+		const set = (voice: ParkedVoice | undefined) => {
+			if (!store) return;
+			store.drafts.set(conversationID, { ...store.drafts.get(conversationID), voice });
+			for (const listener of store.listeners) listener();
+		};
+		return {
+			take() {
+				const voice = store?.drafts.get(conversationID)?.voice;
+				if (voice) set(undefined);
+				return voice;
+			},
+			put: (voice: ParkedVoice) => set(voice),
+		};
+	}, [store, conversationID]);
+}
+
 const subscribeNothing = () => () => {};
 
 /**
  * 一个会话还没发出的内容，给会话列表用；没有时为空串。
  *
- * @returns 文字草稿的原文（含占位符）；只有图片、视频或文件时是「N 个待发的文件」
+ * @returns 文字草稿的原文（含占位符）；有停下的录音时是「语音 0:12」，只有图片、视频或文件时是「N 个待发的文件」
  */
 export function useChatDraftSummary(conversationID: string): string {
 	const store = useContext(DraftContext);
@@ -108,8 +142,9 @@ export function useChatDraftSummary(conversationID: string): string {
 	);
 }
 
-function summarizeDraft(draft: Partial<ChatDraft> | undefined): string {
+function summarizeDraft(draft: (Partial<ChatDraft> & { voice?: ParkedVoice }) | undefined): string {
 	if (!draft) return "";
+	if (draft.voice) return `语音 ${formatTime(Math.floor(draft.voice.recorded / 1000))}`;
 	if (stripImagePlaceholders(draft.content ?? "").trim()) return draft.content ?? "";
 	const waiting = (draft.images?.length ?? 0) + (draft.files?.length ?? 0);
 	return waiting > 0 ? `${waiting} 个待发的文件` : "";
