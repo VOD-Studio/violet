@@ -67,10 +67,24 @@ import { chatKeys } from "./keys";
 /** 实时 SSE 直接把新消息写入缓存，30 秒内切换会话无需重复回查全页。 */
 const CHAT_LIVE_STALE_TIME = 30_000;
 
+/** 列表要按未读和类型筛选，只取第一页会漏掉后面的会话，所以一次取全。 */
+async function fetchAllConversations(signal: AbortSignal) {
+	const first = await fetchChatConversations(undefined, 50, signal);
+	const data = [...first.data];
+	let { pagination } = first;
+	while (pagination.has_more && pagination.next_cursor) {
+		const page = await fetchChatConversations(pagination.next_cursor, 50, signal);
+		data.push(...page.data);
+		pagination = page.pagination;
+	}
+	// 取的途中来了新消息，会话会往前挪，同一个可能在两页里都出现
+	return { data: [...new Map(data.map((item) => [item.id, item])).values()], pagination };
+}
+
 export const useChatConversations = (enabled = true) =>
 	useQuery({
 		queryKey: chatKeys.conversations(),
-		queryFn: ({ signal }) => fetchChatConversations(undefined, 20, signal),
+		queryFn: ({ signal }) => fetchAllConversations(signal),
 		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled,
 	});
