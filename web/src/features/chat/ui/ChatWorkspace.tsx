@@ -16,6 +16,7 @@ import {
 } from "react";
 import { useAllChatConversations, useChatConversation } from "../api/queries";
 import { ChatDraftProvider } from "../hooks/use-chat-draft";
+import { type LakeDrop, LakeDropProvider } from "../hooks/use-chat-motion";
 import { useChatSelection } from "../hooks/useChatSelection";
 import { conversationAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel } from "../lib/conversation";
@@ -59,6 +60,9 @@ export function ChatWorkspace() {
 	const previousSelection = useRef(selectedID);
 	const sceneRef = useRef<HTMLDivElement>(null);
 	const waveRef = useRef<LakeWave | null>(null);
+	const drop = useCallback<LakeDrop>((x, y, strength) => {
+		waveRef.current?.drop(x, y, strength);
+	}, []);
 	const background = useChatBackground(me?.id ?? "");
 	const ready = me !== undefined;
 	useEffect(() => {
@@ -166,124 +170,126 @@ export function ChatWorkspace() {
 
 	return (
 		<ChatDraftProvider key={me.id}>
-			<ChatAppearanceProvider currentUserID={me.id} userIDs={appearanceUserIDs}>
-				<div
-					data-scene={background}
-					className="chat-lake relative isolate flex min-h-0 w-full flex-1 overflow-hidden"
-				>
+			<LakeDropProvider drop={drop}>
+				<ChatAppearanceProvider currentUserID={me.id} userIDs={appearanceUserIDs}>
 					<div
-						ref={sceneRef}
-						aria-hidden="true"
-						className={cn(
-							"absolute inset-0 -z-10 overflow-hidden",
-							chatBackgroundClassName(background),
-						)}
-					/>
-					<aside
-						ref={indexRef}
-						tabIndex={-1}
-						aria-label="会话列表"
-						className={cn(
-							"relative z-10 flex min-h-0 w-full shrink-0 flex-col outline-none md:flex md:w-80 lg:w-87",
-							previewChannelID && !selectedID && "hidden md:flex",
-							selectedID &&
-								(!conversationsFailed || loadedConversations) &&
-								"hidden md:flex",
-						)}
+						data-scene={background}
+						className="chat-lake relative isolate flex min-h-0 w-full flex-1 overflow-hidden"
 					>
-						{conversationsFailed && !loadedConversations ? (
-							<Empty
-								variant="plain"
-								title="会话加载失败"
-								description="重新加载后继续聊天，未发送的内容仍保留。"
-								action={
-									<WaterButton
-										variant="soft"
-										onClick={() => void reloadConversations()}
-									>
-										重新加载
-									</WaterButton>
-								}
-							/>
-						) : (
-							<ConversationIndex
-								hostRef={indexRef}
-								currentUser={currentUser}
-								conversations={filtered}
-								currentUserID={me?.id ?? ""}
-								loading={conversationsLoading}
-								selectedID={selectedID}
-								search={search}
-								showNew={showNew}
-								appearanceOpen={appearanceOpen}
-								onOpenAppearance={() => {
-									setAppearanceOpen((open) => !open);
-									setShowNew(false);
-								}}
-								onSearch={setSearch}
-								onToggleNew={() => {
-									setShowNew((value) => !value);
-									setAppearanceOpen(false);
-								}}
-								onSelect={handleSelectConversation}
-								previewChannelID={previewChannelID}
-								onPreviewChannel={handlePreviewChannel}
-								onCreated={handleCreatedConversation}
-							/>
-						)}
-					</aside>
-
-					<section
-						aria-label="聊天区"
-						className={cn(
-							"relative flex min-h-0 min-w-0 flex-1 flex-col",
-							((!selectedID && !previewChannelID) ||
-								(conversationsFailed && !selected)) &&
-								"hidden md:flex",
-						)}
-					>
-						<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-							{deferredSelected ? (
-								<ConversationPanel
-									key={deferredSelected.id}
-									active={!appearanceOpen && !showNew}
-									conversation={deferredSelected}
-									currentUserID={me?.id ?? ""}
-									onBack={clearSelection}
-									onOpenConversation={selectConversation}
-									showDetails={showDetails}
-									onToggleDetails={() => setShowDetails((value) => !value)}
-								/>
-							) : previewChannelID ? (
-								<ChannelPreviewPanel
-									key={previewChannelID}
-									channelID={previewChannelID}
-									onBack={() => setPreviewChannelID(null)}
-									onJoined={(id) => {
-										setPreviewChannelID(null);
-										selectConversation(id);
-									}}
-								/>
-							) : selectedID && (conversationsLoading || fallback.isLoading) ? (
-								<div
-									role="status"
-									className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
-								>
-									<Spinner size={20} />
-									<span>正在打开会话…</span>
-								</div>
-							) : (
-								<EmptyConversation onCreate={() => setShowNew(true)} />
+						<div
+							ref={sceneRef}
+							aria-hidden="true"
+							className={cn(
+								"absolute inset-0 -z-10 overflow-hidden",
+								chatBackgroundClassName(background),
 							)}
-						</div>
-					</section>
-					<ChatAppearanceWorkspace
-						open={appearanceOpen}
-						user={currentUser}
-						onClose={() => setAppearanceOpen(false)}
-					/>
-				</div>
-			</ChatAppearanceProvider>
+						/>
+						<aside
+							ref={indexRef}
+							tabIndex={-1}
+							aria-label="会话列表"
+							className={cn(
+								"relative z-10 flex min-h-0 w-full shrink-0 flex-col outline-none md:flex md:w-80 lg:w-87",
+								previewChannelID && !selectedID && "hidden md:flex",
+								selectedID &&
+									(!conversationsFailed || loadedConversations) &&
+									"hidden md:flex",
+							)}
+						>
+							{conversationsFailed && !loadedConversations ? (
+								<Empty
+									variant="plain"
+									title="会话加载失败"
+									description="重新加载后继续聊天，未发送的内容仍保留。"
+									action={
+										<WaterButton
+											variant="soft"
+											onClick={() => void reloadConversations()}
+										>
+											重新加载
+										</WaterButton>
+									}
+								/>
+							) : (
+								<ConversationIndex
+									hostRef={indexRef}
+									currentUser={currentUser}
+									conversations={filtered}
+									currentUserID={me?.id ?? ""}
+									loading={conversationsLoading}
+									selectedID={selectedID}
+									search={search}
+									showNew={showNew}
+									appearanceOpen={appearanceOpen}
+									onOpenAppearance={() => {
+										setAppearanceOpen((open) => !open);
+										setShowNew(false);
+									}}
+									onSearch={setSearch}
+									onToggleNew={() => {
+										setShowNew((value) => !value);
+										setAppearanceOpen(false);
+									}}
+									onSelect={handleSelectConversation}
+									previewChannelID={previewChannelID}
+									onPreviewChannel={handlePreviewChannel}
+									onCreated={handleCreatedConversation}
+								/>
+							)}
+						</aside>
+
+						<section
+							aria-label="聊天区"
+							className={cn(
+								"relative flex min-h-0 min-w-0 flex-1 flex-col",
+								((!selectedID && !previewChannelID) ||
+									(conversationsFailed && !selected)) &&
+									"hidden md:flex",
+							)}
+						>
+							<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+								{deferredSelected ? (
+									<ConversationPanel
+										key={deferredSelected.id}
+										active={!appearanceOpen && !showNew}
+										conversation={deferredSelected}
+										currentUserID={me?.id ?? ""}
+										onBack={clearSelection}
+										onOpenConversation={selectConversation}
+										showDetails={showDetails}
+										onToggleDetails={() => setShowDetails((value) => !value)}
+									/>
+								) : previewChannelID ? (
+									<ChannelPreviewPanel
+										key={previewChannelID}
+										channelID={previewChannelID}
+										onBack={() => setPreviewChannelID(null)}
+										onJoined={(id) => {
+											setPreviewChannelID(null);
+											selectConversation(id);
+										}}
+									/>
+								) : selectedID && (conversationsLoading || fallback.isLoading) ? (
+									<div
+										role="status"
+										className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
+									>
+										<Spinner size={20} />
+										<span>正在打开会话…</span>
+									</div>
+								) : (
+									<EmptyConversation onCreate={() => setShowNew(true)} />
+								)}
+							</div>
+						</section>
+						<ChatAppearanceWorkspace
+							open={appearanceOpen}
+							user={currentUser}
+							onClose={() => setAppearanceOpen(false)}
+						/>
+					</div>
+				</ChatAppearanceProvider>
+			</LakeDropProvider>
 		</ChatDraftProvider>
 	);
 }

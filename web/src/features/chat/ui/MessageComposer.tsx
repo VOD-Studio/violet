@@ -95,6 +95,7 @@ export function MessageComposer({
 	return (
 		<div
 			ref={composer.composerRef}
+			data-chat-composer=""
 			onKeyDown={onKeyDown}
 			onPasteCapture={(event) => {
 				// 只有图片时由输入框插进正文，带有视频或文件时一起放进草稿

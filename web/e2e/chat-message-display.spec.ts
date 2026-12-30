@@ -27,8 +27,13 @@ for (const width of [1440, 390]) {
 		expect([await corner("m31"), await corner("m32"), await corner("m33")]).toEqual([
 			18, 18, 5,
 		]);
-		// 相连的两组各有一片水颈
-		await expect(page.locator("[data-chat-bubble-necks]:visible")).toHaveCount(2);
+		// 三个气泡和它们之间的两段水颈画在同一块水形里
+		const skin = page
+			.locator("[data-chat-group]", { has: first })
+			.locator("[data-chat-bubble-skin]");
+		expect(await skin.evaluate((element) => element.style.clipPath.match(/M/g)?.length)).toBe(
+			5,
+		);
 		await expect(page.locator("[data-chat-bubble] time")).toHaveCount(0);
 		await expect(page.getByText("11月16日 08:00")).toBeVisible();
 		const mark = first.getByRole("button", { name: "林间读到这里", exact: true });

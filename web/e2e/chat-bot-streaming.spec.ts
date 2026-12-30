@@ -285,7 +285,8 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 
 test("其他站点的机器人逐步写出回复，写完后换成正式消息时气泡不重建", async ({ page }) => {
 	await controlChatEvents(page);
-	await prepareChat(page);
+	const newer: Record<string, unknown>[] = [];
+	await prepareChat(page, { newer });
 	await page.route("**/chat/conversations/c1/members", (route) =>
 		route.fulfill({
 			json: {
@@ -334,6 +335,18 @@ test("其他站点的机器人逐步写出回复，写完后换成正式消息�
 	await draft(2, full);
 	await expect(bubble).not.toContainText(full, { timeout: 100 });
 
+	// 标为已读后会重新拉取，服务端此时也有这一条
+	const message = {
+		id: "final",
+		conversation_id: "c1",
+		sender: { ...chatPeer, is_bot: true },
+		type: "text",
+		content: full,
+		reactions: [],
+		is_deleted: false,
+		created_at: now,
+	};
+	newer.push(message);
 	await emitChat(page, {
 		id: "2",
 		type: "message.created",
@@ -344,16 +357,7 @@ test("其他站点的机器人逐步写出回复，写完后换成正式消息�
 			sender_id: chatPeer.id,
 			txn_id: "t1",
 		},
-		message: {
-			id: "final",
-			conversation_id: "c1",
-			sender: { ...chatPeer, is_bot: true },
-			type: "text",
-			content: full,
-			reactions: [],
-			is_deleted: false,
-			created_at: now,
-		},
+		message,
 	});
 	const final = page.getByTestId("chat-message-final");
 	await expect(final).toContainText(full);

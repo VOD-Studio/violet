@@ -58,22 +58,24 @@
 	--ring: var(--lake-mine-ink);
 }
 
-.necks {
+/* 四周比消息组大一圈，和 SKIN_BLEED 一致，弹起时不会被裁掉。 */
+.skin {
 	position: absolute;
-	inset: 0;
+	inset: -24px;
+	visibility: hidden;
 	pointer-events: none;
 	background: var(--lake-bubble, var(--card));
 }
 
-:has(> article[data-swiping]) > .necks {
-	visibility: hidden;
-}
-
-.necks.mine {
+.skin.mine {
 	background:
 		linear-gradient(var(--lake-mine-from, var(--primary)), var(--lake-mine-to, var(--primary)))
 		0 var(--lake-tint-offset, 0) / 100% var(--lake-tint-height, 100%) no-repeat
 		var(--lake-mine-to, var(--primary));
+}
+
+[data-lake-skinned] .bubble {
+	background: none;
 }
 
 .bubble pre {
@@ -90,7 +92,7 @@
 		border: 1px solid CanvasText;
 	}
 
-	.necks {
+	.skin {
 		display: none;
 	}
 }

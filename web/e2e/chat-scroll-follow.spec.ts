@@ -41,6 +41,12 @@ const trackReactionFrames = async (anchor: Locator, message: Locator, expectedCo
 		{ messageTestID: await message.getAttribute("data-testid"), expectedCount },
 	);
 
+/** 让位的弹簧停下；还在动时点击，Playwright 会改换滚动位置重试。 */
+const settled = (list: Locator) =>
+	expect(
+		list.locator("[data-chat-group][style*=translate], article[style*=translate]"),
+	).toHaveCount(0);
+
 for (const width of [1440, 390]) {
 	test(`新增和取消回应向上消化高度并保留下方消息 ${width}`, async ({ page }, testInfo) => {
 		await page.setViewportSize({ width, height: 1000 });
@@ -102,6 +108,9 @@ for (const width of [1440, 390]) {
 			.toBeLessThan(bottomTop - 150);
 		const reading = page.getByTestId("chat-message-m29");
 		const following = page.getByTestId("chat-message-m30");
+		// 输入栏浮在列表上，悬停会把被它挡住的消息滚出来，先做完再记位置
+		await settled(list);
+		await reading.hover();
 		const readingBefore = await reading.locator("[data-chat-bubble]").boundingBox();
 		const followingBefore = await following.locator("[data-chat-bubble]").boundingBox();
 		if (!readingBefore || !followingBefore) throw new Error("缺少连续历史消息");
@@ -133,6 +142,7 @@ for (const width of [1440, 390]) {
 		await expect
 			.poll(async () => Math.abs((await bottomDistance(list)) - historyDistance))
 			.toBeLessThanOrEqual(1);
+		await settled(list);
 		const removalFrames = await trackReactionFrames(following, reading, 0);
 		await reading.locator(".v-reaction__chip").click();
 		await expect(reading.locator(".v-reaction__chip")).toHaveCount(0);

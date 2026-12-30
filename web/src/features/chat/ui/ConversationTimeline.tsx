@@ -3,7 +3,7 @@ import { Fragment, type ReactNode, useMemo, useRef } from "react";
 import { isSilentBotReply } from "../lib/bot-process";
 import type { ChatMessage } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
-import { BubbleNecks } from "./lake/LakeBubble";
+import { BubbleSkin } from "./lake/LakeBubble";
 
 type TimelineUnit =
 	/** `date` 有值时先写日期再写时间。 */
@@ -220,10 +220,10 @@ function MessageGroup({
 	return (
 		<div
 			className="relative mt-3.5 grid grid-cols-1 first:mt-0 [:not([data-chat-group])+&]:mt-0"
-			data-chat-group=""
+			data-chat-group={mine ? "mine" : "theirs"}
 			style={{ gridTemplateRows: `repeat(${messages.length * 2}, auto)` }}
 		>
-			<BubbleNecks mine={mine} count={messages.length} />
+			<BubbleSkin mine={mine} />
 			{messages.map((message, index) => (
 				<Fragment key={messageKey(message)}>
 					{renderMessage(message, {
@@ -234,8 +234,11 @@ function MessageGroup({
 				</Fragment>
 			))}
 			{!mine && (
-				<div className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse">
-					<div className="pointer-events-auto sticky top-0 bottom-2">
+				<div
+					data-chat-group-avatar=""
+					className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse"
+				>
+					<div className="pointer-events-auto sticky top-0 bottom-[calc(var(--chat-dock,0px)+0.5rem)]">
 						<ChatAvatar user={messages[0].sender} className="size-9" />
 					</div>
 				</div>

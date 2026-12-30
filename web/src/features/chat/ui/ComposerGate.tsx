@@ -4,9 +4,9 @@ import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { formatSilenceUntil } from "./UserSiteBadges";
 
-/** 输入栏在页面底部的位置，不能发言时的说明也放在同一处。 */
+/** 输入栏浮在消息上面的位置，不能发言时的说明也放在同一处；两边空出来的地方照样能滚动消息。 */
 export const COMPOSER_DOCK =
-	"shrink-0 px-2.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-(--chat-gutter) md:pb-5.5";
+	"pointer-events-none absolute inset-x-0 bottom-0 z-8 *:pointer-events-auto px-2.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-(--chat-gutter) md:pb-5.5";
 
 /** 不能发言时，输入栏的位置结成一条冰，写明原因。 */
 export function ComposerGate({
@@ -19,7 +19,7 @@ export function ComposerGate({
 	detail: ReactNode;
 }) {
 	return (
-		<div className={COMPOSER_DOCK}>
+		<div data-chat-composer="" className={COMPOSER_DOCK}>
 			<div
 				role="status"
 				className="mx-auto flex min-h-14.5 w-full max-w-205 items-center gap-3 rounded-[29px] bg-(--lake-ice) py-2.25 ps-3 pe-3.5 leading-snug"

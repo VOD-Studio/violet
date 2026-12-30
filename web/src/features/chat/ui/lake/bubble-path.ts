@@ -9,12 +9,15 @@ export interface BubbleBox {
 type Point = [x: number, y: number];
 
 const RADIUS = 18;
-/** 间隔再大就不相连，回应挂在中间时也因此断开。 */
-const REACH = 6;
+/** 间隔再大就断开；从贴着到断开，水颈越来越细。 */
+const REACH = 22;
+const TOUCHING = 3;
 /** 两侧收腰的深浅：靠边对齐的一侧几乎不收，宽度不同的一侧收得明显。 */
 const ALIGNED_NOTCH = 1.4;
 
 const round = (value: number) => Math.round(value * 100) / 100;
+const mix = (from: number, to: number, t: number) => from + (to - from) * t;
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const format = (points: readonly Point[]) =>
 	points.map((point) => point.map(round).join(" ")).join(" ");
 
@@ -69,7 +72,7 @@ function side(
 }
 
 /**
- * 上下两个气泡之间的水颈，把它们连成一整块。
+ * 上下两个气泡之间的水颈，把它们连成一整块，离得越远越细。
  *
  * @param mine - 自己的消息靠右对齐，收腰放在左侧
  * @returns SVG 路径；离得太远或几乎不重叠时为空串
@@ -79,8 +82,9 @@ export function neckPath(above: BubbleBox, below: BubbleBox, mine: boolean): str
 	const overlap =
 		Math.min(above.x + above.width, below.x + below.width) - Math.max(above.x, below.x);
 	if (below.y - bottom > REACH || overlap < 14) return "";
-	const difference = Math.min(1, Math.abs(above.width - below.width) / 44);
-	const loose = 1 + 8 * difference;
+	const far = clamp((below.y - bottom - TOUCHING) / (REACH - TOUCHING)) ** 0.8;
+	const loose = mix(1, 9, clamp(Math.abs(above.width - below.width) / 44));
+	const notch = (near: number) => mix(near, overlap / 2, far);
 	const radiusAbove = Math.min(RADIUS, above.height / 2);
 	const radiusBelow = Math.min(RADIUS, below.height / 2);
 	const right = side(
@@ -90,7 +94,7 @@ export function neckPath(above: BubbleBox, below: BubbleBox, mine: boolean): str
 		below.y,
 		radiusAbove,
 		radiusBelow,
-		mine ? ALIGNED_NOTCH : loose,
+		notch(mine ? ALIGNED_NOTCH : loose),
 		1,
 	);
 	const left = side(
@@ -100,8 +104,83 @@ export function neckPath(above: BubbleBox, below: BubbleBox, mine: boolean): str
 		below.y,
 		radiusAbove,
 		radiusBelow,
-		mine ? loose : ALIGNED_NOTCH,
+		notch(mine ? loose : ALIGNED_NOTCH),
 		-1,
 	).reverse();
 	return `M${format(right.slice(0, 1))}C${format(right.slice(1, 4))}C${format(right.slice(4))}L${format(left.slice(0, 1))}C${format(left.slice(1, 4))}C${format(left.slice(4))}Z`;
 }
+
+/** 四角圆角依次为左上、右上、右下、左下。 */
+export function boxPath(
+	{ x, y, width, height }: BubbleBox,
+	radii: readonly [number, number, number, number],
+): string {
+	const limit = Math.max(0, Math.min(width, height) / 2);
+	const [a, b, c, d] = radii.map((radius) => Math.min(radius, limit));
+	const right = x + width;
+	const bottom = y + height;
+	const arc = (radius: number, toX: number, toY: number) =>
+		`A${round(radius)} ${round(radius)} 0 0 1 ${round(toX)} ${round(toY)}`;
+	return `M${round(x + a)} ${round(y)}H${round(right - b)}${arc(b, right, y + b)}V${round(bottom - c)}${arc(c, right - c, bottom)}H${round(x + d)}${arc(d, x, bottom - d)}V${round(y + a)}${arc(a, x + a, y)}Z`;
+}
+
+/** 一颗圆水珠。 */
+export interface Drop {
+	x: number;
+	y: number;
+	radius: number;
+}
+
+export function dropPath({ x, y, radius }: Drop): string {
+	if (radius <= 0) return "";
+	const r = round(radius);
+	return `M${round(x - radius)} ${round(y)}A${r} ${r} 0 1 1 ${round(x + radius)} ${round(y)}A${r} ${r} 0 1 1 ${round(x - radius)} ${round(y)}Z`;
+}
+
+/**
+ * 两颗水珠之间的水颈。
+ *
+ * @param reach - 圆心距离超过半径之和的这么多倍就断开
+ */
+export function linkPath(from: Drop, to: Drop, reach = 1.6): string {
+	const distance = Math.hypot(to.x - from.x, to.y - from.y);
+	const sum = from.radius + to.radius;
+	if (
+		from.radius <= 0 ||
+		to.radius <= 0 ||
+		distance > sum * reach ||
+		distance <= Math.abs(from.radius - to.radius)
+	) {
+		return "";
+	}
+	const spread = 0.5;
+	const quarter = Math.PI / 2;
+	const angle = Math.atan2(to.y - from.y, to.x - from.x);
+	const tangent = Math.acos(clampCosine((from.radius - to.radius) / distance));
+	const crossing = (near: number, far: number) =>
+		distance < sum
+			? Math.acos(clampCosine((near ** 2 + distance ** 2 - far ** 2) / (2 * near * distance)))
+			: 0;
+	const cutFrom = crossing(from.radius, to.radius);
+	const cutTo = crossing(to.radius, from.radius);
+	const openFrom = cutFrom + (tangent - cutFrom) * spread;
+	const openTo = cutTo + (Math.PI - cutTo - tangent) * spread;
+	const on = (drop: Drop, at: number): Point => [
+		drop.x + drop.radius * Math.cos(at),
+		drop.y + drop.radius * Math.sin(at),
+	];
+	const move = ([x, y]: Point, at: number, length: number): Point => [
+		x + length * Math.cos(at),
+		y + length * Math.sin(at),
+	];
+	const [a1, a2] = [angle + openFrom, angle - openFrom];
+	const [a3, a4] = [angle + Math.PI - openTo, angle - Math.PI + openTo];
+	const [p1, p2, p3, p4] = [on(from, a1), on(from, a2), on(to, a3), on(to, a4)];
+	const pull =
+		Math.min(spread * 2.4, Math.hypot(p1[0] - p3[0], p1[1] - p3[1]) / sum) *
+		Math.min(1, (distance * 2) / sum);
+	const [h1, h2] = [from.radius * pull, to.radius * pull];
+	return `M${format([p2])}C${format([move(p2, a2 + quarter, h1), move(p4, a4 - quarter, h2), p4])}L${format([p3])}C${format([move(p3, a3 + quarter, h2), move(p1, a1 - quarter, h1), p1])}Z`;
+}
+
+const clampCosine = (value: number) => Math.min(1, Math.max(-1, value));

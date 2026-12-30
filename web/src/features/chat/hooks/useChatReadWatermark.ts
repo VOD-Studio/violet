@@ -72,16 +72,19 @@ export function useChatReadWatermark({
 				container.clientHeight > 0 &&
 				container.scrollHeight - container.scrollTop - container.clientHeight <=
 					BOTTOM_EDGE_TOLERANCE_PX;
+			// 输入栏浮在消息上面，它后面的不算看见
+			const covered = Number.parseFloat(getComputedStyle(container).scrollPaddingBottom) || 0;
+			const bottom = viewport.bottom - covered;
 			const isVisible = (messageID: string) => {
 				const bounds = messageRefs.current[messageID]?.getBoundingClientRect();
 				if (!bounds || bounds.height <= 0 || bounds.bottom <= viewport.top) {
 					return false;
 				}
-				if (bounds.bottom <= viewport.bottom + SUBPIXEL_TOLERANCE_PX) {
+				if (bounds.bottom <= bottom + SUBPIXEL_TOLERANCE_PX) {
 					return true;
 				}
 				// 容器已滚到底部时，过高消息或底部脚标落入 pb-4 留白区也视为已读。
-				return atBottom && bounds.top < viewport.bottom;
+				return atBottom && bounds.top < bottom;
 			};
 			const submitRead = (messageID: string) => {
 				lastSubmittedReadRef.current = messageID;

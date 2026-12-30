@@ -3,7 +3,7 @@ import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
 import { Reply, TriangleAlert } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import {
 	type KeyboardEvent,
 	memo,
@@ -13,6 +13,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useChatMotion } from "../hooks/use-chat-motion";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
 import { useMessageGestures } from "../hooks/use-message-gestures";
 import { useChatAppearance } from "../hooks/useChatAppearance";
@@ -135,8 +136,14 @@ export const MessageBubble = memo(function MessageBubble({
 		articleRef,
 	);
 	useLayoutEffect(() => holdSentPreviews(message), [message]);
-	// 又来新消息时 animateIn 会变回 false；换掉元素会重新挂载，正在播放的语音就断了
-	const [entering] = useState(animateIn);
+	// 又来新消息时 animateIn 会变回 false，入场方式只看刚出现的那一刻
+	const [enter] = useState(() =>
+		!animateIn
+			? undefined
+			: incoming.id.startsWith("local:") && incoming.sender.id === currentUserID
+				? "send"
+				: "arrive",
+	);
 	const handleNodeRef = useCallback(
 		(node: HTMLElement | null) => {
 			articleRef.current = node;
@@ -199,8 +206,10 @@ export const MessageBubble = memo(function MessageBubble({
 		setMenuOpen(true);
 	};
 	const operable = !sending && !message.is_deleted && !editing;
+	const chatMotion = useChatMotion();
 	const gestures = useMessageGestures({
 		articleRef,
+		onSwipe: chatMotion?.swipe,
 		disabled: !operable,
 		onOpenMenu: () => openMenu(),
 		onReply: handleReply,
@@ -526,10 +535,14 @@ export const MessageBubble = memo(function MessageBubble({
 				{handleReply && (
 					<span
 						aria-hidden="true"
-						className="pointer-events-none absolute right-2 bottom-2 hidden size-8 place-items-center rounded-full bg-primary text-primary-foreground opacity-(--swipe) group-data-swiping/message:grid"
+						data-chat-swipe-reply=""
+						className={cn(
+							"pointer-events-none absolute z-1 hidden -translate-1/2 opacity-(--swipe) group-data-swiping/message:block",
+							mine ? "text-(--lake-mine-ink)" : "text-primary",
+						)}
 						style={{ scale: "calc(0.4 + 0.6 * var(--swipe, 0))" }}
 					>
-						<Reply {...iconProps(18)} />
+						<Reply {...iconProps(20)} />
 					</span>
 				)}
 			</div>
@@ -573,32 +586,14 @@ export const MessageBubble = memo(function MessageBubble({
 		</>
 	);
 
-	if (entering) {
-		return (
-			<motion.article
-				ref={handleNodeRef}
-				data-testid={`chat-message-${message.id}`}
-				data-chat-standalone={isStandaloneBlock || undefined}
-				data-chat-hung={hasReactions || undefined}
-				initial={{ opacity: 0 }}
-				animate={{ opacity: 1 }}
-				transition={{ duration: 0.15 }}
-				{...gestures}
-				onKeyDown={handleKeyDown}
-				tabIndex={-1}
-				className={articleClassName}
-			>
-				{articleBody}
-			</motion.article>
-		);
-	}
-
 	return (
 		<article
 			ref={handleNodeRef}
 			data-testid={`chat-message-${message.id}`}
 			data-chat-standalone={isStandaloneBlock || undefined}
 			data-chat-hung={hasReactions || undefined}
+			data-chat-break={startsBlock || undefined}
+			data-chat-enter={enter}
 			{...gestures}
 			onKeyDown={handleKeyDown}
 			tabIndex={-1}

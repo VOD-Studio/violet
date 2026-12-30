@@ -30,28 +30,8 @@ export interface MessageGestureOptions {
 	onOpenMenu: () => void;
 	/** 不能回复时省略，左滑不起作用。 */
 	onReply?: () => void;
-}
-
-/** 让消息跟着手指走，松手弹回。 */
-function moveBody(article: HTMLElement | null, distance: number) {
-	const body = article?.querySelector<HTMLElement>("[data-chat-message-body]");
-	if (!article || !body) return;
-	if (distance === 0) {
-		const from = body.style.transform;
-		body.style.transform = "";
-		article.removeAttribute("data-swiping");
-		article.style.removeProperty("--swipe");
-		if (from && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-			body.animate?.([{ transform: from }, { transform: "none" }], {
-				duration: 260,
-				easing: "cubic-bezier(0.2, 0.9, 0.25, 1.15)",
-			});
-		}
-		return;
-	}
-	body.style.transform = `translateX(${-distance}px)`;
-	article.setAttribute("data-swiping", "");
-	article.style.setProperty("--swipe", String(Math.min(1, distance / REPLY_AT_PX)));
+	/** 消息跟着手指走，松手时距离为 0。 */
+	onSwipe?: (article: HTMLElement, distance: number) => void;
 }
 
 /** 一条消息上的手势：触屏长按开菜单、左滑回复，鼠标右键开菜单。 */
@@ -60,6 +40,7 @@ export function useMessageGestures({
 	disabled,
 	onOpenMenu,
 	onReply,
+	onSwipe,
 }: MessageGestureOptions) {
 	const press = useRef<Press | null>(null);
 	const openedByTouch = useRef(false);
@@ -75,10 +56,17 @@ export function useMessageGestures({
 			suppressClick.current = null;
 		}, 400);
 	};
+	const pull = (distance: number) => {
+		const article = articleRef.current;
+		if (!article) return;
+		article.toggleAttribute("data-swiping", distance > 0);
+		article.style.setProperty("--swipe", String(Math.min(1, distance / REPLY_AT_PX)));
+		onSwipe?.(article, distance);
+	};
 	const cancel = () => {
 		if (!press.current) return;
 		window.clearTimeout(press.current.timer);
-		if (press.current.swiping) moveBody(articleRef.current, 0);
+		if (press.current.swiping) pull(0);
 		press.current = null;
 	};
 	useEffect(
@@ -152,7 +140,7 @@ export function useMessageGestures({
 				pulled < SWIPE_STOP_PX ? pulled : SWIPE_STOP_PX + (pulled - SWIPE_STOP_PX) * 0.22;
 			if (distance >= REPLY_AT_PX && !current.armed) navigator.vibrate?.(8);
 			current.armed = distance >= REPLY_AT_PX;
-			moveBody(articleRef.current, distance);
+			pull(distance);
 		},
 		onPointerLeave: () => {
 			if (!press.current?.swiping) cancel();
