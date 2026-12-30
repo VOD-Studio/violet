@@ -1,4 +1,4 @@
-import { Avatar, Button } from "@violet/ui";
+import { Avatar, WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import { ArrowLeft, EllipsisVertical, Hash, Search, X } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
@@ -55,16 +55,15 @@ export function ConversationHeader({
 	}, [searchOpen]);
 	return (
 		<header className="flex h-16 shrink-0 items-center gap-3 px-3 md:h-21 md:ps-7 md:pe-5">
-			<Button
+			<WaterButton
 				iconOnly
 				aria-label="返回会话列表"
-				className="shrink-0 md:hidden"
+				className="md:hidden"
 				onClick={onBack}
-				size="md"
 				variant="ghost"
 			>
 				<ArrowLeft className="size-5" />
-			</Button>
+			</WaterButton>
 			<div className="relative flex min-w-0 flex-1 items-center">
 				<div
 					aria-hidden={searchOpen}
@@ -116,28 +115,28 @@ export function ConversationHeader({
 					{searchContent}
 				</div>
 			</div>
-			<Button
+			<WaterButton
 				ref={searchButton}
 				iconOnly
 				aria-label={searchOpen ? "关闭消息搜索" : "搜索消息"}
 				aria-expanded={searchOpen}
-				className="size-10.5 shrink-0 rounded-full hover:bg-card/60"
+				className="[--v-water-button-hover:color-mix(in_oklab,var(--card)_60%,transparent)]"
 				onClick={onToggleSearch}
 				variant="ghost"
 			>
 				{searchOpen ? <X className="size-5" /> : <Search className="size-5" />}
-			</Button>
-			<Button
+			</WaterButton>
+			<WaterButton
 				ref={details}
 				iconOnly
 				aria-label="打开会话详情"
 				aria-expanded={showDetails}
-				className="size-10.5 shrink-0 rounded-full hover:bg-card/60"
+				className="[--v-water-button-hover:color-mix(in_oklab,var(--card)_60%,transparent)]"
 				onClick={onToggleDetails}
 				variant="ghost"
 			>
 				<EllipsisVertical className="size-5" />
-			</Button>
+			</WaterButton>
 		</header>
 	);
 }

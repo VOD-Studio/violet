@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Input, Modal } from "@violet/ui";
+import { Badge, Input, WaterButton, WaterDialog } from "@violet/ui";
 import { useState } from "react";
 import { toast } from "sonner";
 import { changeFederation, inviteRemoteMember, openFederatedDM } from "../api/federation";
@@ -25,14 +25,14 @@ export function FederatedDirectMessageButton({
 		onError: (error) => toast.error(error.message),
 	});
 	return (
-		<Button
+		<WaterButton
 			size="sm"
 			variant="ghost"
 			disabled={direct.isPending}
 			onClick={() => direct.mutate(address)}
 		>
 			私聊
-		</Button>
+		</WaterButton>
 	);
 }
 
@@ -85,23 +85,23 @@ export function RoomFederationSettings({
 				{(canPoll || (canChange && !room.read_only)) && (
 					<div className="flex flex-wrap items-center gap-2">
 						{canPoll && (
-							<Button
+							<WaterButton
 								size="sm"
-								variant="secondary"
+								variant="soft"
 								onClick={() => setCreatingPoll(true)}
 							>
 								发起投票
-							</Button>
+							</WaterButton>
 						)}
 						{canChange && !room.read_only && (
-							<Button
+							<WaterButton
 								size="sm"
-								variant={room.federated ? "outline" : "secondary"}
+								variant={room.federated ? "soft" : "soft"}
 								disabled={change.isPending}
 								onClick={() => setConfirming(true)}
 							>
 								{room.federated ? "退出联邦" : "开启联邦"}
-							</Button>
+							</WaterButton>
 						)}
 					</div>
 				)}
@@ -129,14 +129,15 @@ export function RoomFederationSettings({
 								{inviteMember.error.message}
 							</p>
 						)}
-						<Button
+						<WaterButton
+							variant="soft"
 							size="sm"
 							type="submit"
 							className="justify-self-end"
 							disabled={!invite.address.trim() || inviteMember.isPending}
 						>
 							邀请远端用户
-						</Button>
+						</WaterButton>
 					</form>
 				)}
 			</div>
@@ -147,7 +148,8 @@ export function RoomFederationSettings({
 				/>
 			)}
 			{confirming && (
-				<Modal
+				<WaterDialog
+					className="chat-lake"
 					open
 					onOpenChange={(open) => {
 						if (!open && !change.isPending) setConfirming(false);
@@ -160,12 +162,13 @@ export function RoomFederationSettings({
 							: "开启后可邀请其他站点的用户。联邦从开启后的消息开始同步。"
 					}
 					footer={
-						<Button
+						<WaterButton
+							variant="soft"
 							disabled={change.isPending}
 							onClick={() => change.mutate(!room.federated)}
 						>
 							{room.federated ? "退出联邦" : "开启联邦"}
-						</Button>
+						</WaterButton>
 					}
 				>
 					{change.error && (
@@ -173,7 +176,7 @@ export function RoomFederationSettings({
 							{change.error.message}
 						</p>
 					)}
-				</Modal>
+				</WaterDialog>
 			)}
 		</section>
 	);

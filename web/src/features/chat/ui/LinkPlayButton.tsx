@@ -1,5 +1,4 @@
-import { Button } from "@violet/ui";
-import { cn } from "cn";
+import { WaterButton } from "@violet/ui";
 import { Pause, Play } from "lucide-react";
 import { useSongPlayback } from "../hooks/use-song-playback";
 import type { MusicShare } from "../model/types";
@@ -10,7 +9,7 @@ function SongButton({ song, className }: { song: MusicShare; className?: string 
 	const { playing, loading, toggle } = useSongPlayback(song);
 	const Icon = playing ? Pause : Play;
 	return (
-		<Button
+		<WaterButton
 			iconOnly
 			size="sm"
 			variant="ghost"
@@ -18,10 +17,10 @@ function SongButton({ song, className }: { song: MusicShare; className?: string 
 			aria-pressed={playing}
 			loading={loading}
 			onClick={() => void toggle()}
-			className={cn("rounded-full", className)}
+			className={className}
 		>
 			<Icon className="size-5 fill-current" />
-		</Button>
+		</WaterButton>
 	);
 }
 
@@ -39,15 +38,15 @@ export function LinkPlayButton({
 	if (!summary.video) return null;
 	return (
 		<BilibiliPlayerDialog video={summary.video} href={href}>
-			<Button
+			<WaterButton
 				iconOnly
 				size="sm"
 				variant="ghost"
 				aria-label={`播放 ${videoTitle(summary.video)}`}
-				className={cn("rounded-full", className)}
+				className={className}
 			>
 				<Play className="size-5 fill-current" />
-			</Button>
+			</WaterButton>
 		</BilibiliPlayerDialog>
 	);
 }

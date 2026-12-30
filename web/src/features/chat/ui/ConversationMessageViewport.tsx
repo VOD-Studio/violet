@@ -1,4 +1,4 @@
-import { Button, Empty, ScrollArea, Spinner } from "@violet/ui";
+import { Empty, ScrollArea, Spinner, WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import { ArrowDown, ArrowUp, AtSign } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef } from "react";
@@ -138,7 +138,11 @@ export function ConversationMessageViewport({
 							variant="plain"
 							title="消息加载失败"
 							description="可以重新加载，草稿不会清空。"
-							action={<Button onClick={loading.reload}>重新加载消息</Button>}
+							action={
+								<WaterButton variant="soft" onClick={loading.reload}>
+									重新加载消息
+								</WaterButton>
+							}
 						/>
 					) : loading.pending && empty ? (
 						<MessageSkeleton />
@@ -151,19 +155,19 @@ export function ConversationMessageViewport({
 			</ScrollArea>
 			{scroll.unreadAboveCount > 0 && (
 				<div className="pointer-events-none absolute top-3 right-4 z-10 flex justify-end">
-					<Button
+					<WaterButton
 						aria-label={`跳转到上方未读消息（${scroll.unreadAboveCount} 条）`}
-						className="pointer-events-auto gap-1.5 rounded-full border border-primary/30 bg-card px-3 text-primary shadow-soft hover:bg-accent"
+						className="pointer-events-auto gap-1.5 border border-primary/30 bg-card px-3 text-primary shadow-soft hover:bg-accent"
 						onClick={scroll.jumpToFirstUnread}
 						size="sm"
-						variant="outline"
+						variant="soft"
 					>
 						<ArrowUp className="size-3.5" />
 						<span className="text-xs font-medium tabular-nums">
 							{scroll.unreadAboveCount > 99 ? "99+" : scroll.unreadAboveCount}{" "}
 							条未读消息
 						</span>
-					</Button>
+					</WaterButton>
 				</div>
 			)}
 			{(scroll.unseenMentionCount > 0 ||
@@ -171,44 +175,43 @@ export function ConversationMessageViewport({
 				scroll.unseenNewCount > 0) && (
 				<div className="pointer-events-none absolute right-4 bottom-24 z-10 flex flex-col items-end gap-2">
 					{scroll.unseenMentionCount > 0 && (
-						<Button
+						<WaterButton
 							aria-label={`跳转到提及我的消息（${scroll.unseenMentionCount} 条）`}
-							className="pointer-events-auto gap-1 rounded-full border border-primary/30 bg-card px-2.5 text-primary shadow-soft hover:bg-accent"
+							className="pointer-events-auto gap-1 border border-primary/30 bg-card px-2.5 text-primary shadow-soft hover:bg-accent"
 							onClick={scroll.jumpToNextMention}
 							size="sm"
-							variant="outline"
+							variant="soft"
 						>
 							<AtSign className="size-3.5" />
 							<span className="text-xs font-semibold tabular-nums">
 								{scroll.unseenMentionCount > 99 ? "99+" : scroll.unseenMentionCount}
 							</span>
-						</Button>
+						</WaterButton>
 					)}
 					{scroll.unseenNewCount > 0 ? (
-						<Button
+						<WaterButton
 							aria-label={`${scroll.unseenNewCount} 条新消息，回到底部查看`}
-							className="pointer-events-auto gap-1.5 rounded-full px-3 shadow-soft"
+							className="pointer-events-auto gap-1.5 px-3 shadow-soft"
 							onClick={scroll.jumpToUnreadOrBottom}
 							size="sm"
-							variant="primary"
 						>
 							<span className="text-xs font-medium tabular-nums">
 								{scroll.unseenNewCount > 99 ? "99+" : scroll.unseenNewCount}{" "}
 								条新消息
 							</span>
 							<ArrowDown className="size-3.5" />
-						</Button>
+						</WaterButton>
 					) : scroll.showScrollBottom ? (
-						<Button
+						<WaterButton
 							aria-label="回到底部"
 							className="pointer-events-auto border border-border bg-card shadow-soft"
 							onClick={() => scroll.scrollToBottom(true, true)}
 							iconOnly
 							size="sm"
-							variant="outline"
+							variant="soft"
 						>
 							<ArrowDown className="size-4" />
-						</Button>
+						</WaterButton>
 					) : null}
 				</div>
 			)}

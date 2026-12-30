@@ -2,7 +2,7 @@
  * 「频道」页签：已加入的频道沿用会话行，其余公开频道列在「发现频道」里，点开先预览。
  */
 
-import { Avatar, Empty, Skeleton } from "@violet/ui";
+import { Avatar, Empty, Skeleton, WaterRow } from "@violet/ui";
 import { Hash } from "lucide-react";
 import { useChatChannels } from "../api/channels";
 import type { ChatChannel, ChatConversation } from "../model/types";
@@ -28,7 +28,7 @@ export function ChannelDirectory({
 }: ChannelDirectoryProps) {
 	const channels = useChatChannels();
 	const joinedIDs = new Set(joined.map((conversation) => conversation.id));
-	// 会话列表只拉第一页，目录自己标了是否已加入；已加入但不在第一页的频道照样归到已加入，点开直接进会话。
+	// 目录和会话列表不是同时读取的；目录标了已加入、列表里还没有的频道也归到已加入，点开直接进会话。
 	const joinedElsewhere = (channels.data ?? []).filter(
 		(channel) => channel.joined && !joinedIDs.has(channel.id),
 	);
@@ -98,28 +98,13 @@ function ChannelRow({
 	onClick: () => void;
 }) {
 	return (
-		<button
-			type="button"
+		<WaterRow
 			aria-current={active ? "true" : undefined}
-			className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-3xl px-5 py-2.5 text-left text-foreground focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
 			onClick={onClick}
-		>
-			<Avatar size={40} icon={<Hash className="size-5" />} alt="" />
-			<span className="min-w-0 flex-1">
-				<span className="flex items-center justify-between gap-2">
-					<strong className="truncate text-[15px] font-semibold">
-						# {channel.title}
-					</strong>
-					<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-						{channel.archived_at ? "已归档" : `${channel.member_count} 人`}
-					</span>
-				</span>
-				{channel.description && (
-					<span className="mt-0.5 block truncate text-sm text-muted-foreground">
-						{channel.description}
-					</span>
-				)}
-			</span>
-		</button>
+			leading={<Avatar size={48} icon={<Hash className="size-5" />} alt="" />}
+			title={`# ${channel.title}`}
+			meta={channel.archived_at ? "已归档" : `${channel.member_count} 人`}
+			detail={channel.description}
+		/>
 	);
 }

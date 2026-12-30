@@ -1,5 +1,5 @@
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
-import { Button, iconProps } from "@violet/ui";
+import { iconProps, WaterButton } from "@violet/ui";
 import { X } from "lucide-react";
 import type { ChatMessage } from "../model/types";
 
@@ -39,16 +39,15 @@ export function ComposerReply({
 				</p>
 				<p className="truncate text-muted-foreground">{previewText(message)}</p>
 			</div>
-			<Button
+			<WaterButton
 				aria-label="取消回复"
 				iconOnly
 				onClick={onCancel}
-				size="sm"
 				variant="ghost"
-				className="size-10.5 rounded-full text-muted-foreground"
+				className="text-muted-foreground"
 			>
 				<X {...iconProps(18)} />
-			</Button>
+			</WaterButton>
 		</div>
 	);
 }

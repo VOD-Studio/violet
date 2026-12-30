@@ -7,8 +7,8 @@ import { SITE_URL } from "@shared/config/env";
 import { copyText } from "@shared/lib/clipboard";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Avatar, Button, Input, Modal } from "@violet/ui";
-import { Check, ExternalLink, Hash, ImageDown, Link2, Search } from "lucide-react";
+import { Avatar, Input, WaterButton, WaterDialog, WaterSearch } from "@violet/ui";
+import { Check, ExternalLink, Hash, ImageDown, Link2 } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -228,7 +228,8 @@ function ShareSession({
 	}
 
 	return (
-		<Modal
+		<WaterDialog
+			className="chat-lake"
 			open
 			title="分享"
 			size="sm"
@@ -244,14 +245,12 @@ function ShareSession({
 							<h3 className="text-sm font-medium">发到聊天</h3>
 							{userId ? (
 								<>
-									<Input
+									<WaterSearch
 										aria-label="搜索会话或用户"
-										type="search"
-										leading={<Search />}
 										placeholder="搜索会话或用户"
 										value={search}
 										disabled={selectionLocked}
-										onChange={(event) => setSearch(event.target.value)}
+										onValueChange={setSearch}
 									/>
 									<div className="grid max-h-52 grid-cols-3 gap-2 overflow-y-auto p-1 sm:grid-cols-5">
 										{options.map((target) => {
@@ -259,13 +258,13 @@ function ShareSession({
 												({ key }) => key === target.key,
 											);
 											return (
-												<Button
+												<WaterButton
 													key={target.key}
 													aria-label={target.label}
 													aria-pressed={picked}
 													title={target.label}
 													disabled={selectionLocked}
-													variant={picked ? "secondary" : "ghost"}
+													variant={picked ? "soft" : "ghost"}
 													className="h-auto min-w-0 px-1 py-2"
 													onClick={() => toggle(target)}
 												>
@@ -304,7 +303,7 @@ function ShareSession({
 															{target.label}
 														</span>
 													</span>
-												</Button>
+												</WaterButton>
 											);
 										})}
 									</div>
@@ -320,7 +319,7 @@ function ShareSession({
 											)}
 											{!isFetching &&
 												(conversations.isError || hasNextPage) && (
-													<Button
+													<WaterButton
 														size="sm"
 														variant="ghost"
 														onClick={() =>
@@ -332,12 +331,12 @@ function ShareSession({
 														{conversations.isError
 															? "重试读取会话"
 															: "加载更多会话"}
-													</Button>
+													</WaterButton>
 												)}
 											{!contacts.isFetching &&
 												(contacts.isError || contacts.hasNextPage) &&
 												query && (
-													<Button
+													<WaterButton
 														size="sm"
 														variant="ghost"
 														onClick={() =>
@@ -349,7 +348,7 @@ function ShareSession({
 														{contacts.isError
 															? "重试读取用户"
 															: "加载更多用户"}
-													</Button>
+													</WaterButton>
 												)}
 											{!options.length &&
 												conversations.isSuccess &&
@@ -379,16 +378,14 @@ function ShareSession({
 												readOnly={selectionLocked}
 												onChange={(event) => setNote(event.target.value)}
 											/>
-											<Button
-												variant="primary"
+											<WaterButton
 												loading={sending}
-												loadingText="发送中…"
 												onClick={() => void send()}
 											>
 												{failed.length
 													? `重试 ${failed.length} 个会话`
 													: `发送给 ${selected.length} 个会话`}
-											</Button>
+											</WaterButton>
 										</div>
 									)}
 								</>
@@ -397,7 +394,7 @@ function ShareSession({
 									正在确认登录状态…
 								</p>
 							) : (
-								<Button asChild size="sm" variant="secondary">
+								<WaterButton asChild size="sm" variant="soft">
 									<Link
 										to="/login"
 										search={{ redirect: returnTo }}
@@ -405,12 +402,12 @@ function ShareSession({
 									>
 										登录后发到聊天
 									</Link>
-								</Button>
+								</WaterButton>
 							)}
 						</section>
 						<div className="flex flex-wrap gap-2 border-t border-border pt-4">
-							<Button
-								variant="secondary"
+							<WaterButton
+								variant="soft"
 								onClick={async () => {
 									if (await copyText(canonicalURL)) {
 										toast.success("链接已复制");
@@ -421,27 +418,26 @@ function ShareSession({
 							>
 								<Link2 />
 								复制链接
-							</Button>
-							<Button
-								variant="secondary"
+							</WaterButton>
+							<WaterButton
+								variant="soft"
 								loading={exporting}
-								loadingText="正在生成图片…"
 								onClick={() => void saveImage()}
 							>
 								<ImageDown />
 								存为图片
-							</Button>
+							</WaterButton>
 							{externalURL && (
-								<Button asChild variant="secondary">
+								<WaterButton asChild variant="soft">
 									<a href={externalURL} target="_blank" rel="noreferrer">
 										<ExternalLink />在 X 打开
 									</a>
-								</Button>
+								</WaterButton>
 							)}
 						</div>
 					</>
 				)}
 			</div>
-		</Modal>
+		</WaterDialog>
 	);
 }

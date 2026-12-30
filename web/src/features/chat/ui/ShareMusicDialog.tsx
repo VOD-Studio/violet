@@ -7,9 +7,9 @@ import {
 import { musicKeys } from "@entities/music/api/keys";
 import type { MusicSong } from "@entities/music/model/types";
 import { useQuery } from "@tanstack/react-query";
-import { Input, iconProps, Modal, Segmented } from "@violet/ui";
+import { Input, iconProps, WaterDialog, WaterSearch, WaterSegments } from "@violet/ui";
 import { cn } from "cn";
-import { Disc3, Loader2, Music2, Search, Send } from "lucide-react";
+import { Disc3, Loader2, Music2, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { extractNeteaseSongID } from "../lib/chat-links";
 
@@ -152,9 +152,8 @@ function ShareMusicSession({
 	return (
 		<div className="flex flex-col gap-3">
 			<div className="flex items-center justify-between gap-2">
-				<Segmented
-					aria-label="音乐来源"
-					size="sm"
+				<WaterSegments
+					label="音乐来源"
 					value={mode}
 					onValueChange={(value) => setMode(value as MusicPickerMode)}
 					segments={[
@@ -165,21 +164,12 @@ function ShareMusicSession({
 			</div>
 
 			{mode === "search" ? (
-				<div className="relative">
-					<Search
-						{...iconProps(
-							16,
-							"pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground",
-						)}
-					/>
-					<Input
-						value={queryInput}
-						onChange={(event) => setQueryInput(event.target.value)}
-						placeholder="搜索歌名、歌手，或粘贴网易云歌曲链接 / ID"
-						aria-label="搜索歌曲或粘贴链接"
-						className="pl-9"
-					/>
-				</div>
+				<WaterSearch
+					aria-label="搜索歌曲或粘贴链接"
+					placeholder="搜索歌名、歌手，或粘贴网易云歌曲链接 / ID"
+					value={queryInput}
+					onValueChange={setQueryInput}
+				/>
 			) : (
 				playlists.length > 0 && (
 					<div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 py-1">
@@ -275,8 +265,14 @@ function ShareMusicSession({
 
 export function ShareMusicDialog({ open, onOpenChange, onSelect }: ShareMusicDialogProps) {
 	return (
-		<Modal open={open} onOpenChange={onOpenChange} title="分享音乐" size="md">
+		<WaterDialog
+			className="chat-lake"
+			open={open}
+			onOpenChange={onOpenChange}
+			title="分享音乐"
+			size="md"
+		>
 			{open && <ShareMusicSession onSelect={onSelect} />}
-		</Modal>
+		</WaterDialog>
 	);
 }

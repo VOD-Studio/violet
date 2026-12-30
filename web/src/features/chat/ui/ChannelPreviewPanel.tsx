@@ -2,7 +2,7 @@
  * 未加入频道的预览：频道资料与最近 30 条消息，只读；发言前需要加入。
  */
 
-import { Avatar, Button, Empty, ScrollArea, Skeleton } from "@violet/ui";
+import { Avatar, Empty, ScrollArea, Skeleton, WaterButton } from "@violet/ui";
 import { ArrowLeft, Hash } from "lucide-react";
 import { toast } from "sonner";
 import { useChannelPreview, useChatChannels, useJoinChatChannel } from "../api/channels";
@@ -33,16 +33,15 @@ export function ChannelPreviewPanel({ channelID, onBack, onJoined }: ChannelPrev
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
 			<header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
-				<Button
+				<WaterButton
 					iconOnly
 					aria-label="返回会话列表"
-					className="shrink-0 md:hidden"
+					className="md:hidden"
 					onClick={onBack}
-					size="md"
 					variant="ghost"
 				>
 					<ArrowLeft className="size-5" />
-				</Button>
+				</WaterButton>
 				<Avatar size={40} icon={<Hash className="size-5" />} alt="" />
 				<div className="min-w-0 flex-1">
 					<h2 className="truncate text-base font-semibold">
@@ -100,9 +99,9 @@ export function ChannelPreviewPanel({ channelID, onBack, onJoined }: ChannelPrev
 			</ScrollArea>
 			<footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-4 py-3">
 				<p className="text-sm text-muted-foreground">加入后才能发言，也能看更早的消息。</p>
-				<Button variant="primary" loading={join.isPending} onClick={onJoin}>
+				<WaterButton loading={join.isPending} onClick={onJoin}>
 					加入频道
-				</Button>
+				</WaterButton>
 			</footer>
 		</div>
 	);

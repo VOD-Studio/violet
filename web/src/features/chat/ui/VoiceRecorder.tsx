@@ -1,5 +1,5 @@
 import { formatTime } from "@shared/ui/audio-preview/utils/format";
-import { Button } from "@violet/ui";
+import { WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronLeft, LockKeyhole, Mic, Pause, Trash2 } from "lucide-react";
 import { motion, useTransform } from "motion/react";
@@ -181,18 +181,16 @@ export function VoiceRecorderBar({ ref, voice, hold, onCancel }: VoiceRecorderBa
 				</div>
 			) : (
 				<>
-					<Button
+					<WaterButton
 						aria-label="删除录音"
 						title="删除录音（Esc）"
 						iconOnly
-						size="sm"
 						variant="ghost"
-						className="size-10.5 rounded-full"
 						disabled={voice.status === "encoding"}
 						onClick={onCancel}
 					>
 						<Trash2 className="size-5.5 text-destructive" />
-					</Button>
+					</WaterButton>
 					{paused ? (
 						<VoiceTakePreview voice={voice} />
 					) : (
@@ -201,21 +199,17 @@ export function VoiceRecorderBar({ ref, voice, hold, onCancel }: VoiceRecorderBa
 							<LiveWave levels={voice.levels} moving={voice.status === "recording"} />
 						</>
 					)}
-					<Button
+					<WaterButton
 						aria-label={paused ? "继续录音" : "暂停录音"}
 						title={paused ? "继续录音" : "暂停录音"}
 						iconOnly
-						size="sm"
 						variant="ghost"
-						className={cn(
-							"size-10.5 rounded-full",
-							paused ? "text-destructive" : "text-muted-foreground",
-						)}
+						className={paused ? "text-destructive" : "text-muted-foreground"}
 						disabled={voice.status !== "recording" && !paused}
 						onClick={paused ? voice.resume : voice.pause}
 					>
 						{paused ? <Mic className="size-5.5" /> : <Pause className="size-5.5" />}
-					</Button>
+					</WaterButton>
 				</>
 			)}
 		</div>

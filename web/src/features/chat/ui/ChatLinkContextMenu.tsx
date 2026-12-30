@@ -1,5 +1,10 @@
 import { copyText } from "@shared/lib/clipboard";
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@violet/ui";
+import {
+	WaterContextMenu,
+	WaterContextMenuContent,
+	WaterContextMenuItem,
+	WaterContextMenuTrigger,
+} from "@violet/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -25,8 +30,8 @@ export function ChatLinkContextMenu({ href, children }: ChatLinkContextMenuProps
 		}
 	};
 	return (
-		<ContextMenu>
-			<ContextMenuTrigger
+		<WaterContextMenu>
+			<WaterContextMenuTrigger
 				asChild
 				onContextMenu={(event) => {
 					const anchor =
@@ -54,15 +59,15 @@ export function ChatLinkContextMenu({ href, children }: ChatLinkContextMenuProps
 				}}
 			>
 				{children}
-			</ContextMenuTrigger>
-			<ContextMenuContent aria-label="链接操作">
-				<ContextMenuItem asChild>
+			</WaterContextMenuTrigger>
+			<WaterContextMenuContent className="chat-lake" aria-label="链接操作">
+				<WaterContextMenuItem asChild>
 					<a href={selectedHref} target="_blank" rel="noopener noreferrer">
 						打开链接
 					</a>
-				</ContextMenuItem>
-				<ContextMenuItem onSelect={() => void copy()}>复制链接</ContextMenuItem>
-			</ContextMenuContent>
-		</ContextMenu>
+				</WaterContextMenuItem>
+				<WaterContextMenuItem onSelect={() => void copy()}>复制链接</WaterContextMenuItem>
+			</WaterContextMenuContent>
+		</WaterContextMenu>
 	);
 }

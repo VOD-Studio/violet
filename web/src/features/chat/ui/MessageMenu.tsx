@@ -95,13 +95,11 @@ function MenuItem({
 			type="button"
 			role="menuitem"
 			tabIndex={-1}
-			className={cn(
-				"flex h-11 w-full items-center gap-3 rounded-[15px] pr-4 pl-3 text-left text-[15px] whitespace-nowrap hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-				danger && "text-(--destructive-text)",
-			)}
+			data-danger={danger ? "" : undefined}
+			className="v-water-menu__item"
 			onClick={onSelect}
 		>
-			<Icon {...iconProps(20, "shrink-0")} />
+			<Icon />
 			{children}
 		</button>
 	);
@@ -379,7 +377,7 @@ export function MessageMenu({
 					role="menu"
 					aria-label="消息操作"
 					tabIndex={-1}
-					className="absolute min-w-47.5 rounded-[22px] bg-popover p-2 shadow-soft outline-none"
+					className="v-water-menu absolute"
 					style={place(layout?.menu)}
 				>
 					<p className="px-3 pt-1.5 pb-1 text-[13px] tabular-nums text-muted-foreground">

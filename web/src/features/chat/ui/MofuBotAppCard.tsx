@@ -1,6 +1,6 @@
 import type { MofuBotWindow } from "@entities/mofubot/model/types";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Card } from "@violet/ui";
+import { Card, WaterButton } from "@violet/ui";
 import { AppWindow, Gamepad2, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -114,15 +114,13 @@ export function MofuBotAppCard({ path }: { path: string }) {
 					)}
 				</div>
 			</div>
-			<Button
-				type="button"
-				variant="primary"
+			<WaterButton
 				className="h-10 w-full"
 				loading={opening}
 				onClick={() => void handleOpen()}
 			>
 				{audience === "群聊应用" ? "进入应用" : "打开应用"}
-			</Button>
+			</WaterButton>
 		</Card>
 	);
 }

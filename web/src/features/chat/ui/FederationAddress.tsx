@@ -1,6 +1,6 @@
 import { ApiError } from "@shared/api/error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Input, Modal, Switch } from "@violet/ui";
+import { Input, WaterButton, WaterDialog, WaterSwitch } from "@violet/ui";
 import { Network } from "lucide-react";
 import { useId, useState } from "react";
 import {
@@ -42,18 +42,24 @@ export function FederationAddressButton() {
 	});
 	return (
 		<>
-			<Button
+			<WaterButton
 				iconOnly
-				type="button"
+				size="sm"
 				variant="ghost"
-				className="size-9 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+				className="text-muted-foreground"
 				aria-label="我的联邦地址"
 				title="我的联邦地址"
 				onClick={() => setOpen(true)}
 			>
 				<Network className="size-5" />
-			</Button>
-			<Modal open={open} onOpenChange={setOpen} title="聊天联邦" size="sm">
+			</WaterButton>
+			<WaterDialog
+				className="chat-lake"
+				open={open}
+				onOpenChange={setOpen}
+				title="聊天联邦"
+				size="sm"
+			>
 				{settings.isPending && <p role="status">正在读取联邦地址…</p>}
 				{settings.isError && (
 					<div className="flex flex-col items-start gap-2">
@@ -61,13 +67,13 @@ export function FederationAddressButton() {
 							{unavailable ? "本站尚未启用聊天联邦" : "读取联邦地址失败"}
 						</p>
 						{!unavailable && (
-							<Button
+							<WaterButton
 								size="sm"
-								variant="secondary"
+								variant="soft"
 								onClick={() => void settings.refetch()}
 							>
 								重试
-							</Button>
+							</WaterButton>
 						)}
 					</div>
 				)}
@@ -80,7 +86,7 @@ export function FederationAddressButton() {
 								htmlFor={allowDMID}
 							>
 								允许共同房间的远端用户发起私聊
-								<Switch
+								<WaterSwitch
 									id={allowDMID}
 									checked={settings.data.allow_federated_dm}
 									disabled={privacy.isPending}
@@ -94,7 +100,7 @@ export function FederationAddressButton() {
 								htmlFor={readID}
 							>
 								同步联邦消息已读状态
-								<Switch
+								<WaterSwitch
 									id={readID}
 									checked={settings.data.share_read_receipts}
 									disabled={privacy.isPending}
@@ -108,7 +114,7 @@ export function FederationAddressButton() {
 								htmlFor={presenceID}
 							>
 								{hidden ? "同步联邦在线状态（隐身中）" : "同步联邦在线状态"}
-								<Switch
+								<WaterSwitch
 									id={presenceID}
 									checked={settings.data.share_presence && !hidden}
 									disabled={privacy.isPending || hidden}
@@ -121,7 +127,7 @@ export function FederationAddressButton() {
 						</div>
 					</div>
 				)}
-			</Modal>
+			</WaterDialog>
 		</>
 	);
 }
