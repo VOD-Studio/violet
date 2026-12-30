@@ -323,7 +323,18 @@ export const MessageBubble = memo(function MessageBubble({
 				<AppearanceBadgeStrip badgeIDs={appearance.badge_ids} />
 			</div>
 		) : undefined;
-	const reply = message.reply_to ? (
+	const origin = message.forwarded_from;
+	/** 转发来源或引用，都写在正文上面；转发的消息没有引用。 */
+	const reply = origin ? (
+		<p
+			className={cn(
+				"mb-0.5 truncate text-sm font-medium opacity-90",
+				fill && "px-2.5 pt-1.25",
+			)}
+		>
+			转发自 {origin.display_name || origin.username}
+		</p>
+	) : message.reply_to ? (
 		<MessageReplyPreview reference={message.reply_to} onClick={handleReplyTo} />
 	) : undefined;
 	const share =

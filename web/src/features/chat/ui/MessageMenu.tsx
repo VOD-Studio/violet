@@ -1,7 +1,7 @@
 import { useReactionChoices } from "@features/emojis/ui/EmojiReactions";
 import { formatDateTime, formatTime } from "@shared/lib/date";
 import { cn } from "cn";
-import { Copy, type LucideIcon, Pencil, Reply, Trash2, Undo2 } from "lucide-react";
+import { Copy, Forward, type LucideIcon, Pencil, Reply, Trash2, Undo2 } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
@@ -16,11 +16,13 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useAddChatMessageReaction, useRemoveChatMessageReaction } from "../api/queries";
 import { useChatMotion } from "../hooks/use-chat-motion";
+import { useMessageActions } from "../hooks/use-message-actions";
 import {
 	type MenuRect,
 	type MessageMenuPosition,
 	placeMessageMenu,
 } from "../lib/message-menu-position";
+import { canForward } from "../lib/message-tools";
 import type { ChatMessage } from "../model/types";
 import { MessageReactionTray } from "./MessageReactionTray";
 import { MessageReadLabel } from "./MessageReaders";
@@ -137,6 +139,7 @@ export function MessageMenu({
 		allowSelected: true,
 	});
 	const chatMotion = useChatMotion();
+	const actions = useMessageActions();
 	/** 新加的回应从点的地方飞到消息上；再点一次是取消，不用飞。 */
 	const flyReaction = (id: string, element: HTMLElement) => {
 		const had = message.reactions?.some(
@@ -417,6 +420,14 @@ export function MessageMenu({
 					{message.type === "text" && message.content && (
 						<MenuItem icon={Copy} onSelect={() => run(() => void copy())}>
 							复制
+						</MenuItem>
+					)}
+					{actions && canForward(message) && (
+						<MenuItem
+							icon={Forward}
+							onSelect={() => run(() => actions.forward(message))}
+						>
+							转发
 						</MenuItem>
 					)}
 					{onEdit && (

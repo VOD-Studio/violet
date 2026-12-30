@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { type ReactNode, useEffect, useRef } from "react";
 import type { ChatUser } from "../../model/types";
 import { BotTag } from "../BotTag";
 import { ChatAvatar } from "../ChatAvatar";
@@ -10,8 +11,18 @@ const ROW =
 
 /** 多选用的圆勾。 */
 export function PickMark({ checked }: { checked: boolean }) {
+	const still = useReducedMotion();
+	const shown = useRef(checked);
+	const changed = shown.current !== checked;
+	useEffect(() => {
+		shown.current = checked;
+	}, [checked]);
 	return (
-		<span
+		<motion.span
+			key={String(checked)}
+			initial={changed && !still ? { scale: 0.6 } : false}
+			animate={{ scale: 1 }}
+			transition={{ type: "spring", stiffness: 420, damping: 15 }}
 			aria-hidden="true"
 			className={cn(
 				"grid size-6 shrink-0 place-items-center rounded-full transition-colors",
@@ -19,7 +30,7 @@ export function PickMark({ checked }: { checked: boolean }) {
 			)}
 		>
 			<Check className="size-3.75" strokeWidth={2.6} />
-		</span>
+		</motion.span>
 	);
 }
 

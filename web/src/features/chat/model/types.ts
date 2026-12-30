@@ -200,6 +200,8 @@ export interface ChatMessage {
 		/** 卡片里提到的人，key 为联邦地址；本站查不到的缺省 */
 		people: Record<string, CardPerson>;
 	};
+	/** 转发来的消息最初的作者；没带来源时省略。 */
+	forwarded_from?: ChatUser;
 	/** 仅发送者可见，与发送请求的 Idempotency-Key 一致。 */
 	client_message_id?: string;
 	id: string;

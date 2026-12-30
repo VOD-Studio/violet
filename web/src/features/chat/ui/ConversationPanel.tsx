@@ -16,6 +16,7 @@ import { useAppendDraft, useChatDraftField } from "../hooks/use-chat-draft";
 import { ChatMotionProvider, useTimelineMotion } from "../hooks/use-chat-motion";
 import { useComposerDock } from "../hooks/use-composer-dock";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
+import { type MessageActions, MessageActionsProvider } from "../hooks/use-message-actions";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
 import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
@@ -38,6 +39,7 @@ import { DetailsPanel } from "./details/DetailsPanel";
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { MessageReadersProvider } from "./MessageReaders";
+import { ForwardDialog } from "./tools/ForwardDialog";
 import { isMemberSilenced } from "./UserSiteBadges";
 
 export interface ConversationPanelProps {
@@ -268,6 +270,8 @@ export function ConversationPanel({
 		},
 		[conversation.id, currentUserID],
 	);
+	const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
+	const actions = useMemo<MessageActions>(() => ({ forward: setForwarding }), []);
 	const appendDraft = useAppendDraft(conversation.id);
 	const [drafted, setDrafted] = useState(0);
 	const handleReedit = useCallback(
@@ -342,163 +346,176 @@ export function ConversationPanel({
 
 	return (
 		<ChatMotionProvider value={motion}>
-			<ChatAppearanceProvider currentUserID={currentUserID} userIDs={appearanceUserIDs}>
-				<div
-					ref={setDropTarget}
-					data-chat-panel=""
-					className="relative flex h-full min-h-0 flex-1 flex-col [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]"
-				>
-					<ConversationHeader
-						conversation={conversation}
-						currentUserID={currentUserID}
-						members={members}
-						headingRef={headingRef}
-						onBack={onBack}
-						showDetails={showDetails}
-						onToggleDetails={onToggleDetails}
-						searchOpen={searchOpen}
-						syncing={messagesFetching && !isFetchingNextPage}
-						onToggleSearch={() => setSearchOpen((open) => !open)}
-						searchContent={
-							<ConversationMessageSearch
-								messages={messages}
-								hasNextPage={hasNextPage}
-								loading={isFetchingNextPage}
-								onLoadMore={() => void fetchNextPage()}
-								onSelect={setPendingFocusID}
-								onClose={() => setSearchOpen(false)}
-							/>
-						}
-					/>
+			<MessageActionsProvider value={actions}>
+				<ChatAppearanceProvider currentUserID={currentUserID} userIDs={appearanceUserIDs}>
+					<div
+						ref={setDropTarget}
+						data-chat-panel=""
+						className="relative flex h-full min-h-0 flex-1 flex-col [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]"
+					>
+						<ConversationHeader
+							conversation={conversation}
+							currentUserID={currentUserID}
+							members={members}
+							headingRef={headingRef}
+							onBack={onBack}
+							showDetails={showDetails}
+							onToggleDetails={onToggleDetails}
+							searchOpen={searchOpen}
+							syncing={messagesFetching && !isFetchingNextPage}
+							onToggleSearch={() => setSearchOpen((open) => !open)}
+							searchContent={
+								<ConversationMessageSearch
+									messages={messages}
+									hasNextPage={hasNextPage}
+									loading={isFetchingNextPage}
+									onLoadMore={() => void fetchNextPage()}
+									onSelect={setPendingFocusID}
+									onClose={() => setSearchOpen(false)}
+								/>
+							}
+						/>
 
-					<div className="relative flex min-h-0 flex-1 overflow-hidden">
-						<section
-							ref={dockRef}
-							className="relative flex min-h-0 min-w-0 flex-1 flex-col [--chat-dock:5.5rem]"
-						>
-							<ConversationMessageViewport
-								scroll={scroll}
-								empty={messages.length === 0}
-								emptyTitle={
-									conversation.kind === "saved"
-										? "收藏的消息和写给自己的便签都在这里"
-										: conversation.kind === "direct"
-											? `和 ${conversationLabel(conversation, currentUserID)} 说点什么`
-											: "这里还没有消息"
-								}
-								emptyAvatar={
-									conversation.kind !== "channel" && (
-										<ConversationAvatar
-											conversation={conversation}
-											currentUserID={currentUserID}
-											members={members}
-											size={72}
-										/>
-									)
-								}
-								loading={{
-									pending: messagesLoading,
-									failed: messagesFailed,
-									reload: () => void reloadMessages(),
-									hasNextPage,
-									fetchingNext: isFetchingNextPage,
-								}}
+						<div className="relative flex min-h-0 flex-1 overflow-hidden">
+							<section
+								ref={dockRef}
+								className="relative flex min-h-0 min-w-0 flex-1 flex-col [--chat-dock:5.5rem]"
 							>
-								<MessageReadersProvider
-									conversationID={conversation.id}
-									currentUserID={currentUserID}
-									messages={serverMessages}
-								>
-									<ConversationTimeline
-										messages={messages}
-										currentUserID={currentUserID}
-										unreadDividerAfterID={scroll.unreadDividerAfterID}
-										registerNode={registerMessageNode}
-										onReedit={readOnly || silenced ? undefined : handleReedit}
-										renderMessage={(message, place) => (
-											<MessageBubble {...bubbleProps(message, place)} />
-										)}
-									/>
-								</MessageReadersProvider>
-							</ConversationMessageViewport>
-							{conversation.federation?.read_only ? (
-								<ComposerGate
-									icon={Archive}
-									title="这里归档了"
-									detail="跨站已经断开，还能翻以前的消息，不能再说话"
-								/>
-							) : conversation.archived_at ? (
-								<ComposerGate
-									icon={Archive}
-									title="这里归档了"
-									detail="还能翻以前的消息，不能再说话"
-								/>
-							) : silenced ? (
-								<ComposerGate
-									icon={VolumeX}
-									title="你被禁言了"
-									detail={
-										<>
-											{currentMember?.silenced_until ? (
-												<SilenceCountdown
-													key={currentMember.silenced_until}
-													until={currentMember.silenced_until}
-												/>
-											) : (
-												"一直不能说话，等管理员解除"
-											)}
-											{currentMember?.silenced_reason &&
-												`。原因：${currentMember.silenced_reason}`}
-										</>
+								<ConversationMessageViewport
+									scroll={scroll}
+									empty={messages.length === 0}
+									emptyTitle={
+										conversation.kind === "saved"
+											? "收藏的消息和写给自己的便签都在这里"
+											: conversation.kind === "direct"
+												? `和 ${conversationLabel(conversation, currentUserID)} 说点什么`
+												: "这里还没有消息"
 									}
-								/>
-							) : (
-								<MessageComposer
-									key={`${conversation.id}:${drafted}`}
-									currentUser={currentMember?.user}
-									inputRef={inputRef}
-									conversationTitle={conversationLabel(
-										conversation,
-										currentUserID,
-									)}
-									conversationID={conversation.id}
-									conversationKind={conversation.kind}
-									dropTarget={dropTarget}
-									currentUserID={currentUserID}
-									onCancelReply={() => setReplyTarget(null)}
-									onMessageSent={() => {
-										setReplyTarget(null);
-										scrollToBottom(true);
+									emptyAvatar={
+										conversation.kind !== "channel" && (
+											<ConversationAvatar
+												conversation={conversation}
+												currentUserID={currentUserID}
+												members={members}
+												size={72}
+											/>
+										)
+									}
+									loading={{
+										pending: messagesLoading,
+										failed: messagesFailed,
+										reload: () => void reloadMessages(),
+										hasNextPage,
+										fetchingNext: isFetchingNextPage,
 									}}
-									replyTarget={replyTarget}
+								>
+									<MessageReadersProvider
+										conversationID={conversation.id}
+										currentUserID={currentUserID}
+										messages={serverMessages}
+									>
+										<ConversationTimeline
+											messages={messages}
+											currentUserID={currentUserID}
+											unreadDividerAfterID={scroll.unreadDividerAfterID}
+											registerNode={registerMessageNode}
+											onReedit={
+												readOnly || silenced ? undefined : handleReedit
+											}
+											renderMessage={(message, place) => (
+												<MessageBubble {...bubbleProps(message, place)} />
+											)}
+										/>
+									</MessageReadersProvider>
+								</ConversationMessageViewport>
+								{conversation.federation?.read_only ? (
+									<ComposerGate
+										icon={Archive}
+										title="这里归档了"
+										detail="跨站已经断开，还能翻以前的消息，不能再说话"
+									/>
+								) : conversation.archived_at ? (
+									<ComposerGate
+										icon={Archive}
+										title="这里归档了"
+										detail="还能翻以前的消息，不能再说话"
+									/>
+								) : silenced ? (
+									<ComposerGate
+										icon={VolumeX}
+										title="你被禁言了"
+										detail={
+											<>
+												{currentMember?.silenced_until ? (
+													<SilenceCountdown
+														key={currentMember.silenced_until}
+														until={currentMember.silenced_until}
+													/>
+												) : (
+													"一直不能说话，等管理员解除"
+												)}
+												{currentMember?.silenced_reason &&
+													`。原因：${currentMember.silenced_reason}`}
+											</>
+										}
+									/>
+								) : (
+									<MessageComposer
+										key={`${conversation.id}:${drafted}`}
+										currentUser={currentMember?.user}
+										inputRef={inputRef}
+										conversationTitle={conversationLabel(
+											conversation,
+											currentUserID,
+										)}
+										conversationID={conversation.id}
+										conversationKind={conversation.kind}
+										dropTarget={dropTarget}
+										currentUserID={currentUserID}
+										onCancelReply={() => setReplyTarget(null)}
+										onMessageSent={() => {
+											setReplyTarget(null);
+											scrollToBottom(true);
+										}}
+										replyTarget={replyTarget}
+									/>
+								)}
+							</section>
+						</div>
+						<AnimatePresence>
+							{showDetails && (
+								<DetailsPanel
+									conversation={conversation}
+									currentUserID={currentUserID}
+									members={members}
+									history={{
+										messages: serverMessages,
+										hasOlder: hasNextPage,
+										loading: isFetchingNextPage,
+										onLoadOlder: () => void fetchNextPage(),
+									}}
+									canManageChannel={canManage}
+									onClose={onToggleDetails}
+									onOpenConversation={onOpenConversation}
+									onMention={
+										readOnly || silenced ? undefined : handleMentionFromCard
+									}
+									onImages={handleImages}
+									onVideo={handleVideo}
 								/>
 							)}
-						</section>
-					</div>
-					<AnimatePresence>
-						{showDetails && (
-							<DetailsPanel
-								conversation={conversation}
+						</AnimatePresence>
+						<ChatMediaLightboxes ref={lightboxesRef} />
+						{forwarding && (
+							<ForwardDialog
+								message={forwarding}
 								currentUserID={currentUserID}
-								members={members}
-								history={{
-									messages: serverMessages,
-									hasOlder: hasNextPage,
-									loading: isFetchingNextPage,
-									onLoadOlder: () => void fetchNextPage(),
-								}}
-								canManageChannel={canManage}
-								onClose={onToggleDetails}
-								onOpenConversation={onOpenConversation}
-								onMention={readOnly || silenced ? undefined : handleMentionFromCard}
-								onImages={handleImages}
-								onVideo={handleVideo}
+								onClose={() => setForwarding(null)}
 							/>
 						)}
-					</AnimatePresence>
-					<ChatMediaLightboxes ref={lightboxesRef} />
-				</div>
-			</ChatAppearanceProvider>
+					</div>
+				</ChatAppearanceProvider>
+			</MessageActionsProvider>
 		</ChatMotionProvider>
 	);
 }

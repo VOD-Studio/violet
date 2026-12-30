@@ -1,0 +1,16 @@
+import { createContext, useContext } from "react";
+import type { ChatMessage } from "../model/types";
+
+/** 消息菜单里要整个会话配合的动作，省略的不显示。 */
+export interface MessageActions {
+	forward: (message: ChatMessage) => void;
+}
+
+const MessageActionsContext = createContext<MessageActions | null>(null);
+
+export const MessageActionsProvider = MessageActionsContext.Provider;
+
+/** 不在自己的会话里（例如频道预览）时为 null。 */
+export function useMessageActions() {
+	return useContext(MessageActionsContext);
+}
