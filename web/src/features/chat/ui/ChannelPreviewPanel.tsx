@@ -141,6 +141,7 @@ export function ChannelPreviewPanel({
 							<ConversationTimeline
 								messages={messages}
 								currentUserID={currentUserID}
+								registerNode={registerNode}
 								renderMessage={(message, place) => (
 									<MessageBubble
 										message={message}

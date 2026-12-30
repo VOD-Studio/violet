@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../model/types";
 import { useMessageDissolve } from "../use-message-dissolve";
@@ -18,7 +18,8 @@ const deleted: ChatMessage = { ...message, content: "", is_deleted: true };
 
 function Row({ message: incoming }: { message: ChatMessage }) {
 	const ref = useRef<HTMLElement>(null);
-	const shown = useMessageDissolve(incoming, ref);
+	const list = useMemo(() => [incoming], [incoming]);
+	const [shown] = useMessageDissolve(list, () => ref.current);
 	return (
 		<article ref={ref}>
 			<div data-chat-message-body>

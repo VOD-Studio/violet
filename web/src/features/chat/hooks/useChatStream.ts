@@ -15,7 +15,7 @@ import { reconcileChatOutbox } from "../model/chat-outbox";
 import { useChatPresenceStore } from "../model/chat-presence-store";
 import { useChatStreamStore } from "../model/chat-stream-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
-import { compareMessageOrder, placeMessage } from "../model/message-cache";
+import { compareMessageOrder, markMessageDeleted, placeMessage } from "../model/message-cache";
 import type {
 	BotReply,
 	ChatConversation,
@@ -65,64 +65,6 @@ function upsertIncomingMessage(
 	// 等列表显示出这条消息再撤本地气泡，同时撤会空一拍并重建气泡
 	window.setTimeout(() => reconcileChatOutbox([incoming]), OUTBOX_SETTLE_MS);
 	return placed;
-}
-
-function applyDeletedMessageInCache(
-	queryClient: QueryClient,
-	conversationID: string,
-	messageID: string,
-) {
-	queryClient.setQueryData<ChatMessagesCache>(chatKeys.messages(conversationID), (current) => {
-		if (!current) return current;
-		let changed = false;
-		const pages = current.pages.map((page) => {
-			let pageChanged = false;
-			const data = page.data.map((message) => {
-				if (message.id !== messageID) return message;
-				changed = true;
-				pageChanged = true;
-				return {
-					...message,
-					is_deleted: true,
-					content: "",
-					reactions: [],
-					media: undefined,
-					shared_tweet: undefined,
-					music_share: undefined,
-				};
-			});
-			return pageChanged ? { ...page, data } : page;
-		});
-		return changed ? { ...current, pages } : current;
-	});
-	const patchLast = (conversation: ChatConversation): ChatConversation =>
-		conversation.last_message?.id === messageID
-			? {
-					...conversation,
-					last_message: {
-						...conversation.last_message,
-						is_deleted: true,
-						content: "",
-						reactions: [],
-						media: undefined,
-						shared_tweet: undefined,
-						music_share: undefined,
-					},
-				}
-			: conversation;
-	queryClient.setQueryData<ChatConversation>(chatKeys.conversation(conversationID), (current) =>
-		current ? patchLast(current) : current,
-	);
-	queryClient.setQueryData<PagedResponse<ChatConversation>>(
-		chatKeys.conversations(),
-		(current) => {
-			if (!current) return current;
-			const data = current.data.map(patchLast);
-			return data.some((item, index) => item !== current.data[index])
-				? { ...current, data }
-				: current;
-		},
-	);
 }
 
 function eventMentionsUser(
@@ -453,7 +395,12 @@ export const useChatStream = () => {
 					typeof conversationID === "string" &&
 					typeof messageID === "string"
 				) {
-					applyDeletedMessageInCache(queryClient, conversationID, messageID);
+					markMessageDeleted(
+						queryClient,
+						conversationID,
+						messageID,
+						payload.data.is_recalled === true,
+					);
 					queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
 					queryClient.invalidateQueries({
 						queryKey: chatKeys.conversation(conversationID),

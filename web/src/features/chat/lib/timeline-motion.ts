@@ -322,9 +322,14 @@ export function createTimelineMotion({
 		paint: () => block.paint(),
 	});
 
-	/** 让元素表跟上 DOM，返回新出现的消息。 */
+	/**
+	 * 让元素表跟上 DOM，返回新出现的消息。
+	 *
+	 * 一组中间的消息变成说明行后，后半组会换成新元素，`moved` 记下它们原来在列表里的高度。
+	 */
 	const collect = () => {
 		const fresh: Row[] = [];
+		const moved = new Map<Block, number>();
 		const seenRows = new Set<HTMLElement>();
 		const elements = [...content.children] as HTMLElement[];
 		for (const element of elements) {
@@ -352,13 +357,20 @@ export function createTimelineMotion({
 			springStop(block);
 			blocks.delete(element);
 		}
+		const incoming = new Map(fresh.map((row) => [row.element.dataset.testid, row]));
 		for (const [element, row] of rows) {
 			if (seenRows.has(element)) continue;
+			const next = element.dataset.testid && incoming.get(element.dataset.testid);
+			if (next && !moved.has(next.block)) {
+				if (next.block.rows[0] === next) {
+					moved.set(next.block, row.block.top + row.block.y + row.top + row.y);
+				}
+			}
 			springStop(row);
 			if (row.bubble) observer?.unobserve(row.bubble);
 			rows.delete(element);
 		}
-		return fresh;
+		return { fresh, moved };
 	};
 
 	/** 量好一条消息的回应，返回新长出来的。 */
@@ -561,7 +573,7 @@ export function createTimelineMotion({
 	};
 
 	function sync() {
-		const fresh = collect();
+		const { fresh, moved: carried } = collect();
 		const { next, boxes, sprouts } = measure();
 		const width = content.clientWidth;
 		const view = viewport.clientHeight;
@@ -578,6 +590,11 @@ export function createTimelineMotion({
 			const onScreen = position + top - scroll;
 			const near =
 				onScreen < view + NEARBY && onScreen + block.element.offsetHeight > -NEARBY;
+			const from = carried.get(block);
+			if (from !== undefined) {
+				block.placed = true;
+				block.top = from - (next.get(block.rows[0]) ?? 0);
+			}
 			const old = block.top;
 			const distance = old + travelled - position;
 			block.top = position;

@@ -12,16 +12,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from "sonner";
 import { chatKeys } from "../api/keys";
 import { useChatMembers, useChatMessages, useDeleteChatMessage } from "../api/queries";
-import { useChatDraftField } from "../hooks/use-chat-draft";
+import { useAppendDraft, useChatDraftField } from "../hooks/use-chat-draft";
 import { ChatMotionProvider, useTimelineMotion } from "../hooks/use-chat-motion";
 import { useComposerDock } from "../hooks/use-composer-dock";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
+import { useMessageDissolve } from "../hooks/use-message-dissolve";
 import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel, conversationTargetUser, isGroupKind } from "../lib/conversation";
 import { mergeLiveReplies } from "../lib/live-messages";
 import { useChatLiveReplies } from "../model/chat-live-replies";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
+import { rememberRemoved } from "../model/removed-messages";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { ChatAvatar } from "./ChatAvatar";
@@ -98,7 +100,7 @@ export function ConversationPanel({
 	const handleVideo = useCallback((media: ChatMedia, snapshot: VideoSnapshot) => {
 		lightboxesRef.current?.openVideo(media, snapshot);
 	}, []);
-	const [replyTarget, setReplyTarget] = useChatDraftField(conversation.id, "reply");
+	const [chosenReply, setReplyTarget] = useChatDraftField(conversation.id, "reply");
 	const inputRef = useRef<RichTextInputHandle>(null);
 	const headingRef = useRef<HTMLHeadingElement>(null);
 	useLayoutEffect(() => {
@@ -140,7 +142,7 @@ export function ConversationPanel({
 		[outbox, conversation.id, currentUserID],
 	);
 	const liveReplies = useChatLiveReplies((state) => state.replies[conversation.id]);
-	const messages = useMemo(() => {
+	const latestMessages = useMemo(() => {
 		const { settled, live } = mergeLiveReplies(
 			conversation.id,
 			serverMessages,
@@ -165,6 +167,16 @@ export function ConversationPanel({
 			...waiting.map((entry) => entry.message),
 		];
 	}, [serverMessages, outgoing, liveReplies, memberData, conversation.id]);
+	const messageNodes = useRef<Record<string, HTMLElement | null>>({});
+	const messages = useMessageDissolve(latestMessages, (id) => messageNodes.current[id]);
+	// 正在回复的消息被撤回后不能再引用
+	const replyTarget = useMemo(
+		() =>
+			messages.some(({ id, is_deleted }) => is_deleted && id === chosenReply?.id)
+				? null
+				: chosenReply,
+		[messages, chosenReply],
+	);
 	const pendingByID = useMemo(
 		() =>
 			new Map(
@@ -232,6 +244,7 @@ export function ConversationPanel({
 	const registerMessageNode = useCallback(
 		(messageID: string, node: HTMLElement | null) => {
 			messageRefs.current[messageID] = node;
+			messageNodes.current[messageID] = node;
 		},
 		[messageRefs],
 	);
@@ -243,12 +256,31 @@ export function ConversationPanel({
 	);
 	const deleteMutateRef = useRef(deleteMessage.mutate);
 	deleteMutateRef.current = deleteMessage.mutate;
-	const handleDeleteMessage = useCallback(
-		(messageID: string) => {
-			deleteMutateRef.current({ conversationID: conversation.id, messageID });
+	const handleRemoveMessage = useCallback(
+		(message: ChatMessage) => {
+			const recall = message.sender.id === currentUserID;
+			const text = message.type === "text" ? (message.content ?? "") : "";
+			rememberRemoved(message.id, recall ? text : "");
+			deleteMutateRef.current({
+				conversationID: conversation.id,
+				messageID: message.id,
+				recall,
+			});
 		},
-		[conversation.id],
+		[conversation.id, currentUserID],
 	);
+	const appendDraft = useAppendDraft(conversation.id);
+	const [drafted, setDrafted] = useState(0);
+	const handleReedit = useCallback(
+		(text: string) => {
+			appendDraft(text);
+			setDrafted((count) => count + 1);
+		},
+		[appendDraft],
+	);
+	useEffect(() => {
+		if (drafted > 0) inputRef.current?.focus();
+	}, [drafted]);
 	const handleReplyMessage = useCallback(
 		(target: ChatMessage) => {
 			setReplyTarget(target);
@@ -274,6 +306,7 @@ export function ConversationPanel({
 		const sending = pendingByID.get(message.id);
 		// 其他站点还没写完的回复不能操作
 		const unfinished = message.id in (liveReplies ?? {});
+		const mine = message.sender.id === currentUserID;
 		const interactionLocked = readOnly || silenced || unfinished;
 		return {
 			animateIn: animateInIds.has(message.id),
@@ -292,17 +325,17 @@ export function ConversationPanel({
 			showSenderName: isGroupKind(conversation.kind),
 			senderRole:
 				conversation.kind === "room" ? memberRoleByID.get(message.sender.id) : undefined,
-			onDeleteMessage: canManage && !sending && !unfinished ? handleDeleteMessage : undefined,
+			onRemove:
+				(canManage || (mine && !readOnly)) && !sending && !unfinished
+					? handleRemoveMessage
+					: undefined,
 			onImage: handleImage,
 			onImages: handleImages,
 			onVideo: handleVideo,
 			onMention: handleMention,
 			// 归档会话与被禁言期间只读：不能回复、编辑或增删回应。
 			readOnly: interactionLocked,
-			onReplyMessage:
-				!interactionLocked && message.type !== "system" && !message.is_deleted && !sending
-					? handleReplyMessage
-					: undefined,
+			onReplyMessage: !interactionLocked && !sending ? handleReplyMessage : undefined,
 			onReplyToMessage:
 				message.reply_to && !message.reply_to.is_deleted ? handleReplyToMessage : undefined,
 		};
@@ -385,6 +418,8 @@ export function ConversationPanel({
 										messages={messages}
 										currentUserID={currentUserID}
 										unreadDividerAfterID={scroll.unreadDividerAfterID}
+										registerNode={registerMessageNode}
+										onReedit={readOnly || silenced ? undefined : handleReedit}
 										renderMessage={(message, place) => (
 											<MessageBubble {...bubbleProps(message, place)} />
 										)}
@@ -424,7 +459,7 @@ export function ConversationPanel({
 								/>
 							) : (
 								<MessageComposer
-									key={conversation.id}
+									key={`${conversation.id}:${drafted}`}
 									currentUser={currentMember?.user}
 									inputRef={inputRef}
 									conversationTitle={conversationLabel(

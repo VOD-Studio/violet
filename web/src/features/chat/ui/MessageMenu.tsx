@@ -1,7 +1,7 @@
 import { useReactionChoices } from "@features/emojis/ui/EmojiReactions";
 import { formatDateTime, formatTime } from "@shared/lib/date";
 import { cn } from "cn";
-import { Copy, type LucideIcon, Pencil, Reply, Trash2 } from "lucide-react";
+import { Copy, type LucideIcon, Pencil, Reply, Trash2, Undo2 } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
@@ -44,6 +44,9 @@ export interface MessageMenuProps {
 	onShowReaders?: () => void;
 	onReply?: () => void;
 	onEdit?: () => void;
+	/** 撤回自己的消息。 */
+	onRecall?: () => void;
+	/** 管理员删掉别人的消息。 */
 	onDelete?: () => void;
 	/** `restoreFocus` 为真时把焦点还给打开菜单的地方。 */
 	onClose: (restoreFocus: boolean) => void;
@@ -120,6 +123,7 @@ export function MessageMenu({
 	onShowReaders,
 	onReply,
 	onEdit,
+	onRecall,
 	onDelete,
 	onClose,
 }: MessageMenuProps) {
@@ -418,6 +422,11 @@ export function MessageMenu({
 					{onEdit && (
 						<MenuItem icon={Pencil} onSelect={() => run(onEdit)}>
 							编辑
+						</MenuItem>
+					)}
+					{onRecall && (
+						<MenuItem danger icon={Undo2} onSelect={() => run(onRecall)}>
+							撤回
 						</MenuItem>
 					)}
 					{onDelete && (

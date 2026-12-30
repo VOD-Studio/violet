@@ -41,7 +41,7 @@ export function conversationTargetUser(
 }
 
 export function messagePreview(message: ChatMessage) {
-	if (message.is_deleted) return "消息已删除";
+	if (message.is_deleted) return message.is_recalled ? "撤回了一条消息" : "消息已删除";
 	if (message.type === "music_share") {
 		return "分享了一首歌曲";
 	}

@@ -6,12 +6,14 @@ import { isSilentBotReply } from "../lib/bot-process";
 import type { ChatMessage } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
 import { BubbleSkin } from "./lake/LakeBubble";
+import { MessageNote, type MessageNoteProps } from "./MessageNote";
 
 type TimelineUnit =
 	/** `date` 有值时先写日期再写时间。 */
 	| { kind: "time"; date?: string; time: string; id: string }
 	| { kind: "unread-divider"; time?: string; id: string }
-	| { kind: "system"; message: ChatMessage }
+	/** 系统消息，以及撤回或删除后留下的一行说明。 */
+	| { kind: "note"; message: ChatMessage }
 	| { kind: "group"; key: string; messages: ChatMessage[] };
 
 /** 隔这么久没人说话，或者离上次写时间已经这么久，就再写一次时间。 */
@@ -59,14 +61,19 @@ interface ConversationTimelineProps {
 	/** 在该消息 ID 之后插入「以下为新消息」分隔线；"__start__" 表示插在首条消息之前。 */
 	unreadDividerAfterID?: string | null;
 	renderMessage: (message: ChatMessage, place: MessagePlace) => ReactNode;
+	/** 说明行不经过 `renderMessage`，跳转时也要找得到。 */
+	registerNode?: MessageNoteProps["registerNode"];
+	onReedit?: MessageNoteProps["onReedit"];
 }
 
-/** 时间、未读分隔线和系统事件打断连续消息；只在接收侧保留一枚组头像。 */
+/** 时间、未读分隔线和说明行打断连续消息；只在接收侧保留一枚组头像。 */
 export function ConversationTimeline({
 	messages,
 	currentUserID,
 	unreadDividerAfterID = null,
 	renderMessage,
+	registerNode,
+	onReedit,
 }: ConversationTimelineProps) {
 	const groupKeys = useRef(new Map<string, string>());
 	const units = useMemo(() => {
@@ -102,9 +109,9 @@ export function ConversationTimeline({
 			}
 			if (isSilentBotReply(message)) {
 				// 不占位置；未读位置可能正好停在它上面，后面照常判断
-			} else if (message.type === "system") {
+			} else if (message.type === "system" || message.is_deleted) {
 				group = null;
-				result.push({ kind: "system", message });
+				result.push({ kind: "note", message });
 			} else {
 				if (at - lastAt > TIME_AFTER_SILENCE_MS || at - writtenAt >= TIME_EVERY_MS) {
 					writtenAt = at;
@@ -189,15 +196,15 @@ export function ConversationTimeline({
 						</div>
 					);
 				}
-				if (unit.kind === "system") {
+				if (unit.kind === "note") {
 					return (
-						<Fragment key={unit.message.id}>
-							{renderMessage(unit.message, {
-								first: false,
-								last: true,
-								startsBlock: false,
-							})}
-						</Fragment>
+						<MessageNote
+							key={unit.message.id}
+							message={unit.message}
+							currentUserID={currentUserID}
+							registerNode={registerNode}
+							onReedit={onReedit}
+						/>
 					);
 				}
 				return (
@@ -262,7 +269,7 @@ function MessageGroup({
 					})}
 				</Fragment>
 			))}
-			{!mine && messages.some((message) => !message.is_deleted) && (
+			{!mine && (
 				<div
 					data-chat-group-avatar=""
 					className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse"

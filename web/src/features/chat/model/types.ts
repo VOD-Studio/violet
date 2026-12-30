@@ -177,6 +177,8 @@ export interface ChatMessageReference {
 	content?: string;
 	media?: ChatMedia;
 	is_deleted: boolean;
+	/** 由发送者自己撤回；省略时是管理员删的。 */
+	is_recalled?: boolean;
 }
 
 export interface ChatMessage {
@@ -218,6 +220,8 @@ export interface ChatMessage {
 	reactions: AggregatedReaction[];
 	/** 已读回执；仅自己发送的非系统消息附带（见 CONTEXT.md「已读回执」词条） */
 	is_deleted: boolean;
+	/** 由发送者自己撤回；省略时是管理员删的。 */
+	is_recalled?: boolean;
 	deleted_at?: string;
 	/** 最后编辑时间；缺省表示从未编辑 */
 	edited_at?: string;

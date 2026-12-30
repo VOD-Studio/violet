@@ -1,7 +1,7 @@
 import type { PagedResponse } from "@shared/api/types";
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { chatKeys } from "../api/keys";
-import type { ChatMessage } from "./types";
+import type { ChatConversation, ChatMessage } from "./types";
 
 const SUB_MS_RE = /\.(\d+)/;
 
@@ -106,4 +106,63 @@ export function placeMessage(
 		},
 	);
 	return !needsInvalidate;
+}
+
+/** 把一条消息在消息列表和会话摘要里都换成已删除，引用它的消息也跟着变。 */
+export function markMessageDeleted(
+	queryClient: QueryClient,
+	conversationID: string,
+	messageID: string,
+	recalled: boolean,
+) {
+	const emptied = (message: ChatMessage): ChatMessage => ({
+		id: message.id,
+		conversation_id: message.conversation_id,
+		sender: message.sender,
+		type: message.type,
+		content: "",
+		reactions: [],
+		is_deleted: true,
+		is_recalled: recalled,
+		created_at: message.created_at,
+	});
+	queryClient.setQueryData<InfiniteData<PagedResponse<ChatMessage>>>(
+		chatKeys.messages(conversationID),
+		(current) => {
+			if (!current) return current;
+			let changed = false;
+			const pages = current.pages.map((page) => {
+				const data = page.data.map((message) => {
+					if (message.id === messageID) return emptied(message);
+					if (message.reply_to?.id !== messageID) return message;
+					const { id, sender, type } = message.reply_to;
+					return {
+						...message,
+						reply_to: { id, sender, type, is_deleted: true, is_recalled: recalled },
+					};
+				});
+				if (data.every((message, index) => message === page.data[index])) return page;
+				changed = true;
+				return { ...page, data };
+			});
+			return changed ? { ...current, pages } : current;
+		},
+	);
+	const patchLast = (conversation: ChatConversation): ChatConversation =>
+		conversation.last_message?.id === messageID
+			? { ...conversation, last_message: emptied(conversation.last_message) }
+			: conversation;
+	queryClient.setQueryData<ChatConversation>(chatKeys.conversation(conversationID), (current) =>
+		current ? patchLast(current) : current,
+	);
+	queryClient.setQueryData<PagedResponse<ChatConversation>>(
+		chatKeys.conversations(),
+		(current) => {
+			if (!current) return current;
+			const data = current.data.map(patchLast);
+			return data.some((item, index) => item !== current.data[index])
+				? { ...current, data }
+				: current;
+		},
+	);
 }

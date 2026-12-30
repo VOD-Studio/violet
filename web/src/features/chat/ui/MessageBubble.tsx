@@ -15,7 +15,6 @@ import {
 	useState,
 } from "react";
 import { useChatMotion } from "../hooks/use-chat-motion";
-import { useMessageDissolve } from "../hooks/use-message-dissolve";
 import { useMessageGestures } from "../hooks/use-message-gestures";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { bubbleTint } from "../lib/bubble-tint";
@@ -52,7 +51,7 @@ import { MusicShareCard } from "./MusicShareCard";
 import { TweetShareCard } from "./TweetShareCard";
 import { UserSiteBadges } from "./UserSiteBadges";
 
-/** 正文与引用在气泡里，发送状态、读者头像和回应在气泡外。 */
+/** 正文与引用在气泡里，发送状态、读者头像和回应在气泡外；已经删除的消息不在这里显示。 */
 export interface MessageBubbleProps {
 	message: ChatMessage;
 	sending?: Pick<OutgoingMessage, "status" | "progress" | "error">;
@@ -74,8 +73,8 @@ export interface MessageBubbleProps {
 	startsBlock?: boolean;
 	messageRef?: (node: HTMLElement | null) => void;
 	registerMessageNode?: (messageID: string, node: HTMLElement | null) => void;
-	onDelete?: () => void;
-	onDeleteMessage?: (messageID: string) => void;
+	/** 撤回自己的消息；别人的消息只有管理员能删。 */
+	onRemove?: (message: ChatMessage) => void;
 	onImage: NonNullable<ChatMessageContentProps["onImage"]>;
 	/** 合并多图堆叠打开整组灯箱预览。 */
 	onImages?: (
@@ -123,8 +122,7 @@ export const MessageBubble = memo(function MessageBubble({
 	startsBlock = false,
 	messageRef,
 	registerMessageNode,
-	onDelete,
-	onDeleteMessage,
+	onRemove,
 	onImage,
 	onImages,
 	onVideo,
@@ -136,10 +134,7 @@ export const MessageBubble = memo(function MessageBubble({
 	readOnly = false,
 }: MessageBubbleProps) {
 	const articleRef = useRef<HTMLElement | null>(null);
-	const message = useMessageDissolve(
-		useMemo(() => withSentPreviews(incoming), [incoming]),
-		articleRef,
-	);
+	const message = useMemo(() => withSentPreviews(incoming), [incoming]);
 	useLayoutEffect(() => holdSentPreviews(message), [message]);
 	const chatMotion = useChatMotion();
 	const lastEdit = useRef(message.edited_at);
@@ -177,11 +172,7 @@ export const MessageBubble = memo(function MessageBubble({
 		: onRetryMessage
 			? () => onRetryMessage(message.client_message_id ?? "")
 			: undefined;
-	const handleDelete = onDelete
-		? onDelete
-		: onDeleteMessage
-			? () => onDeleteMessage(message.id)
-			: undefined;
+	const handleRemove = onRemove && (() => onRemove(message));
 	const handleReply = onReply
 		? onReply
 		: onReplyMessage
@@ -225,7 +216,7 @@ export const MessageBubble = memo(function MessageBubble({
 		setMenuOnReactions(reactions);
 		setMenuOpen(true);
 	};
-	const operable = !sending && !message.is_deleted && !editing;
+	const operable = !sending && !editing;
 	const gestures = useMessageGestures({
 		articleRef,
 		onSwipe: chatMotion?.swipe,
@@ -254,16 +245,6 @@ export const MessageBubble = memo(function MessageBubble({
 	// 最后一个回应收回时还要留着它；从没有过回应的消息不必挂上整套表情目录
 	const everReacted = useRef(false);
 	everReacted.current ||= hasReactions;
-
-	if (message.type === "system") {
-		return (
-			<div ref={handleNodeRef} className="my-2 flex justify-center">
-				<p className="px-3 py-1 text-center text-xs text-muted-foreground">
-					{message.content}
-				</p>
-			</div>
-		);
-	}
 
 	const hasBody = linkPreview.displayContent.trim() !== "";
 	// 外站语音的文字带自定义表情时，表情图片和语音放在同一组媒体里
@@ -295,8 +276,7 @@ export const MessageBubble = memo(function MessageBubble({
 			cardsOnly ||
 			Boolean(message.poll)) &&
 		!barePicture &&
-		!message.card &&
-		!message.is_deleted;
+		!message.card;
 	const sender =
 		showSender && !mine && showSenderName ? (
 			<div
@@ -508,22 +488,18 @@ export const MessageBubble = memo(function MessageBubble({
 								: "max-w-[calc((100%-2.875rem)*0.78)] items-start",
 					)}
 				>
-					{!(nameInBubble && !editing) && !message.is_deleted && sender}
+					{!(nameInBubble && !editing) && sender}
 					<div
 						data-chat-message-body
 						className="relative min-w-0 max-w-full has-[.v-code-block]:w-full has-[kizuna-card]:w-full"
 					>
-						{editing && !message.is_deleted ? (
+						{editing ? (
 							<MessageEditComposer
 								conversationKind={conversationKind}
 								currentUserID={currentUserID}
 								message={message}
 								onClose={() => setEditing(false)}
 							/>
-						) : message.is_deleted ? (
-							<p className="py-1.5 text-[13px] text-muted-foreground">
-								消息已被管理员删除
-							</p>
 						) : poll ? (
 							<LakeBubble {...shell}>
 								{nameInBubble && sender}
@@ -549,7 +525,7 @@ export const MessageBubble = memo(function MessageBubble({
 						)}
 					</div>
 				</div>
-				{mine && !editing && !message.is_deleted && (
+				{mine && !editing && (
 					<div
 						data-chat-message-outside
 						className="relative -order-1 mb-0.75 flex h-6.5 shrink-0 items-center empty:hidden"
@@ -577,7 +553,7 @@ export const MessageBubble = memo(function MessageBubble({
 						)}
 					</div>
 				)}
-				{!editing && !message.is_deleted && (
+				{!editing && (
 					<MessageToolbar
 						mine={mine}
 						time={message.created_at}
@@ -620,7 +596,7 @@ export const MessageBubble = memo(function MessageBubble({
 						conversationId={message.conversation_id}
 						messageId={message.id}
 						currentUserId={currentUserID}
-						readOnly={readOnly || Boolean(sending) || message.is_deleted}
+						readOnly={readOnly || Boolean(sending)}
 						reactions={message.reactions ?? []}
 						mine={mine}
 					/>
@@ -645,7 +621,8 @@ export const MessageBubble = memo(function MessageBubble({
 						}
 						onReply={handleReply}
 						onEdit={canEdit ? () => setEditing(true) : undefined}
-						onDelete={handleDelete}
+						onRecall={mine ? handleRemove : undefined}
+						onDelete={mine ? undefined : handleRemove}
 						onClose={closeMenu}
 					/>
 				)}

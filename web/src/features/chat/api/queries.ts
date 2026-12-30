@@ -24,7 +24,9 @@ import {
 	enqueueChatMessage,
 	reconcileChatOutbox,
 } from "../model/chat-outbox";
+import { markMessageDeleted } from "../model/message-cache";
 import { isLaterPosition } from "../model/read-positions";
+import { forgetRemoved } from "../model/removed-messages";
 import type {
 	ChatConversation,
 	ChatMessage,
@@ -360,10 +362,16 @@ export const useDeleteChatMessage = () => {
 		}: {
 			conversationID: string;
 			messageID: string;
+			/** 自己发的消息，留下的说明不同。 */
+			recall: boolean;
 		}) => deleteChatMessage(conversationID, messageID),
-		onSuccess: (_, variables) => {
-			qc.invalidateQueries({ queryKey: chatKeys.messages(variables.conversationID) });
+		onSuccess: (_, { conversationID, messageID, recall }) => {
+			markMessageDeleted(qc, conversationID, messageID, recall);
 			qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
+		onError: (_, { messageID, recall }) => {
+			forgetRemoved(messageID);
+			toast.error(recall ? "没撤回成功，看看网络再试一次" : "没删掉，看看网络再试一次");
 		},
 	});
 };

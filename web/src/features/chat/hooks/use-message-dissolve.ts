@@ -1,39 +1,66 @@
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sprayMessage } from "../lib/message-spray";
 import type { ChatMessage } from "../model/types";
 
 /** 水珠盖住原处后，过这么久再换掉内容，毫秒。 */
 const SWAP_MS = 90;
+const NONE: ReadonlyMap<string, ChatMessage> = new Map();
 
 /**
- * 消息在眼前被删除时碎成水珠，再换成删除后的样子；上下的消息由列表自己弹拢。
+ * 消息在眼前被撤回或删除时碎成水珠，再换成一行说明；上下的消息由列表自己弹拢。
  *
- * @remarks 只看缓存里的消息有没有变成已删除，自己删、别人删和外站同步过来的都一样；
- * 删除请求照常发出，失败时消息没有变化，也就没有动画。
+ * @remarks 只看列表里的消息有没有变成已删除，自己撤回、别人删和外站同步过来的都一样。
+ * @param nodeOf - 按消息 ID 取它在页面上的元素
  * @returns 现在应当显示的消息，刚碎开的一瞬仍是删除前的
  */
 export function useMessageDissolve(
-	incoming: ChatMessage,
-	articleRef: RefObject<HTMLElement | null>,
-): ChatMessage {
+	incoming: ChatMessage[],
+	nodeOf: (messageID: string) => HTMLElement | null | undefined,
+): ChatMessage[] {
 	const [latest, setLatest] = useState(incoming);
-	const [leaving, setLeaving] = useState<ChatMessage | null>(null);
+	const [leaving, setLeaving] = useState(NONE);
+	const sprayed = useRef(new Set<string>());
+	const find = useRef(nodeOf);
+	find.current = nodeOf;
 	if (incoming !== latest) {
 		setLatest(incoming);
-		if (!incoming.is_deleted) setLeaving(null);
-		else if (!latest.is_deleted && latest.id === incoming.id) setLeaving(latest);
+		const gone = incoming.flatMap((message) => {
+			if (!message.is_deleted || leaving.has(message.id)) return [];
+			const before = latest.find(({ id }) => id === message.id);
+			return before && !before.is_deleted ? [[message.id, before] as const] : [];
+		});
+		if (gone.length > 0) setLeaving(new Map([...leaving, ...gone]));
 	}
 
 	useLayoutEffect(() => {
-		if (!leaving) return;
-		const body = articleRef.current?.querySelector<HTMLElement>("[data-chat-message-body]");
-		if (!body || !sprayMessage(body)) {
-			setLeaving(null);
+		if (leaving.size === 0) return;
+		let burst = false;
+		for (const id of leaving.keys()) {
+			if (sprayed.current.has(id)) {
+				burst = true;
+				continue;
+			}
+			sprayed.current.add(id);
+			const body = find.current(id)?.querySelector<HTMLElement>("[data-chat-message-body]");
+			if (body && sprayMessage(body)) burst = true;
+		}
+		const finish = () => {
+			sprayed.current.clear();
+			setLeaving(NONE);
+		};
+		if (!burst) {
+			finish();
 			return;
 		}
-		const timer = window.setTimeout(() => setLeaving(null), SWAP_MS);
+		const timer = window.setTimeout(finish, SWAP_MS);
 		return () => window.clearTimeout(timer);
-	}, [leaving, articleRef]);
+	}, [leaving]);
 
-	return leaving ?? incoming;
+	return useMemo(
+		() =>
+			leaving.size > 0
+				? incoming.map((message) => leaving.get(message.id) ?? message)
+				: incoming,
+		[incoming, leaving],
+	);
 }
