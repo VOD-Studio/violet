@@ -9,6 +9,8 @@ vi.mock("@shared/api/request", async (original) => ({
 	...request,
 }));
 
+import { clearAuthCache } from "@features/auth/api/queries";
+import { chatKeys } from "../keys";
 import { useAllChatConversations } from "../queries";
 
 const page = (ids: string[], next?: string) => ({
@@ -20,12 +22,12 @@ beforeEach(() => request.apiGetPaged.mockReset());
 
 function renderConversations() {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const { result } = renderHook(() => useAllChatConversations(), {
+	const { result, unmount } = renderHook(() => useAllChatConversations(), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
 		),
 	});
-	return { result, ids: () => result.current.data?.map(({ id }) => id) };
+	return { client, result, unmount, ids: () => result.current.data?.map(({ id }) => id) };
 }
 
 it("第一页先显示，其余的取到后接在后面，同一个会话以第一页为准", async () => {
@@ -48,12 +50,24 @@ it("只有一页时不再取别的", async () => {
 	expect(request.apiGetPaged).toHaveBeenCalledTimes(1);
 });
 
-it("其余的取失败时第一页照常可用", async () => {
+it("后面某一页取失败时留下已取到的", async () => {
 	request.apiGetPaged
-		.mockResolvedValueOnce(page(["a"], "next"))
+		.mockResolvedValueOnce(page(["a"], "2"))
+		.mockResolvedValueOnce(page(["a", "b"], "2"))
 		.mockRejectedValueOnce(new Error("断网"));
 	const { result, ids } = renderConversations();
-	await waitFor(() => expect(request.apiGetPaged).toHaveBeenCalledTimes(2));
-	expect(ids()).toEqual(["a"]);
+	await waitFor(() => expect(request.apiGetPaged).toHaveBeenCalledTimes(3));
+	await waitFor(() => expect(ids()).toEqual(["a", "b"]));
 	expect(result.current.isError).toBe(false);
+});
+
+it("退出登录后不留下上一个账号的会话", async () => {
+	request.apiGetPaged.mockResolvedValue(page(["a"], undefined));
+	request.apiGetPaged.mockResolvedValueOnce(page(["a"], "2"));
+	const { ids, client, unmount } = renderConversations();
+	await waitFor(() => expect(request.apiGetPaged).toHaveBeenCalledTimes(2));
+	await waitFor(() => expect(ids()).toEqual(["a"]));
+	unmount();
+	clearAuthCache(client);
+	expect(client.getQueryCache().findAll({ queryKey: chatKeys.root })).toEqual([]);
 });
