@@ -33,7 +33,6 @@ type TweetRepository interface {
 }
 
 type TweetReader interface {
-	GetByID(context.Context, string) (apptweet.TweetDTO, error)
 	GetByIDs(context.Context, []domainshared.ID) ([]apptweet.TweetDTO, error)
 }
 

@@ -36,9 +36,9 @@ func (r *editChatRepo) ListMembers(context.Context, domainshared.ID, bool) ([]*d
 	return []*domainchat.Member{r.member}, nil
 }
 
-func (r *editChatRepo) UpdateMessage(_ context.Context, message *domainchat.Message) error {
+func (r *editChatRepo) UpdateMessage(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID) ([]domainchat.Event, error) {
 	r.updated = message
-	return nil
+	return r.SaveEvent(ctx, recipientIDs, domainchat.EventMessageUpdated, map[string]any{"conversation_id": message.ConversationID().String(), "message_id": message.ID().String()})
 }
 
 func (r *editChatRepo) SaveEvent(_ context.Context, userIDs []domainshared.ID, eventType domainchat.ChatEventType, payload map[string]any) ([]domainchat.Event, error) {
