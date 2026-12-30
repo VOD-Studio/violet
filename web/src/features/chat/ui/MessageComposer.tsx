@@ -85,12 +85,12 @@ export function MessageComposer({
 	const sends = action.run !== voice.start;
 	const placeholder =
 		composer.files.length > 0
-			? "加一句说明…"
+			? "加一句说明"
 			: conversationKind === "channel"
 				? `在 ${conversationTitle} 说点什么`
 				: conversationTitle
-					? `发给 ${conversationTitle}…`
-					: "发送消息…";
+					? `发给 ${conversationTitle}`
+					: "发送消息";
 
 	return (
 		<div
@@ -110,7 +110,7 @@ export function MessageComposer({
 			<div className="relative mx-auto flex min-h-0 w-full max-w-205 flex-col">
 				<ComposerSkin split={sends || recording} />
 				<div
-					className="relative -m-1 min-h-0 overflow-y-auto p-1"
+					className="relative -m-1 min-h-0 overflow-y-auto p-1 [clip-path:inset(var(--composer-gap,0px)_0_0)]"
 					onScrollCapture={(event) => {
 						// 文字滚上去以后，上沿淡出
 						const target = event.target;
@@ -150,6 +150,7 @@ export function MessageComposer({
 									<ComposerFiles
 										files={composer.files}
 										onRemove={composer.removeFile}
+										onAdd={() => fileInputRef.current?.click()}
 									/>
 								)}
 							</div>
