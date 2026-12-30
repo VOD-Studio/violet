@@ -40,7 +40,13 @@ test("侧栏打开时对话让出宽度，自己的消息不被挡住", async ({
 			return bubble && side ? side.x - bubble.x - bubble.width : -1;
 		})
 		.toBeGreaterThan(0);
-	const composer = await page.locator("[data-chat-composer]").boundingBox();
-	const side = await panel.boundingBox();
-	expect((composer?.x ?? 0) + (composer?.width ?? 0)).toBeLessThanOrEqual((side?.x ?? 0) + 1);
+	await expect
+		.poll(async () => {
+			const [box, side] = await Promise.all([
+				page.locator("[data-chat-composer]").boundingBox(),
+				panel.boundingBox(),
+			]);
+			return box && side ? side.x - box.x - box.width : -9;
+		})
+		.toBeGreaterThanOrEqual(-1);
 });

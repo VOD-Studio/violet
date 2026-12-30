@@ -1,0 +1,332 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import type { ChatConversation, ChatMember, ChatMessage, ChatUser } from "../../model/types";
+
+const api = vi.hoisted(() => {
+	const mutation = () => ({
+		mutate: vi.fn((_input: unknown, options?: { onSuccess?: () => void }) =>
+			options?.onSuccess?.(),
+		),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	});
+	return {
+		speaking: mutation(),
+		silence: mutation(),
+		role: mutation(),
+		rename: mutation(),
+		remove: mutation(),
+		mute: mutation(),
+		leave: mutation(),
+		create: mutation(),
+	};
+});
+
+vi.mock("../../api/queries", () => ({
+	useChatConversations: () => ({ data: { data: [] } }),
+	useSetBotSpeaking: () => api.speaking,
+	useSetMemberSilenced: () => api.silence,
+	useSetMemberRole: () => api.role,
+	useRenameChatConversation: () => api.rename,
+	useRemoveChatMember: () => api.remove,
+	useSetChatMuted: () => api.mute,
+	useLeaveChatConversation: () => api.leave,
+	useCreateChatConversation: () => api.create,
+}));
+vi.mock("../ChatAvatar", () => ({ ChatAvatar: () => null }));
+vi.mock("../RoomAvatar", () => ({ RoomAvatar: () => null }));
+vi.mock("../gather/GatherPanel", () => ({
+	GatherPanel: ({ room }: { room: { canInviteRemote: boolean } }) => (
+		<p>{room.canInviteRemote ? "可拉外站" : "只拉本站"}</p>
+	),
+}));
+
+import { DetailsPanel } from "./DetailsPanel";
+
+const user = (id: string, extra: Partial<ChatUser> = {}): ChatUser => ({
+	id,
+	username: id,
+	display_name: id,
+	avatar_url: "",
+	...extra,
+});
+const member = (id: string, extra: Partial<ChatMember> = {}): ChatMember => ({
+	user: user(id),
+	role: "member",
+	joined_at: "2026-08-20T08:00:00Z",
+	is_muted: false,
+	online: false,
+	can_speak: true,
+	...extra,
+});
+const owner = member("阿青", { role: "owner" });
+const mofu = member("Mofu", {
+	user: user("Mofu", { is_bot: true }),
+	description: "看板娘，爱推荐歌",
+});
+const room: ChatConversation = {
+	id: "c1",
+	kind: "room",
+	title: "周末球局",
+	owner: owner.user,
+	unread_count: 0,
+	created_at: "2026-08-20T08:00:00Z",
+	updated_at: "2026-08-20T08:30:00Z",
+};
+const federated = (role: "owner" | "mirror"): ChatConversation => ({
+	...room,
+	federation: {
+		local_room_id: "c1",
+		federated: true,
+		role,
+		owner_domain: "peer.example",
+		read_only: false,
+	},
+});
+
+interface Options {
+	conversation?: ChatConversation;
+	me?: string;
+	messages?: ChatMessage[];
+	canManageChannel?: boolean;
+	hasOlder?: boolean;
+}
+const spies = {
+	onClose: vi.fn(),
+	onOpenConversation: vi.fn(),
+	onMention: vi.fn(),
+	onImages: vi.fn(),
+	onVideo: vi.fn(),
+	onLoadOlder: vi.fn(),
+};
+const show = (members: ChatMember[], options: Options = {}) =>
+	render(
+		<QueryClientProvider client={new QueryClient()}>
+			<DetailsPanel
+				conversation={options.conversation ?? room}
+				currentUserID={options.me ?? "阿青"}
+				members={members}
+				canManageChannel={options.canManageChannel}
+				history={{
+					messages: options.messages ?? [],
+					hasOlder: options.hasOlder ?? false,
+					loading: false,
+					onLoadOlder: spies.onLoadOlder,
+				}}
+				onClose={spies.onClose}
+				onOpenConversation={spies.onOpenConversation}
+				onMention={spies.onMention}
+				onImages={spies.onImages}
+				onVideo={spies.onVideo}
+			/>
+		</QueryClientProvider>,
+	);
+const openCard = async (name: string) => {
+	fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+	return within(await screen.findByRole("dialog", { name }));
+};
+
+beforeAll(() => {
+	window.matchMedia ??= ((media: string) => ({
+		matches: false,
+		media,
+		addEventListener: () => {},
+		removeEventListener: () => {},
+	})) as unknown as typeof window.matchMedia;
+});
+afterEach(() => {
+	cleanup();
+	vi.clearAllMocks();
+});
+
+it("房主在前，灵伴写介绍，被禁言的写还剩多久", () => {
+	const quiet = member("小满", {
+		can_speak: false,
+		silenced_until: new Date(Date.now() + 1_790_000).toISOString(),
+	});
+	show([mofu, quiet, owner]);
+	const rows = within(screen.getByRole("list", { name: "成员" })).getAllByRole("listitem");
+	expect(rows[0].textContent).toContain("房主");
+	expect(rows[1].textContent).toContain("看板娘，爱推荐歌");
+	expect(rows[2].textContent).toContain("禁言中，还剩 30 分钟");
+	expect(screen.getByText("3 位成员")).toBeTruthy();
+	expect(screen.queryByRole("button", { name: /^阿青/ })).toBeNull();
+});
+
+it("房主可以决定本站的灵伴在不在这里说话", () => {
+	show([owner, mofu]);
+	fireEvent.click(screen.getByRole("switch", { name: "让它在这里说话" }));
+	expect(api.speaking.mutate).toHaveBeenCalledWith({ id: "c1", userId: "Mofu", allowed: false });
+});
+
+it("别的站点的灵伴和普通成员看到的灵伴都没有说话开关", () => {
+	const remote = { ...mofu, user: { ...mofu.user, federation_id: "mofu@peer.example" } };
+	show([owner, remote]);
+	expect(screen.queryByRole("switch", { name: "让它在这里说话" })).toBeNull();
+	expect(screen.getByText("mofu@peer.example")).toBeTruthy();
+	cleanup();
+	show([owner, mofu, member("小满")], { me: "小满" });
+	expect(screen.queryByRole("switch", { name: "让它在这里说话" })).toBeNull();
+});
+
+it("禁言在同一张卡里选时长和原因", async () => {
+	show([owner, member("小满")]);
+	const card = await openCard("小满");
+	fireEvent.click(card.getByRole("button", { name: "禁言" }));
+	fireEvent.click(card.getByRole("radio", { name: "1 天" }));
+	expect(card.getByText(/明天 .* 自动解除/)).toBeTruthy();
+	fireEvent.click(card.getByRole("button", { name: "广告" }));
+	fireEvent.click(card.getByRole("button", { name: "禁言" }));
+	expect(api.silence.mutate.mock.calls[0][0]).toEqual({
+		id: "c1",
+		userId: "小满",
+		silenced: true,
+		duration_seconds: 86400,
+		reason: "广告",
+	});
+	await waitFor(() => expect(screen.queryByRole("dialog", { name: "小满" })).toBeNull());
+});
+
+it("移出前先在卡里确认，可以退回", async () => {
+	show([owner, member("小满")]);
+	const card = await openCard("小满");
+	fireEvent.click(card.getByRole("button", { name: "移出房间" }));
+	expect(api.remove.mutate).not.toHaveBeenCalled();
+	fireEvent.click(card.getByRole("button", { name: "返回" }));
+	fireEvent.click(card.getByRole("button", { name: "移出房间" }));
+	fireEvent.click(card.getByRole("button", { name: "移出房间" }));
+	expect(api.remove.mutate.mock.calls[0][0]).toEqual({ id: "c1", userId: "小满" });
+});
+
+it("房管管得了成员，管不了别的房管；普通成员只能找人说话", async () => {
+	const people = [
+		owner,
+		member("林间", { role: "admin" }),
+		member("何止", { role: "admin" }),
+		member("小满"),
+	];
+	show(people, { me: "林间" });
+	expect((await openCard("何止")).queryByRole("button", { name: "禁言" })).toBeNull();
+	cleanup();
+	show(people, { me: "林间" });
+	const card = await openCard("小满");
+	expect(card.getByRole("button", { name: "移出房间" })).toBeTruthy();
+	expect(card.queryByRole("button", { name: "设为房管" })).toBeNull();
+	cleanup();
+	show(people, { me: "小满" });
+	const plain = await openCard("何止");
+	expect(plain.queryByRole("button", { name: "禁言" })).toBeNull();
+	fireEvent.click(plain.getByRole("button", { name: "在这里 @ TA" }));
+	expect(spies.onMention).toHaveBeenCalledWith(people[2].user);
+});
+
+it("频道里有管理权限才能禁言，不能移人", async () => {
+	const channel: ChatConversation = { ...room, kind: "channel" };
+	const people = [member("林间"), member("小满")];
+	show(people, { conversation: channel, me: "林间", canManageChannel: true });
+	const card = await openCard("小满");
+	expect(card.getByRole("button", { name: "禁言" })).toBeTruthy();
+	expect(card.queryByRole("button", { name: "移出房间" })).toBeNull();
+	cleanup();
+	show(people, { conversation: channel, me: "林间" });
+	expect((await openCard("小满")).queryByRole("button", { name: "禁言" })).toBeNull();
+});
+
+it("发私信会打开那个会话", async () => {
+	api.create.mutateAsync.mockResolvedValue({ id: "dm1" });
+	show([owner, member("小满")]);
+	fireEvent.click((await openCard("小满")).getByRole("button", { name: "发私信" }));
+	await waitFor(() => expect(spies.onOpenConversation).toHaveBeenCalledWith("dm1"));
+	expect(api.create.mutateAsync).toHaveBeenCalledWith({
+		kind: "direct",
+		participant_ids: ["小满"],
+	});
+});
+
+it("别的站点的群里不能管人，能拍一拍", async () => {
+	show([owner, member("小满")], { conversation: federated("mirror") });
+	expect(screen.queryByRole("radio", { name: "管理" })).toBeNull();
+	const card = await openCard("小满");
+	expect(card.queryByRole("button", { name: "禁言" })).toBeNull();
+	expect(card.getByRole("button", { name: "拍一拍" })).toBeTruthy();
+});
+
+it("自己站点的跨站群能拉外站的人", () => {
+	show([owner], { conversation: federated("owner") });
+	fireEvent.click(screen.getByRole("button", { name: "邀请人进来" }));
+	expect(screen.getByText("可拉外站")).toBeTruthy();
+});
+
+it("房主在管理里改群名", () => {
+	show([owner]);
+	fireEvent.click(screen.getByRole("radio", { name: "管理" }));
+	const input = screen.getByRole("textbox", { name: "群名" });
+	expect(screen.getByRole<HTMLButtonElement>("button", { name: "改名" }).disabled).toBe(true);
+	fireEvent.change(input, { target: { value: " 湖边 " } });
+	fireEvent.click(screen.getByRole("button", { name: "改名" }));
+	expect(api.rename.mutate.mock.calls[0][0]).toEqual({ id: "c1", title: "湖边" });
+});
+
+it("断开跨站和离开群都要再确认一次", () => {
+	show([owner], { conversation: federated("owner") });
+	fireEvent.click(screen.getByRole("button", { name: "离开这个群" }));
+	expect(api.leave.mutate).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "离开" }));
+	expect(api.leave.mutate.mock.calls[0][0]).toBe("c1");
+	fireEvent.click(screen.getByRole("radio", { name: "管理" }));
+	fireEvent.click(screen.getByRole("button", { name: "断开跨站" }));
+	expect(screen.getByRole("button", { name: "断开并归档" })).toBeTruthy();
+});
+
+const message = (id: string, extra: Partial<ChatMessage>): ChatMessage =>
+	({
+		id,
+		type: "text",
+		sender: user("小满"),
+		created_at: "2026-08-20T08:00:00Z",
+		is_deleted: false,
+		...extra,
+	}) as ChatMessage;
+
+it("图片页收集图片和视频，新的在前，表情和已删除的不算", () => {
+	const media = (id: string, mime_type: string, extra = {}) => ({
+		id,
+		url: `/${id}`,
+		mime_type,
+		size: 1,
+		...extra,
+	});
+	const first = media("a", "image/png", { alt: "湖" });
+	const last = media("b", "image/png", { alt: "山" });
+	const clip = media("v", "video/mp4");
+	show([owner], {
+		messages: [
+			message("1", { type: "image", media: [first] }),
+			message("2", { type: "video", media: [clip] }),
+			message("3", { type: "image", media: [last] }),
+			message("4", {
+				type: "image",
+				media: [media("s", "image/png", { emoji_size: "sticker", alt: "贴纸" })],
+			}),
+			message("5", { type: "image", media: [media("d", "image/png")], is_deleted: true }),
+		],
+	});
+	fireEvent.click(screen.getByRole("radio", { name: "图片" }));
+	expect(screen.queryByRole("button", { name: "贴纸" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "湖" }));
+	expect(spies.onImages.mock.calls[0].slice(0, 2)).toEqual([[last, first], 1]);
+	fireEvent.click(screen.getByRole("button", { name: "播放视频" }));
+	expect(spies.onVideo.mock.calls[0][0]).toBe(clip);
+});
+
+it("最近的消息里没有文件时可以再往前找", () => {
+	show([owner], { hasOlder: true });
+	fireEvent.click(screen.getByRole("radio", { name: "文件" }));
+	fireEvent.click(screen.getByRole("button", { name: "再往前找" }));
+	expect(spies.onLoadOlder).toHaveBeenCalled();
+	cleanup();
+	show([owner]);
+	fireEvent.click(screen.getByRole("radio", { name: "文件" }));
+	expect(screen.getByText("还没有文件和链接")).toBeTruthy();
+});

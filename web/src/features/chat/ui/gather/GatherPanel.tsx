@@ -12,8 +12,9 @@ import {
 } from "../../api/federation";
 import { chatKeys } from "../../api/keys";
 import { useCreateChatConversation, useInviteChatMember } from "../../api/queries";
+import type { RecentPerson } from "../../hooks/use-recent-people";
 import type { ChatUser } from "../../model/types";
-import { PeopleList, type RecentPerson } from "./PeopleList";
+import { PeopleList } from "./PeopleList";
 import { EntryRow } from "./PersonRow";
 import { PickedDrops } from "./PickedDrops";
 import { isRemoteAddress, RemoteAddress } from "./RemoteAddress";

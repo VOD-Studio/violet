@@ -1,5 +1,5 @@
 /**
- * 会话面板：消息流（滚动加载历史）、气泡、输入区与详情抽屉的编排。
+ * 会话面板：消息流（滚动加载历史）、气泡、输入区与资料栏的编排。
  */
 
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
@@ -7,6 +7,7 @@ import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInp
 import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { useQueryClient } from "@tanstack/react-query";
 import { Archive, VolumeX } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { chatKeys } from "../api/keys";
@@ -31,11 +32,11 @@ import { ConversationHeader } from "./ConversationHeader";
 import { ConversationMessageSearch } from "./ConversationMessageSearch";
 import { ConversationMessageViewport } from "./ConversationMessageViewport";
 import { ConversationTimeline, type MessagePlace } from "./ConversationTimeline";
+import { DetailsPanel } from "./details/DetailsPanel";
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { MessageReadersProvider } from "./MessageReaders";
 import { RoomAvatar } from "./RoomAvatar";
-import { RoomDetails } from "./RoomDetails";
 import { isMemberSilenced } from "./UserSiteBadges";
 
 export interface ConversationPanelProps {
@@ -48,9 +49,9 @@ export interface ConversationPanelProps {
 	/** 返回会话列表。 */
 	onBack: () => void;
 	onOpenConversation?: (id: string) => void;
-	/** 是否显示成员详情。 */
+	/** 资料栏开着。 */
 	showDetails: boolean;
-	/** 切换成员详情抽屉。 */
+	/** 打开或收起资料。 */
 	onToggleDetails: () => void;
 }
 
@@ -116,6 +117,12 @@ export function ConversationPanel({
 		},
 		[currentUserID],
 	);
+
+	// 手机上资料占满整屏，先收起来才看得见输入框
+	const handleMentionFromCard = (user: ChatUser) => {
+		if (window.matchMedia("(max-width: 767px)").matches) onToggleDetails();
+		handleMention(user);
+	};
 
 	const qc = useQueryClient();
 	const outbox = useChatOutbox((state) => state.entries);
@@ -437,17 +444,28 @@ export function ConversationPanel({
 								/>
 							)}
 						</section>
-
-						<RoomDetails
-							open={showDetails}
-							conversation={conversation}
-							currentUserID={currentUserID}
-							members={members}
-							canManageChannel={canManage}
-							onClose={onToggleDetails}
-							onOpenConversation={onOpenConversation}
-						/>
 					</div>
+					<AnimatePresence>
+						{showDetails && (
+							<DetailsPanel
+								conversation={conversation}
+								currentUserID={currentUserID}
+								members={members}
+								history={{
+									messages: serverMessages,
+									hasOlder: hasNextPage,
+									loading: isFetchingNextPage,
+									onLoadOlder: () => void fetchNextPage(),
+								}}
+								canManageChannel={canManage}
+								onClose={onToggleDetails}
+								onOpenConversation={onOpenConversation}
+								onMention={readOnly || silenced ? undefined : handleMentionFromCard}
+								onImages={handleImages}
+								onVideo={handleVideo}
+							/>
+						)}
+					</AnimatePresence>
 					<ChatMediaLightboxes ref={lightboxesRef} />
 				</div>
 			</ChatAppearanceProvider>

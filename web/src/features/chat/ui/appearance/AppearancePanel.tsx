@@ -251,7 +251,7 @@ function AppearanceEditor({ initial, user, onClose, onBusyChange }: AppearanceEd
 				{failure && (
 					<p
 						role="alert"
-						className="w-full px-0.5 pb-1 text-sm/normal text-destructive-text"
+						className="w-full px-0.5 pb-1 text-sm/normal text-(--destructive-text)"
 					>
 						{failure.text}
 					</p>

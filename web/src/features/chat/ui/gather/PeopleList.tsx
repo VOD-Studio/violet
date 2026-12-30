@@ -1,15 +1,10 @@
 import { WaterButton } from "@violet/ui";
 import type { ReactNode } from "react";
 import { useChatContacts } from "../../api/queries";
+import type { RecentPerson } from "../../hooks/use-recent-people";
 import type { ChatUser } from "../../model/types";
 import { ListBones, ListNote } from "../ListStates";
 import { PersonRow } from "./PersonRow";
-
-/** 最近聊过的人，带在线状态。 */
-export interface RecentPerson {
-	user: ChatUser;
-	online: boolean;
-}
 
 export interface PeopleListProps {
 	query: string;

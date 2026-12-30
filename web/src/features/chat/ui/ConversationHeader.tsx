@@ -23,7 +23,7 @@ interface ConversationHeaderProps {
 	syncing?: boolean;
 }
 
-/** 会话标题与在场角色共享一个头部，详情只覆盖正文右侧。 */
+/** 会话标题与在场角色共享一个头部，资料栏打开时整条让出宽度。 */
 export function ConversationHeader({
 	conversation,
 	currentUserID,
@@ -37,16 +37,8 @@ export function ConversationHeader({
 	onToggleSearch,
 	syncing = false,
 }: ConversationHeaderProps) {
-	const details = useRef<HTMLButtonElement>(null);
-	const wasOpen = useRef(showDetails);
 	const searchButton = useRef<HTMLButtonElement>(null);
 	const wasSearching = useRef(searchOpen);
-	useEffect(() => {
-		if (wasOpen.current && !showDetails) {
-			details.current?.focus({ preventScroll: true });
-		}
-		wasOpen.current = showDetails;
-	}, [showDetails]);
 	useEffect(() => {
 		if (wasSearching.current && !searchOpen) {
 			searchButton.current?.focus({ preventScroll: true });
@@ -124,9 +116,8 @@ export function ConversationHeader({
 			</WaterButton>
 			<AnimatePresence>{searchOpen && searchContent}</AnimatePresence>
 			<WaterButton
-				ref={details}
 				iconOnly
-				aria-label="打开会话详情"
+				aria-label="会话资料"
 				aria-expanded={showDetails}
 				className="[--v-water-button-hover:color-mix(in_oklab,var(--card)_60%,transparent)]"
 				onClick={onToggleDetails}

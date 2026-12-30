@@ -33,6 +33,7 @@ import {
 	useCreateChatConversation,
 } from "../api/queries";
 import { useChatDraftSummary } from "../hooks/use-chat-draft";
+import { useRecentPeople } from "../hooks/use-recent-people";
 import {
 	conversationLabel,
 	conversationTargetUser,
@@ -49,7 +50,6 @@ import { BotTag } from "./BotTag";
 import { ChannelDirectory } from "./ChannelDirectory";
 import { ChatAvatar } from "./ChatAvatar";
 import { GatherPanel } from "./gather/GatherPanel";
-import type { RecentPerson } from "./gather/PeopleList";
 import { ListBones, ListNote } from "./ListStates";
 import { DropPair } from "./lake/DropPair";
 import { LakeShore } from "./lake/LakeShore";
@@ -75,9 +75,6 @@ const EMPTY_TITLES: Record<ConversationFilter, string> = {
 	room: "还没有群聊",
 	direct: "还没有私信",
 };
-
-/** 最近聊过的人最多列这么多，再多就靠搜索。 */
-const RECENT_PEOPLE = 6;
 
 interface ConversationIndexProps {
 	/** 侧栏元素，列表的底按它的大小画。 */
@@ -305,26 +302,7 @@ function NewConversation({
 	currentUserID,
 	...panel
 }: NewConversationProps) {
-	const overrides = useChatPresenceStore((state) => state.overrides);
-	const recent = useMemo(
-		() =>
-			conversations
-				.filter(({ kind }) => kind === "direct")
-				.map((conversation): RecentPerson => {
-					const user = conversationTargetUser(conversation, currentUserID);
-					const member = conversation.members?.find((item) => item.user.id === user.id);
-					return {
-						user,
-						online:
-							!user.is_bot &&
-							resolveOnline(overrides, user.id, member?.online ?? false),
-					};
-				})
-				// 外站的人要用跨站地址找
-				.filter(({ user }) => !user.federation_id && user.id !== currentUserID)
-				.slice(0, RECENT_PEOPLE),
-		[conversations, currentUserID, overrides],
-	);
+	const recent = useRecentPeople(conversations, currentUserID);
 	return (
 		<GatherPanel
 			{...panel}
