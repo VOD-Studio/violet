@@ -32,6 +32,8 @@
 
 /* 深色底上，里面的文字、链接、引用和播放按钮都换成浅色。 */
 .bubble.mine {
+	--lake-card: var(--lake-sheet);
+	--lake-card-soft: var(--lake-soft);
 	--chat-quote: var(--lake-mine-soft);
 	--chat-quote-name: var(--lake-mine-ink);
 	--foreground: var(--lake-mine-ink);

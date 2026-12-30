@@ -12,7 +12,7 @@ import {
 	LinkCard,
 } from "@violet/ui";
 import { ExternalLink, Play, TvMinimalPlay } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import { type BilibiliVideo, useBilibiliRelated, useBilibiliVideo } from "../api/bilibili";
 import type { ChatLink } from "../lib/chat-links";
 
@@ -27,11 +27,11 @@ function playerURL(video: BilibiliVideo) {
 	return `https://player.bilibili.com/player.html?${params}`;
 }
 
-function videoTitle(video: BilibiliVideo) {
+export function videoTitle(video: BilibiliVideo) {
 	return video.title || `B 站视频 · ${video.id}`;
 }
 
-function videoDetails(video: BilibiliVideo) {
+export function videoDetails(video: BilibiliVideo) {
 	return [
 		video.owner,
 		video.duration ? formatTime(video.duration) : null,
@@ -131,6 +131,36 @@ function Player({ original, href }: { original: BilibiliVideo; href: string }) {
 	);
 }
 
+/** 点 `children` 打开官方播放器。 */
+export function BilibiliPlayerDialog({
+	video,
+	href,
+	children,
+}: {
+	video: BilibiliVideo;
+	href: string;
+	children: ReactElement;
+}) {
+	return (
+		<Dialog>
+			<DialogTrigger asChild>{children}</DialogTrigger>
+			<DialogContent size="lg" aria-describedby={undefined}>
+				<Player original={video} href={href} />
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+/** 视频资料加上链接里指定的分 P 和起播位置；没取到资料时只有编号。 */
+export function linkedVideo(link: VideoLink, data?: BilibiliVideo): BilibiliVideo {
+	return {
+		id: link.ref,
+		...data,
+		page: link.page ?? data?.page,
+		start: link.start ?? data?.start,
+	};
+}
+
 /** 只把已解析的视频编号和播放位置交给官方播放器，原分享链接用于跳转和复制。 */
 export function BilibiliVideoCard({ link }: { link: VideoLink }) {
 	const query = useBilibiliVideo(link.ref);
@@ -139,12 +169,7 @@ export function BilibiliVideoCard({ link }: { link: VideoLink }) {
 	if (!query.data && link.ref.startsWith("b23.tv/")) {
 		return <LinkCard href={link.href} title={link.ref} description="在 B 站打开分享" />;
 	}
-	const video: BilibiliVideo = {
-		id: link.ref,
-		...query.data,
-		page: link.page ?? query.data?.page,
-		start: link.start ?? query.data?.start,
-	};
+	const video = linkedVideo(link, query.data);
 	if (video.restricted) {
 		return (
 			<LinkCard
@@ -156,41 +181,36 @@ export function BilibiliVideoCard({ link }: { link: VideoLink }) {
 	}
 	return (
 		<div className="rounded-xl border border-border bg-card text-card-foreground">
-			<Dialog>
-				<DialogTrigger asChild>
-					<button
-						type="button"
-						aria-label={`播放 ${videoTitle(video)}`}
-						className="group/video block w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-					>
-						{video.image_url && failedImage !== video.image_url && (
-							<img
-								alt=""
-								className="aspect-video w-full rounded-t-xl object-cover"
-								loading="lazy"
-								src={contentImageUrl(video.image_url, { width: 640 })}
-								onError={() => setFailedImage(video.image_url)}
-							/>
-						)}
-						<span className="flex items-center gap-3 p-3">
-							<span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground group-hover/video:bg-primary-hover">
-								<Play {...iconProps(16)} />
+			<BilibiliPlayerDialog video={video} href={link.href}>
+				<button
+					type="button"
+					aria-label={`播放 ${videoTitle(video)}`}
+					className="group/video block w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					{video.image_url && failedImage !== video.image_url && (
+						<img
+							alt=""
+							className="aspect-video w-full rounded-t-xl object-cover"
+							loading="lazy"
+							src={contentImageUrl(video.image_url, { width: 640 })}
+							onError={() => setFailedImage(video.image_url)}
+						/>
+					)}
+					<span className="flex items-center gap-3 p-3">
+						<span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground group-hover/video:bg-primary-hover">
+							<Play {...iconProps(16)} />
+						</span>
+						<span className="min-w-0">
+							<span className="line-clamp-2 text-sm font-semibold wrap-anywhere">
+								{videoTitle(video)}
 							</span>
-							<span className="min-w-0">
-								<span className="line-clamp-2 text-sm font-semibold wrap-anywhere">
-									{videoTitle(video)}
-								</span>
-								<span className="mt-0.5 block truncate text-xs text-muted-foreground">
-									{videoDetails(video)}
-								</span>
+							<span className="mt-0.5 block truncate text-xs text-muted-foreground">
+								{videoDetails(video)}
 							</span>
 						</span>
-					</button>
-				</DialogTrigger>
-				<DialogContent size="lg" aria-describedby={undefined}>
-					<Player original={video} href={link.href} />
-				</DialogContent>
-			</Dialog>
+					</span>
+				</button>
+			</BilibiliPlayerDialog>
 			<a
 				className="mx-3 mb-2 inline-flex items-center gap-1 rounded text-xs text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 				href={link.href}
