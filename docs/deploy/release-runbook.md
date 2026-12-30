@@ -69,6 +69,24 @@ PR 检查拒绝小于或等于目标分支 manifest 的版本意图；release-pl
 
 这不是合并队列。若分支规则允许使用旧的绿色检查，PR 仍可能合入，然后被发布前检查拦住。启用“合并前分支必须更新”可把失败提前到合并前。
 
+### 大版本预发布
+
+3.0 在长期分支 `release/3.0` 上开发，期间 `release/2.0` 照常发布 `2.34.x`，线上不受影响。
+
+1. 3.0 的 PR 以 `release/3.0` 为目标，PR 检查与 `release/2.0` 相同，用 merge commit 合入。
+2. 每次合入后，`Beta` 工作流跑完整 CI，通过后创建 tag 和 GitHub 预发布 `v3.0.0-beta.N`。它不推送镜像、不部署，也不修改 `CHANGELOG.md` 和 `.release-please-manifest.json`；站点更新日志不显示预发布。CI 失败时没有新 beta，修好后随下一次合入产生。
+3. `release/2.0` 发版后及时把它合进 `release/3.0`，尽早处理冲突：
+
+   ```bash
+   git fetch origin release/2.0 release/3.0
+   git switch -c chore/sync-release-2 origin/release/3.0
+   git merge origin/release/2.0
+   ```
+
+4. 全部完成后，开一个从 `release/3.0` 到 `release/2.0` 的 PR。合并提交的正文末尾写 `Release-As: 3.0.0`，release-please 随后创建 3.0.0 的 release PR；合并它才会正式发布和部署。3.0.0 发布后不再产生 beta。
+
+生产只从 `release/2.0` 部署，因此 3.0 的数据库迁移在合回之前不会在线上执行。两条分支都新增迁移时，同步后要核对迁移编号没有重复，并让 3.0 的编号排在线上已执行的之后。
+
 ## 生产事务与归档
 
 公开入口由 `nginx-proxy` 提供 TLS，`/api/` 和 `/uploads/` 经 `upstream violet_api`（`keepalive 64`）转发至 API，其余页面经 `upstream violet_web`（`keepalive 64`）由 Web SSR 服务。带 hash 的静态资源构建期同步生成 `.gz` 旁路文件，由 nginx 开启 `gzip_static on;` 从共享目录零 CPU 直出，其中包括本地自托管的 Noto Serif SC Variable、Maple Mono、Alex Brush 与流程图字体分片（按 `unicode-range` 按需下载并保持一年 `immutable` 缓存）。PostgreSQL、Redis、上传和备份使用独立卷。
