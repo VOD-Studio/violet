@@ -1,16 +1,16 @@
 /**
  * 水波：背景图始终静止，只在波纹经过的那一块上叠一层很短的画面，画完就收起。
- * 画不动时先降到一半分辨率，仍然画不动或没有 WebGL 时退回一圈会散开的光；减少动态效果时什么也不做。
+ * 画不动时逐级降低分辨率，仍然画不动或没有 WebGL 时退回一圈会散开的光；减少动态效果时什么也不做。
  */
 
 /** 一次水波多久画完，秒。 */
-const LIFE = 1.8;
+const LIFE = 2.6;
 /** 波前每秒走多远，与着色器里的速度一致。 */
 const SPEED = 400;
 /** 波前外侧还看得见的宽度。 */
 const MARGIN = 110;
 const REACH = SPEED * LIFE + MARGIN;
-const MAX_RIPPLES = 4;
+const MAX_RIPPLES = 6;
 /** 一次水波平均每帧超过这个毫秒数，就算这台机器画不动。 */
 const SLOW_FRAME = 22;
 
@@ -108,7 +108,7 @@ export function createLakeWave(scene: HTMLElement): LakeWave {
 	let texture: { url: string; width: number; height: number } | null = null;
 	let loading = "";
 	/** 画布一个 CSS 像素对应几个点。 */
-	let ratio = 1;
+	let ratio = Math.min(1.5, window.devicePixelRatio || 1);
 	let started = 0;
 	let frames = 0;
 	let tooSlow = false;
@@ -158,7 +158,6 @@ export function createLakeWave(scene: HTMLElement): LakeWave {
 			width: Math.ceil(right - left),
 			height: Math.ceil(bottom - top),
 		};
-		// 波纹边缘本来就柔，一个 CSS 像素画一个点就够，高分屏不多花
 		canvas.width = Math.ceil(box.width * ratio);
 		canvas.height = Math.ceil(box.height * ratio);
 		canvas.style.cssText = `position:absolute;left:${box.x}px;top:${box.y}px;width:${box.width}px;height:${box.height}px;pointer-events:none`;
@@ -208,7 +207,8 @@ export function createLakeWave(scene: HTMLElement): LakeWave {
 	/** 画完一次后看看这台机器跟不跟得上，下一次按结果降级。 */
 	const judge = (now: number) => {
 		if (frames < 10 || (now - started) / frames <= SLOW_FRAME) return;
-		if (ratio === 1) ratio = 0.5;
+		if (ratio > 1) ratio = 1;
+		else if (ratio === 1) ratio = 0.5;
 		else tooSlow = true;
 	};
 
