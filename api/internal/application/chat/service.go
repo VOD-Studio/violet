@@ -69,6 +69,7 @@ type Service struct {
 	federationMedia         func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
 	federationMediaBatch    func(context.Context, uuid.UUID, []uuid.UUID) (map[uuid.UUID][]v1.MediaItem, error)
 	federationReactionMedia func(context.Context, uuid.UUID, uuid.UUID, string) (v1.MediaItem, bool, error)
+	federationAction        func(context.Context, uuid.UUID, uuid.UUID, FederationRichAction) ([]domainchat.Event, error)
 	federationPoll          func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 	federationCard          func(context.Context, uuid.UUID, uuid.UUID) (*FederationCard, error)
 	asyncPush               bool
@@ -371,8 +372,8 @@ type MemberDTO struct {
 
 // MessageDTO 消息读模型。
 type MessageDTO struct {
-	// Poll is set for a Kizuna poll and carries the owner site's current tally.
-	Poll *FederationPoll `json:"poll,omitempty"`
+	// Poll 消息里的投票；不是投票时省略。
+	Poll *PollDTO `json:"poll,omitempty"`
 	// Card is set for a permission request or an action confirmation posted for a bot.
 	Card *FederationCard `json:"card,omitempty"`
 	// ClientMessageID 原始发送幂等键；仅发送者可见，用于合并本地待发送消息。
@@ -1567,7 +1568,7 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	if message.SenderID() != in.UserID {
 		return MessageDTO{}, domainshared.Forbidden("只能编辑自己的消息")
 	}
-	if poll, err := s.messageFederationPoll(ctx, message); err != nil {
+	if poll, err := s.messagePoll(ctx, message, in.UserID); err != nil {
 		return MessageDTO{}, err
 	} else if poll != nil {
 		return MessageDTO{}, domainshared.BadRequest("投票可结束或撤回")

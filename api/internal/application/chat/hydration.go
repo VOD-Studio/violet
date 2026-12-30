@@ -483,7 +483,7 @@ func (s *Service) hydrateMessageDTO(
 			dto.Type, dto.Media = string(federatedMediaMessageType(media)), media
 		}
 	}
-	dto.Poll, err = s.messageFederationPoll(ctx, message)
+	dto.Poll, err = s.messagePoll(ctx, message, viewerUserID)
 	if err != nil {
 		return MessageDTO{}, err
 	}

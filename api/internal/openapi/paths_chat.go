@@ -123,7 +123,7 @@ func registerChatPaths(t *openapi3.T) {
 		"media":             &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMediaDTO"}}},
 		"shared_tweet":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatSharedTweetDTO"},
 		"music_share":       optRef("发送时保存的歌曲资料；读取历史不查询音乐服务", "ChatMusicShareDTO"),
-		"poll":              optRef("房间持有方确认的联邦投票状态", "ChatFederationPoll"),
+		"poll":              optRef("投票；跨站房间的由持有站点计票", "ChatPollDTO"),
 		"card":              optRef("外站机器人的权限申请或执行确认", "ChatFederationCard"),
 		"reply_to":          &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageReferenceDTO"},
 		"forwarded_from":    &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
@@ -176,6 +176,12 @@ func registerChatPaths(t *openapi3.T) {
 		"comment":          optStr("附带的一句话，单独成一条消息"),
 		"with_source":      optBool("是否写明最初是谁说的"),
 	}, "conversation_ids")
+	registerSchema(t, "ChatCreatePollRequest", openapi3.Schemas{
+		"question":     reqStr("问题，1 至 300 字"),
+		"options":      strArray("选项，2 至 10 个，每个 1 至 100 字"),
+		"multi_select": optBool("是否能选多个"),
+	}, "question", "options")
+	registerSchema(t, "ChatPollVoteRequest", openapi3.Schemas{"option_ids": strArray("选中的选项 ID；空数组收回自己的票，跨站房间不能收回")}, "option_ids")
 	registerSchema(t, "ChatPinRequest", openapi3.Schemas{"pinned": optBool("是否置顶会话")}, "pinned")
 	registerSchema(t, "ChatMessagePinDTO", openapi3.Schemas{
 		"message":   &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageDTO"},
@@ -294,6 +300,9 @@ func registerChatPaths(t *openapi3.T) {
 	}
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/forward", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "转发消息", Description: "需要 Idempotency-Key（至多 80 字节）。返回新发出的消息，附带的话紧跟在各会话的转发后面。", Security: secure, Parameters: messageParams(), RequestBody: jsonBody("ChatForwardMessageRequest", true, "转发到哪里"), Responses: responses(201, dataArrayResponse("ChatMessageDTO", "新发出的消息", 201, false))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/collect", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "收藏消息", Description: "放进只有自己的收藏会话，第一次收藏时建立。", Security: secure, Parameters: messageParams(), Responses: responses(201, dataResponse("ChatMessageDTO", "收藏里的消息", 201))})
+	post(t, "/chat/conversations/{conversationId}/polls", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "发起投票", Description: "房间和频道都能用，需要 Idempotency-Key。", Security: secure, Parameters: append(conversationParam(), csrfHeaderParam()), RequestBody: jsonBody("ChatCreatePollRequest", true, "问题与选项"), Responses: responses(201, dataResponse("ChatMessageDTO", "投票消息", 201))})
+	put(t, "/chat/conversations/{conversationId}/messages/{messageId}/vote", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "投票", Description: "换掉之前的选择。", Security: secure, Parameters: messageParams(), RequestBody: jsonBody("ChatPollVoteRequest", true, "选中的选项"), Responses: responses(204, noContentResponse("已记下"))})
+	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/close-poll", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "结束投票", Description: "发起人、房主、房管能结束；频道需 chat:manage。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已结束"))})
 	get(t, "/chat/conversations/{conversationId}/pins", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "置顶消息", Description: "按消息时间正序。", Security: secure, Parameters: conversationParam(), Responses: responses(200, dataArrayResponse("ChatMessagePinDTO", "置顶消息", 200, false))})
 	del(t, "/chat/conversations/{conversationId}/pins", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "取消全部置顶", Security: secure, Parameters: append(conversationParam(), csrfHeaderParam()), Responses: responses(204, noContentResponse("已取消"))})
 	put(t, "/chat/conversations/{conversationId}/pins/{messageId}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "置顶消息", Description: "私聊两个人都能，房间归房主和房管，频道需 chat:manage。至多 50 条。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已置顶"))})
@@ -385,11 +394,14 @@ func registerChatPaths(t *openapi3.T) {
 	registerSchema(t, "ChatFederationPollTally", openapi3.Schemas{
 		"option_id": reqStr("选项 ID"), "votes": optInt64("票数"),
 	}, "option_id", "votes")
-	registerSchema(t, "ChatFederationPoll", openapi3.Schemas{
+	registerSchema(t, "ChatPollDTO", openapi3.Schemas{
 		"question": reqStr("投票问题"), "options": refArray("投票选项", "ChatFederationPollOption"),
 		"multi_select": optBool("允许多选"), "tally": refArray("持有站点的计票结果", "ChatFederationPollTally"),
 		"total_voters": optInt64("参与人数"), "closed": optBool("投票已结束"), "ready": optBool("投票已由持有站点确认"),
 		"closes_at": optStr("计划截止时间"), "ended_at": optStr("实际截止时间"),
+		"mine": strArray("当前用户选中的选项 ID；跨站房间省略"),
+		"voters": &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeObject}, Description: "各选项最近投票的至多 3 个人，键为选项 ID；跨站房间省略",
+			AdditionalProperties: openapi3.AdditionalProperties{Schema: refArray("投票的人", "ChatUserDTO")}}},
 	}, "question", "options", "multi_select", "total_voters", "closed", "ready")
 	registerSchema(t, "ChatFederationCardPerson", openapi3.Schemas{
 		"name": reqStr("显示名"), "avatar": optStr("头像地址"),

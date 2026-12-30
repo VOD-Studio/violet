@@ -396,6 +396,9 @@ func (r *ChatRepository) SaveMessage(ctx context.Context, message *domainchat.Me
 				return err
 			}
 		}
+		if err := savePoll(tx, message); err != nil {
+			return err
+		}
 		if err := r.saveFederationEmojiMedia(tx, message, false); err != nil {
 			return err
 		}

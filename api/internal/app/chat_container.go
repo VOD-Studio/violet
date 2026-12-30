@@ -83,6 +83,7 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 		svc.WithFederationMediaBatch(federation.RemoteMediaByMessages)
 		svc.WithFederationReactionMedia(federation.RemoteReactionMedia)
 		svc.WithFederationPoll(federation.Poll)
+		svc.WithFederationActions(federation.RichAction)
 		svc.WithFederationCard(federation.Card)
 		federation.WithSiteAdmin(func(role string, root bool) bool {
 			return checker.HasPermission(role, root, permission.AdminAccess.String())

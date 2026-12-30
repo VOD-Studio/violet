@@ -142,3 +142,47 @@ func TestChatMessageToolsIntegration(t *testing.T) {
 		assert.Equal(t, room.String(), friendPage.Items[0].ID, "只影响自己")
 	})
 }
+
+func TestChatPollIntegration(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner, friend := preseedAuthor(t, db), preseedAuthor(t, db)
+	svc := appchat.NewService(NewChatRepository(db), NewUserRepository(db), nil, &recordingChatNotifier{}, appchat.NoopPushSender{}, "", time.Now, nil, nil, nil, nil)
+	conversation, err := svc.CreateConversation(ctx, appchat.CreateConversationInput{UserID: owner, Kind: chat.ConversationRoom, Title: "湖边", ParticipantIDs: []shared.ID{friend}})
+	require.NoError(t, err)
+	room, err := shared.ParseID(conversation.ID)
+	require.NoError(t, err)
+	in := appchat.CreatePollInput{UserID: friend, ConversationID: room, Question: "中午吃什么", Options: []string{"带饭", "小馆"}, IdempotencyKey: "poll"}
+	created, err := svc.CreatePoll(ctx, in)
+	require.NoError(t, err)
+	again, err := svc.CreatePoll(ctx, in)
+	require.NoError(t, err)
+	assert.Equal(t, created.ID, again.ID)
+	message, err := shared.ParseID(created.ID)
+	require.NoError(t, err)
+	read := func(user shared.ID) *appchat.PollDTO {
+		page, err := svc.ListMessages(ctx, user, room, "", 1)
+		require.NoError(t, err)
+		require.NotNil(t, page.Items[0].Poll)
+		return page.Items[0].Poll
+	}
+
+	require.NoError(t, svc.VotePoll(ctx, owner, room, message, []string{"1"}))
+	require.NoError(t, svc.VotePoll(ctx, owner, room, message, []string{"2"}))
+	require.NoError(t, svc.VotePoll(ctx, friend, room, message, []string{"2"}))
+	poll := read(owner)
+	assert.EqualValues(t, 2, poll.TotalVoters)
+	assert.Equal(t, []string{"2"}, poll.Mine)
+	assert.EqualValues(t, 0, poll.Tally[0].Votes, "改投后不再算旧的")
+	assert.Len(t, poll.Voters["2"], 2)
+	assert.Error(t, svc.VotePoll(ctx, owner, room, message, []string{"1", "2"}), "单选")
+	assert.Error(t, svc.VotePoll(ctx, owner, room, message, []string{"9"}))
+
+	require.NoError(t, svc.VotePoll(ctx, owner, room, message, nil))
+	assert.Empty(t, read(owner).Mine, "空的表示收回")
+	require.NoError(t, svc.ClosePoll(ctx, owner, room, message, false), "房主能结束别人发起的")
+	assert.True(t, read(friend).Closed)
+	assert.Error(t, svc.VotePoll(ctx, owner, room, message, []string{"1"}))
+	_, err = svc.EditMessage(ctx, appchat.EditMessageInput{UserID: friend, ConversationID: room, MessageID: message, Content: "改"})
+	assert.Error(t, err)
+}

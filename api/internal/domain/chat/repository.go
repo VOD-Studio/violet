@@ -59,6 +59,12 @@ type ConversationRepository interface {
 	FindSaved(ctx context.Context, userID shared.ID) (*Conversation, error)
 	// SetMemberPinned 置顶会话或取消，超过 MaxPinnedConversations 时返回冲突。
 	SetMemberPinned(ctx context.Context, conversationID, userID shared.ID, at *time.Time) error
+	// FindPoll 读取消息的投票与全部票；消息不是投票或已删除时返回 nil。
+	FindPoll(ctx context.Context, messageID shared.ID) (*Poll, error)
+	// SavePollVote 记下一个人的选择，换掉之前的；optionIDs 为空时收回。
+	SavePollVote(ctx context.Context, messageID, userID shared.ID, optionIDs []string, now time.Time) error
+	// ClosePoll 结束投票，已结束时不变。
+	ClosePoll(ctx context.Context, messageID shared.ID, now time.Time) error
 	// PinMessage 置顶一条消息，已置顶时不变，超过 MaxPinnedMessages 时返回冲突。
 	PinMessage(ctx context.Context, message *Message, userID shared.ID, now time.Time) error
 	// UnpinMessages 取消置顶；messageIDs 为空时取消会话的全部置顶。

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -189,3 +190,26 @@ type ChatUserSettings struct {
 }
 
 func (ChatUserSettings) TableName() string { return "chat_user_settings" }
+
+// ChatPoll 本站计票的投票持久化模型。
+type ChatPoll struct {
+	MessageID   uuid.UUID       `gorm:"type:uuid;column:message_id;primaryKey"`
+	Question    string          `gorm:"column:question;not null"`
+	Options     json.RawMessage `gorm:"type:jsonb;column:options;not null"`
+	MultiSelect bool            `gorm:"column:multi_select;not null"`
+	ClosedAt    *time.Time      `gorm:"column:closed_at"`
+}
+
+// TableName 显式指定表名。
+func (ChatPoll) TableName() string { return "chat_polls" }
+
+// ChatPollVote 投票选择持久化模型。
+type ChatPollVote struct {
+	MessageID uuid.UUID       `gorm:"type:uuid;column:message_id;primaryKey"`
+	UserID    uuid.UUID       `gorm:"type:uuid;column:user_id;primaryKey"`
+	OptionIDs json.RawMessage `gorm:"type:jsonb;column:option_ids;not null"`
+	VotedAt   time.Time       `gorm:"column:voted_at;not null"`
+}
+
+// TableName 显式指定表名。
+func (ChatPollVote) TableName() string { return "chat_poll_votes" }

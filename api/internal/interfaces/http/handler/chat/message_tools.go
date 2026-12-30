@@ -147,6 +147,65 @@ func (h *Handler) SetPinned(w http.ResponseWriter, r *http.Request) {
 	respondDone(w, r, err)
 }
 
+// CreatePoll 发起投票。
+func (h *Handler) CreatePoll(w http.ResponseWriter, r *http.Request) {
+	to, err := parseTarget(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	var req struct {
+		Question    string   `json:"question"`
+		Options     []string `json:"options"`
+		MultiSelect bool     `json:"multi_select"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	message, err := h.svc.CreatePoll(r.Context(), appchat.CreatePollInput{
+		UserID: to.userID, ConversationID: to.conversationID, Question: req.Question, Options: req.Options,
+		MultiSelect: req.MultiSelect, IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
+	})
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	response.RespondCreated(w, message)
+}
+
+// VotePoll 记下自己的选择；选项为空时收回。
+func (h *Handler) VotePoll(w http.ResponseWriter, r *http.Request) {
+	to, err := parseTarget(r)
+	var req struct {
+		OptionIDs []string `json:"option_ids"`
+	}
+	if err == nil {
+		err = decodeJSON(r, &req)
+	}
+	if err == nil {
+		err = h.svc.VotePoll(r.Context(), to.userID, to.conversationID, to.messageID, req.OptionIDs)
+	}
+	respondPollDone(w, r, err)
+}
+
+// ClosePoll 结束投票。
+func (h *Handler) ClosePoll(w http.ResponseWriter, r *http.Request) {
+	to, err := parseTarget(r)
+	if err == nil {
+		err = h.svc.ClosePoll(r.Context(), to.userID, to.conversationID, to.messageID, h.canManageChat(r))
+	}
+	respondPollDone(w, r, err)
+}
+
+func respondPollDone(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	response.RespondNoContent(w)
+}
+
 // respondDone 没有内容要返回时，按结果回 204 或错误。
 func respondDone(w http.ResponseWriter, r *http.Request, err error) {
 	if err != nil {

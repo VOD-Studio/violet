@@ -2,13 +2,10 @@ package chat
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
 	"github.com/google/uuid"
-
-	domainchat "violet-api/internal/domain/chat"
 )
 
 // FederationRichAction describes one chat action submitted to the room owner through Kizuna.
@@ -36,12 +33,4 @@ type FederationPoll struct {
 
 func (s *Service) WithFederationPoll(lookup func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)) {
 	s.federationPoll = lookup
-}
-
-func (s *Service) messageFederationPoll(ctx context.Context, message *domainchat.Message) (*FederationPoll, error) {
-	// Polls have a text fallback for older clients. Use that marker to avoid a second lookup for ordinary messages.
-	if s.federationPoll == nil || !strings.HasPrefix(message.Content(), "[投票") && !strings.HasPrefix(message.Content(), "［投票") {
-		return nil, nil
-	}
-	return s.federationPoll(ctx, message.ConversationID().UUID(), message.ID().UUID())
 }
