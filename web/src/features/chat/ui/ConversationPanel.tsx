@@ -6,7 +6,7 @@ import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { useQueryClient } from "@tanstack/react-query";
-import { Archive, VolumeX } from "lucide-react";
+import { Archive, Pin, VolumeX } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { useChatMembers, useChatMessages, useDeleteChatMessage } from "../api/qu
 import { useAppendDraft, useChatDraftField } from "../hooks/use-chat-draft";
 import { ChatMotionProvider, useTimelineMotion } from "../hooks/use-chat-motion";
 import { useComposerDock } from "../hooks/use-composer-dock";
+import { useConversationPins } from "../hooks/use-conversation-pins";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
 import { type MessageActions, MessageActionsProvider } from "../hooks/use-message-actions";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
@@ -23,6 +24,8 @@ import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel, isGroupKind } from "../lib/conversation";
 import { mergeLiveReplies } from "../lib/live-messages";
+import { canPinMessages } from "../lib/message-tools";
+import { flyPin } from "../lib/pin-flight";
 import { useChatLiveReplies } from "../model/chat-live-replies";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import { rememberRemoved } from "../model/removed-messages";
@@ -41,6 +44,7 @@ import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { MessageReadersProvider } from "./MessageReaders";
 import { ForwardDialog } from "./tools/ForwardDialog";
+import { PinnedBar } from "./tools/PinnedBar";
 import { isMemberSilenced } from "./UserSiteBadges";
 
 export interface ConversationPanelProps {
@@ -179,6 +183,7 @@ export function ConversationPanel({
 				: chosenReply,
 		[messages, chosenReply],
 	);
+	const nodeOf = useCallback((id: string) => messageNodes.current[id], []);
 	const pendingByID = useMemo(
 		() =>
 			new Map(
@@ -205,7 +210,7 @@ export function ConversationPanel({
 		messages,
 		scroll.unreadDividerAfterID,
 	]);
-	const { messageRefs, highlightedID, setPendingFocusID, scrollToBottom, animateInIds } = scroll;
+	const { messageRefs, highlightedID, jumpTo, scrollToBottom, animateInIds } = scroll;
 
 	const readOnly = Boolean(conversation.archived_at || conversation.federation?.read_only);
 	const currentMember = useMemo(
@@ -274,12 +279,39 @@ export function ConversationPanel({
 	const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
 	const collect = useCollectMessage().mutate;
 	const saved = conversation.kind === "saved";
+	const panelRef = useRef<HTMLDivElement | null>(null);
+	const flyingPin = useRef<HTMLSpanElement>(null);
+	const flyToBar = useCallback((message: ChatMessage, onLand: () => void) => {
+		const node = messageNodes.current[message.id];
+		const bubble = node?.querySelector("[data-chat-message-body]") ?? node;
+		const bar =
+			panelRef.current?.querySelector("[data-pin-target]") ??
+			panelRef.current?.querySelector("header [data-pin-fallback]");
+		flyPin(
+			flyingPin.current,
+			bubble?.getBoundingClientRect(),
+			bar?.getBoundingClientRect(),
+			onLand,
+		);
+	}, []);
+	const {
+		pins,
+		pinnedIDs,
+		toggle: togglePin,
+		unpin,
+	} = useConversationPins({
+		conversation,
+		canPin: canPinMessages(conversation, currentMember?.role, canManage),
+		fly: flyToBar,
+	});
 	const actions = useMemo<MessageActions>(
 		() => ({
 			forward: setForwarding,
 			collect: saved ? undefined : (message) => collect(message),
+			togglePin,
+			pinnedIDs,
 		}),
-		[saved, collect],
+		[saved, collect, togglePin, pinnedIDs],
 	);
 	const appendDraft = useAppendDraft(conversation.id);
 	const [drafted, setDrafted] = useState(0);
@@ -301,9 +333,9 @@ export function ConversationPanel({
 	);
 	const handleReplyToMessage = useCallback(
 		(messageID: string) => {
-			setPendingFocusID(messageID || null);
+			if (messageID) jumpTo(messageID);
 		},
-		[setPendingFocusID],
+		[jumpTo],
 	);
 	const appearanceUserIDs = useMemo(
 		() => panelAppearanceUserIDs(conversation, members, messages),
@@ -311,6 +343,10 @@ export function ConversationPanel({
 	);
 	const emoteMap = useEmojiEmoteMap();
 	const [dropTarget, setDropTarget] = useState<HTMLElement | null>(null);
+	const attachPanel = useCallback((node: HTMLDivElement | null) => {
+		panelRef.current = node;
+		setDropTarget(node);
+	}, []);
 	const dockRef = useComposerDock();
 	const [searchOpen, setSearchOpen] = useState(false);
 
@@ -358,7 +394,7 @@ export function ConversationPanel({
 			<MessageActionsProvider value={actions}>
 				<ChatAppearanceProvider currentUserID={currentUserID} userIDs={appearanceUserIDs}>
 					<div
-						ref={setDropTarget}
+						ref={attachPanel}
 						data-chat-panel=""
 						className="relative flex h-full min-h-0 flex-1 flex-col [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]"
 					>
@@ -370,6 +406,16 @@ export function ConversationPanel({
 							onBack={onBack}
 							showDetails={showDetails}
 							onToggleDetails={onToggleDetails}
+							pinned={
+								<PinnedBar
+									key={conversation.id}
+									pins={pins}
+									scrollRef={scroll.scrollContainerRef}
+									nodeOf={nodeOf}
+									onJump={scroll.jumpTo}
+									onUnpin={unpin}
+								/>
+							}
 							searchOpen={searchOpen}
 							syncing={messagesFetching && !isFetchingNextPage}
 							onToggleSearch={() => setSearchOpen((open) => !open)}
@@ -379,7 +425,7 @@ export function ConversationPanel({
 									hasNextPage={hasNextPage}
 									loading={isFetchingNextPage}
 									onLoadMore={() => void fetchNextPage()}
-									onSelect={setPendingFocusID}
+									onSelect={scroll.jumpTo}
 									onClose={() => setSearchOpen(false)}
 								/>
 							}
@@ -514,6 +560,14 @@ export function ConversationPanel({
 								/>
 							)}
 						</AnimatePresence>
+						<span
+							ref={flyingPin}
+							hidden
+							aria-hidden="true"
+							className="pointer-events-none absolute top-0 left-0 z-40 text-primary"
+						>
+							<Pin className="size-5" />
+						</span>
 						<ChatMediaLightboxes ref={lightboxesRef} />
 						{forwarding && (
 							<ForwardDialog

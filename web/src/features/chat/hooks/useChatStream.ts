@@ -223,6 +223,15 @@ export const useChatStream = () => {
 					}
 					return;
 				}
+				if (payload.type === "pins.updated") {
+					const { conversation_id } = payload.data;
+					if (typeof conversation_id === "string") {
+						void queryClient.invalidateQueries({
+							queryKey: chatKeys.pins(conversation_id),
+						});
+					}
+					return;
+				}
 				const conversationID = payload.data.conversation_id;
 				const messageID = payload.data.message_id;
 				const botReply = parseBotReply(payload.data.bot_reply);

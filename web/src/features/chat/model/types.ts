@@ -2,6 +2,14 @@ import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 import type { CardPerson, CardState } from "@violetjs/kizuna";
 
+/** 会话里的一条置顶消息。 */
+export interface MessagePin {
+	message: ChatMessage;
+	/** 置顶的人；账号注销后省略。 */
+	pinned_by?: ChatUser;
+	pinned_at: string;
+}
+
 /** 私聊、私有房间、公开频道与只有自己的收藏；频道无需邀请即可加入。 */
 export type ConversationKind = "direct" | "room" | "channel" | "saved";
 export type MessageType =
@@ -301,6 +309,7 @@ export interface ChatEvent {
 		| "conversation.created"
 		| "member.changed"
 		| "message.deleted"
+		| "pins.updated"
 		| "message.reaction.updated"
 		| "read.advanced"
 		| "typing.updated"

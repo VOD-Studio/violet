@@ -7,6 +7,8 @@ import {
 	Forward,
 	type LucideIcon,
 	Pencil,
+	Pin,
+	PinOff,
 	Reply,
 	Smile,
 	Star,
@@ -33,7 +35,7 @@ import {
 	type MessageMenuPosition,
 	placeMessageMenu,
 } from "../lib/message-menu-position";
-import { canForward, emojiToSave } from "../lib/message-tools";
+import { canForward, emojiToSave, isSettled } from "../lib/message-tools";
 import type { ChatMessage } from "../model/types";
 import { MessageReactionTray } from "./MessageReactionTray";
 import { MessageReadLabel } from "./MessageReaders";
@@ -440,6 +442,14 @@ export function MessageMenu({
 							onSelect={() => run(() => actions.forward(message))}
 						>
 							转发
+						</MenuItem>
+					)}
+					{actions?.togglePin && isSettled(message) && (
+						<MenuItem
+							icon={actions.pinnedIDs.has(message.id) ? PinOff : Pin}
+							onSelect={() => run(() => actions.togglePin?.(message))}
+						>
+							{actions.pinnedIDs.has(message.id) ? "取消置顶" : "置顶"}
 						</MenuItem>
 					)}
 					{actions?.collect && canForward(message) && (

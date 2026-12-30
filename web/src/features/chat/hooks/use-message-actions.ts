@@ -5,6 +5,9 @@ import type { ChatMessage } from "../model/types";
 export interface MessageActions {
 	forward: (message: ChatMessage) => void;
 	collect?: (message: ChatMessage) => void;
+	/** 置顶或取消置顶，没有权限时省略。 */
+	togglePin?: (message: ChatMessage) => void;
+	pinnedIDs: ReadonlySet<string>;
 }
 
 const MessageActionsContext = createContext<MessageActions | null>(null);

@@ -1,17 +1,42 @@
 import { emojiOnlyTokens } from "@shared/ui/emoji-text";
-import type { ChatConversation, ChatMessage } from "../model/types";
+import type { ChatConversation, ChatMessage, MemberRole } from "../model/types";
 import { isBotReplyActive } from "./bot-process";
+import { isGroupKind } from "./conversation";
+
+/** 服务端已经有的、写完了的消息，可以拿来置顶或转存。 */
+export function isSettled(message: ChatMessage): boolean {
+	return (
+		message.type !== "system" &&
+		!message.is_deleted &&
+		!message.id.startsWith("local:") &&
+		!isBotReplyActive(message.bot_reply)
+	);
+}
 
 /** 能不能发到别的会话：投票、卡片、别的站点的图片和文件，以及还没写完的回复都不行。 */
 export function canForward(message: ChatMessage): boolean {
 	return (
-		message.type !== "system" &&
-		!message.is_deleted &&
+		isSettled(message) &&
 		!message.poll &&
 		!message.card &&
-		!isBotReplyActive(message.bot_reply) &&
 		!(message.sender.federation_id && message.media?.length)
 	);
+}
+
+/**
+ * 能不能置顶消息：私聊和收藏里都能，群里归房主和房管，频道还归管理员。
+ *
+ * @param canManageChannel - 持有 chat:manage。
+ */
+export function canPinMessages(
+	conversation: ChatConversation,
+	role: MemberRole | undefined,
+	canManageChannel: boolean,
+): boolean {
+	if (conversation.archived_at || conversation.federation?.read_only) return false;
+	if (!isGroupKind(conversation.kind)) return true;
+	if (conversation.kind === "channel" && canManageChannel) return true;
+	return role === "owner" || role === "admin";
 }
 
 /** 现在不能往这个会话发消息的原因，能发时没有。 */

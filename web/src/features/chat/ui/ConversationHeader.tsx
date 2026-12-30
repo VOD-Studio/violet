@@ -15,6 +15,8 @@ interface ConversationHeaderProps {
 	onBack: () => void;
 	showDetails: boolean;
 	onToggleDetails: () => void;
+	/** 标题和按钮之间的置顶条。 */
+	pinned?: ReactNode;
 	searchOpen: boolean;
 	searchContent: ReactNode;
 	onToggleSearch: () => void;
@@ -31,6 +33,7 @@ export function ConversationHeader({
 	onBack,
 	showDetails,
 	onToggleDetails,
+	pinned,
 	searchOpen,
 	searchContent,
 	onToggleSearch,
@@ -56,7 +59,7 @@ export function ConversationHeader({
 			>
 				<ArrowLeft className="size-5.5" />
 			</WaterButton>
-			<div className="relative flex min-w-0 flex-1 items-center gap-3">
+			<div className="relative flex min-w-32 flex-1 items-center gap-3">
 				<div className="shrink-0">
 					<ConversationAvatar
 						conversation={conversation}
@@ -89,9 +92,11 @@ export function ConversationHeader({
 					onClick={onToggleDetails}
 				/>
 			</div>
+			{pinned}
 			<WaterButton
 				ref={searchButton}
 				iconOnly
+				data-pin-fallback=""
 				aria-label="搜索消息"
 				aria-expanded={searchOpen}
 				className="[--v-water-button-hover:color-mix(in_oklab,var(--card)_60%,transparent)]"
