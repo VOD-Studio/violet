@@ -16,7 +16,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useChatAlertStore } from "../model/chat-alert-store";
 import {
@@ -62,21 +62,60 @@ import {
 	setMemberSilenced,
 	updateChatSettings,
 } from "./client";
-import { chatKeys } from "./keys";
+import { chatKeys, chatQueryMeta } from "./keys";
 
 /** 实时 SSE 直接把新消息写入缓存，30 秒内切换会话无需重复回查全页。 */
 const CHAT_LIVE_STALE_TIME = 30_000;
 
+/** 最近的会话。页头也用它，所以只取第一页；实时事件直接写进这份缓存。 */
 export const useChatConversations = (enabled = true) =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.conversations(),
 		queryFn: ({ signal }) => fetchChatConversations(undefined, 20, signal),
 		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled,
 	});
 
+/**
+ * 全部会话，给要按未读和类型筛选的列表用。
+ *
+ * @remarks 状态与重取都是第一页的：第一页先显示，其余在后台逐页取齐，某一页取不到时留下已取到的。
+ */
+export const useAllChatConversations = () => {
+	const recent = useChatConversations();
+	const all = useInfiniteQuery({
+		meta: chatQueryMeta,
+		queryKey: chatKeys.allConversations(),
+		queryFn: ({ pageParam, signal }) =>
+			fetchChatConversations(pageParam || undefined, 50, signal),
+		initialPageParam: "",
+		getNextPageParam: ({ pagination }) =>
+			pagination.has_more ? (pagination.next_cursor ?? undefined) : undefined,
+		staleTime: CHAT_LIVE_STALE_TIME,
+		enabled: recent.data?.pagination.has_more === true,
+	});
+	const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = all;
+	useEffect(() => {
+		if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
+	}, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
+	const conversations = useMemo(() => {
+		if (!recent.data) return undefined;
+		// 第一页有实时更新，同一个会话以它为准；翻页途中挪动过的会话也可能取到两次
+		const merged = new Map(recent.data.data.map((item) => [item.id, item]));
+		if (recent.data.pagination.has_more) {
+			for (const item of all.data?.pages.flatMap((page) => page.data) ?? []) {
+				if (!merged.has(item.id)) merged.set(item.id, item);
+			}
+		}
+		return [...merged.values()];
+	}, [recent.data, all.data]);
+	return { ...recent, data: conversations };
+};
+
 export const useChatContacts = (query: string, enabled = true) =>
 	useInfiniteQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.contacts(query),
 		queryFn: ({ pageParam }) => fetchChatContacts(query, pageParam),
 		initialPageParam: "",
@@ -87,6 +126,7 @@ export const useChatContacts = (query: string, enabled = true) =>
 
 export const useChatConversation = (id: string | null) =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: id ? chatKeys.conversation(id) : chatKeys.root,
 		queryFn: ({ signal }) => fetchChatConversation(id as string, signal),
 		staleTime: CHAT_LIVE_STALE_TIME,
@@ -95,6 +135,7 @@ export const useChatConversation = (id: string | null) =>
 
 export const useChatMembers = (id: string | null) =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: id ? chatKeys.members(id) : chatKeys.root,
 		queryFn: () => fetchChatMembers(id as string),
 		staleTime: CHAT_LIVE_STALE_TIME,
@@ -104,6 +145,7 @@ export const useChatMembers = (id: string | null) =>
 /** 会话里机器人接受的命令。插件启停不推送事件，隔一分钟重新读取。 */
 export const useChatBotCommands = (id: string, enabled: boolean) =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.commands(id),
 		queryFn: () => fetchChatBotCommands(id),
 		staleTime: 60_000,
@@ -149,6 +191,7 @@ function preserveNewerBotReplies(
 export const useChatMessages = (id: string | null) => {
 	const qc = useQueryClient();
 	const query = useInfiniteQuery({
+		meta: chatQueryMeta,
 		queryKey: id ? chatKeys.messages(id) : chatKeys.root,
 		queryFn: async ({ pageParam, signal }) => {
 			const page = await fetchChatMessages(id as string, pageParam || undefined, 50, signal);
@@ -168,6 +211,7 @@ export const useChatMessages = (id: string | null) => {
 /** 悬停、聚焦或按下会话项时预取消息与成员，切换会话时零等待渲染。 */
 export function prefetchChatConversation(qc: QueryClient, id: string) {
 	void qc.prefetchInfiniteQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.messages(id),
 		queryFn: async ({ pageParam, signal }) => {
 			const page = await fetchChatMessages(id, pageParam || undefined, 50, signal);
@@ -177,6 +221,7 @@ export function prefetchChatConversation(qc: QueryClient, id: string) {
 		staleTime: CHAT_LIVE_STALE_TIME,
 	});
 	void qc.prefetchQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.members(id),
 		queryFn: () => fetchChatMembers(id),
 		staleTime: CHAT_LIVE_STALE_TIME,
@@ -189,6 +234,7 @@ export function prefetchChatConversation(qc: QueryClient, id: string) {
  */
 export const useChatMessageReaders = (conversationID: string, messageID: string, enabled = false) =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.messageReaders(conversationID, messageID),
 		queryFn: () => fetchChatMessageReaders(conversationID, messageID),
 		enabled,
@@ -196,6 +242,7 @@ export const useChatMessageReaders = (conversationID: string, messageID: string,
 
 export const useChatUnreadCount = (enabled = true) => {
 	const query = useQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.unreadCount(),
 		queryFn: ({ signal }) => fetchChatUnreadCount(signal),
 		refetchInterval: 60_000,
@@ -210,6 +257,7 @@ export const useChatUnreadCount = (enabled = true) => {
 
 export const useChatUser = (username: string) =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.user(username),
 		queryFn: () => fetchChatUser(username),
 		enabled: username.trim().length >= 3,
@@ -717,7 +765,11 @@ export const useMarkChatRead = () => {
 };
 
 export const useChatPushConfig = () =>
-	useQuery({ queryKey: chatKeys.pushConfig(), queryFn: () => fetchChatPushConfig() });
+	useQuery({
+		meta: chatQueryMeta,
+		queryKey: chatKeys.pushConfig(),
+		queryFn: () => fetchChatPushConfig(),
+	});
 
 export const useSaveChatPushSubscription = () =>
 	useMutation({ mutationFn: (input: PushSubscriptionInput) => saveChatPushSubscription(input) });
@@ -764,6 +816,7 @@ function captureMessageReaction(
 
 export const useChatSettings = () =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.settings(),
 		queryFn: fetchChatSettings,
 		staleTime: 5 * 60_000,

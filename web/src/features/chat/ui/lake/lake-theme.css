@@ -1,0 +1,225 @@
+/*
+ * 聊天的「湖面」配色。站点主题的语义 token 在 .chat-lake 里重新绑定，
+ * 聊天内的现有组件不用改就跟着换色；挂到 body 的弹层要自己带上这个类。
+ */
+@font-face {
+	font-family: "Figtree Variable";
+	font-style: normal;
+	font-display: swap;
+	font-weight: 300 900;
+	src: url("@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2") format("woff2");
+}
+
+/* 外观设置的弹层不在 .chat-lake 里，背景小样也要拿到底色。 */
+.chat-lake,
+.chat-lake-scene {
+	--lake: #e0ecf1;
+}
+
+.dark .chat-lake,
+.dark .chat-lake-scene {
+	--lake: #0b2029;
+}
+
+/* 湖面比别的背景深一点，叠在上面的灰字也要跟着深。 */
+.chat-lake[data-scene="lake"],
+.chat-lake-scene-lake {
+	--lake: #cfe6ef;
+}
+
+.dark .chat-lake[data-scene="lake"],
+.dark .chat-lake-scene-lake {
+	--lake: #0a212b;
+}
+
+.chat-lake {
+	--lake-sheet: #fff;
+	--lake-pop: #fff;
+	--lake-soft: #eaf3f7;
+	--lake-soft-strong: #dbeaf1;
+	--lake-ink: #0c2530;
+	--lake-ink-soft: #48636f;
+	--lake-bubble: #fff;
+	--lake-bubble-soft: #e9f3f7;
+	--lake-mine-from: #0c7593;
+	--lake-mine-to: #0a568f;
+	--lake-mine-ink: #fff;
+	--lake-mine-ink-soft: #d9eef6;
+	--lake-mine-soft: #ffffff26;
+	--lake-deep: #0b6c8c;
+	--lake-on-deep: #fff;
+	--lake-coral: #d43f29;
+	--lake-on-coral: #fff;
+	--lake-online: #26a77a;
+	--lake-shade: #0c253024;
+	--lake-ring: #7fb6c9;
+	--lake-name-0: #0b6c8c;
+	--lake-name-1: #3c7038;
+	--lake-name-2: #ad461f;
+	--lake-name-3: #7e5a08;
+
+	--font-sans:
+		"Figtree Variable", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC",
+		system-ui, sans-serif;
+	--background: var(--lake);
+	--foreground: var(--lake-ink);
+	--card: var(--lake-sheet);
+	--card-foreground: var(--lake-ink);
+	--popover: var(--lake-pop);
+	--popover-foreground: var(--lake-ink);
+	--primary: var(--lake-deep);
+	--primary-hover: color-mix(in oklab, var(--lake-deep) 88%, var(--lake-ink));
+	--primary-foreground: var(--lake-on-deep);
+	--primary-text: var(--lake-deep);
+	--secondary: var(--lake-soft);
+	--secondary-foreground: var(--lake-ink);
+	--muted: var(--lake-soft);
+	--muted-foreground: var(--lake-ink-soft);
+	--accent: var(--lake-soft);
+	--accent-foreground: var(--lake-ink);
+	--link: var(--lake-deep);
+	--link-hover: var(--lake-deep);
+	--selected: var(--lake-soft-strong);
+	--selected-hover: var(--lake-soft-strong);
+	--selected-foreground: var(--lake-deep);
+	--progress: var(--lake-deep);
+	--decoration: var(--lake-deep);
+	--decoration-hover: var(--lake-deep);
+	--decoration-muted: var(--lake-soft-strong);
+	--decoration-foreground: var(--lake-on-deep);
+	--destructive: var(--lake-coral);
+	--destructive-hover: color-mix(in oklab, var(--lake-coral) 88%, var(--lake-ink));
+	--destructive-text: var(--lake-coral);
+	--destructive-foreground: var(--lake-on-coral);
+	--border: var(--lake-soft-strong);
+	--input: var(--lake-soft-strong);
+	--ring: var(--lake-deep);
+	--edge-hairline: var(--lake-soft-strong);
+	--rule2: var(--lake-soft-strong);
+	--sheet-border: transparent;
+	--ol: transparent;
+	--sheet-translucent: color-mix(in oklab, var(--lake-sheet) 90%, transparent);
+	--surface-glass: var(--sheet-translucent);
+	--shadow-soft: 0 4px 24px var(--lake-shade);
+
+	color: var(--foreground);
+	font-family: var(--font-sans);
+}
+
+.chat-lake[data-scene="lake"] {
+	--lake-ink-soft: #3f5966;
+}
+
+.dark .chat-lake,
+.dark .chat-lake[data-scene="lake"] {
+	--lake-sheet: #123340;
+	--lake-pop: #275566;
+	--lake-soft: #1b4150;
+	--lake-soft-strong: #24505f;
+	--lake-ink: #e8f4f8;
+	--lake-ink-soft: #a3bfca;
+	--lake-bubble: #1a414f;
+	--lake-bubble-soft: #265261;
+	--lake-mine-from: #127a98;
+	--lake-mine-to: #0d5f98;
+	--lake-mine-soft: #ffffff24;
+	--lake-deep: #5cc4e0;
+	--lake-on-deep: #04222d;
+	--lake-coral: #ff806b;
+	--lake-on-coral: #2b0903;
+	--lake-shade: #00000059;
+	--lake-ring: #5ca9be;
+	--lake-name-0: #6ccbe4;
+	--lake-name-1: #9bd08c;
+	--lake-name-2: #ffa583;
+	--lake-name-3: #ebc46b;
+}
+
+/* 背景铺满并贴住右上角，字压在留白的左下，不随滚动重绘。 */
+.chat-lake-scene {
+	background-color: var(--lake);
+	background-position: right top;
+	background-size: cover;
+}
+
+/* 湖面由画布画出来；画布还没好或用不了时垫一张静止的水线。 */
+.chat-lake-scene-lake {
+	background-image: url("./bg-lake-light.svg"), linear-gradient(#daedf3, #bcdce8);
+	background-position:
+		0 100%,
+		0 0;
+	background-repeat: repeat, no-repeat;
+	background-size:
+		auto,
+		100% 100%;
+}
+
+.dark .chat-lake-scene-lake {
+	background-image: url("./bg-lake-dark.svg"), linear-gradient(#0c2833, #06161e);
+}
+
+.chat-lake-scene-lake[data-live] {
+	background-image: linear-gradient(#daedf3, #bcdce8);
+	background-size: 100% 100%;
+}
+
+.dark .chat-lake-scene-lake[data-live] {
+	background-image: linear-gradient(#0c2833, #06161e);
+}
+
+.chat-lake-canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.chat-lake-scene-ink {
+	background-image: url("./bg-ink-light.webp");
+}
+
+.chat-lake-scene-light {
+	background-image: url("./bg-light-light.webp");
+}
+
+.chat-lake-scene-drops {
+	background-image: url("./bg-drops-light.webp");
+}
+
+.dark .chat-lake-scene-ink {
+	background-image: url("./bg-ink-dark.webp");
+}
+
+.dark .chat-lake-scene-light {
+	background-image: url("./bg-light-dark.webp");
+}
+
+.dark .chat-lake-scene-drops {
+	background-image: url("./bg-drops-dark.webp");
+}
+
+/* 画不出动画时，让静止图极慢地飘。湖面的静止图是平铺的水线，不飘。 */
+@media (prefers-reduced-motion: no-preference) {
+	.chat-lake-scene[data-flat]:not(.chat-lake-scene-lake, .chat-lake-scene-plain) {
+		animation: chat-lake-drift 52s ease-in-out infinite alternate;
+	}
+
+	@keyframes chat-lake-drift {
+		from {
+			transform: scale(1.03);
+		}
+		to {
+			transform: translate(-26px, 14px) scale(1.06);
+		}
+	}
+}
+
+/* 不支持 WebGL 时代替水波的一圈光，只动 transform 和 opacity。 */
+.chat-lake-ring {
+	position: absolute;
+	border-radius: 50%;
+	background: radial-gradient(closest-side, transparent 52%, var(--lake-ring) 84%, transparent);
+	pointer-events: none;
+	will-change: transform, opacity;
+}

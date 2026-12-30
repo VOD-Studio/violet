@@ -22,9 +22,9 @@ const geometry = (bubble: Locator) =>
 const settingsGap = async (workspace: Locator) => {
 	const heading = await workspace.getByRole("heading", { name: /^我的气泡/ }).boundingBox();
 	const background = await workspace
-		.getByRole("radio", { name: "纯色", exact: true })
+		.getByRole("radio", { name: "素面", exact: true })
 		.boundingBox();
-	if (!heading || !background) throw new Error("缺少气泡标题或纯色背景选项");
+	if (!heading || !background) throw new Error("缺少气泡标题或素面背景选项");
 	return background.y - heading.y;
 };
 

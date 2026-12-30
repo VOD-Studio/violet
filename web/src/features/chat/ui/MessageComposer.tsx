@@ -101,9 +101,9 @@ export function MessageComposer({
 				event.stopPropagation();
 				composer.addFiles(files);
 			}}
-			className="flex max-h-[50%] min-h-0 shrink-0 flex-col border-t border-border bg-card px-(--chat-gutter) pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:pb-3"
+			className="flex max-h-[50%] min-h-0 shrink-0 flex-col px-(--chat-gutter) pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:pb-3"
 		>
-			<div className="relative flex min-h-0 w-full flex-col">
+			<div className="relative mx-auto flex min-h-0 w-full max-w-205 flex-col">
 				<div className="-m-1 min-h-0 overflow-y-auto p-1">
 					<ChatRichInput
 						inputClassName="min-h-10 py-2 text-[15px] leading-6"

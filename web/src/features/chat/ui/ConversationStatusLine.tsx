@@ -53,7 +53,7 @@ export function ConversationStatusLine({
 			<p
 				role="status"
 				aria-live="polite"
-				className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground"
+				className="flex items-center gap-1.5 text-sm/5 text-muted-foreground"
 			>
 				<Spinner size={16} aria-hidden="true" className="size-3 shrink-0" />
 				<span>连接中…</span>
@@ -66,7 +66,7 @@ export function ConversationStatusLine({
 			<p
 				role="status"
 				aria-live="polite"
-				className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground"
+				className="flex items-center gap-1.5 text-sm/5 text-muted-foreground"
 			>
 				<Spinner size={16} aria-hidden="true" className="size-3 shrink-0" />
 				<span>更新中…</span>
@@ -89,7 +89,7 @@ export function ConversationStatusLine({
 				role="status"
 				aria-live="polite"
 				aria-atomic="true"
-				className="truncate text-xs font-medium leading-4 text-primary"
+				className="truncate text-sm/5 font-medium text-primary"
 			>
 				{typingLabel}
 			</p>
@@ -121,5 +121,5 @@ export function ConversationStatusLine({
 	if (muted) {
 		parts.push("已静音");
 	}
-	return <p className="truncate text-xs leading-4 text-muted-foreground">{parts.join(" · ")}</p>;
+	return <p className="truncate text-sm/5 text-muted-foreground">{parts.join(" · ")}</p>;
 }

@@ -4,13 +4,14 @@ import { fetchOwnAppearance } from "../../api/appearance";
 import { useSaveChatAppearance } from "../../api/appearance-queries";
 import { appearanceErrorMessage, sameAppearance } from "../../lib/appearance";
 import type { ChatAppearanceState } from "../../model/appearance";
-import { useChatBackgroundStore } from "../../model/appearance-background";
+import { DEFAULT_CHAT_BACKGROUND, useChatBackgroundStore } from "../../model/appearance-background";
 import { EMPTY_APPEARANCE } from "../../model/appearance-catalog";
 import type { ChatUser } from "../../model/types";
 import { AppearanceBasics } from "./AppearanceBasics";
 import { AppearanceDecorations } from "./AppearanceDecorations";
 import styles from "./ChatAppearanceEditor.module.css";
 import { ChatAppearancePreview } from "./ChatAppearancePreview";
+import { useChatBackground } from "./useChatBackground";
 
 /** 每次打开使用已保存快照初始化;后台轮询不替换正在编辑的草稿。 */
 export interface ChatAppearanceEditorProps {
@@ -28,9 +29,7 @@ export function ChatAppearanceEditor({
 }: ChatAppearanceEditorProps) {
 	const [base, setBase] = useState(initial);
 	const [draft, setDraft] = useState(initial);
-	const savedBackground = useChatBackgroundStore(
-		(state) => state.backgrounds[user.id] ?? "paper",
-	);
+	const savedBackground = useChatBackground(user.id);
 	const setBackground = useChatBackgroundStore((state) => state.setBackground);
 	const [background, setDraftBackground] = useState(savedBackground);
 	const [error, setError] = useState("");
@@ -126,7 +125,7 @@ export function ChatAppearanceEditor({
 					disabled={busy}
 					onClick={() => {
 						setDraft({ ...EMPTY_APPEARANCE, badge_ids: [], revision: base.revision });
-						setDraftBackground("paper");
+						setDraftBackground(DEFAULT_CHAT_BACKGROUND);
 						setError("");
 					}}
 				>

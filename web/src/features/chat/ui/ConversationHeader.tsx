@@ -54,7 +54,7 @@ export function ConversationHeader({
 		wasSearching.current = searchOpen;
 	}, [searchOpen]);
 	return (
-		<header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 md:px-6">
+		<header className="flex h-16 shrink-0 items-center gap-3 px-3 md:h-21 md:ps-7 md:pe-5">
 			<Button
 				iconOnly
 				aria-label="返回会话列表"
@@ -93,7 +93,7 @@ export function ConversationHeader({
 						<h2
 							ref={headingRef}
 							tabIndex={-1}
-							className="truncate text-base font-semibold leading-snug text-foreground outline-none"
+							className="truncate text-lg leading-snug font-bold text-foreground outline-none"
 						>
 							{conversationLabel(conversation, currentUserID)}
 						</h2>
@@ -121,9 +121,8 @@ export function ConversationHeader({
 				iconOnly
 				aria-label={searchOpen ? "关闭消息搜索" : "搜索消息"}
 				aria-expanded={searchOpen}
-				className="shrink-0"
+				className="size-10.5 shrink-0 rounded-full hover:bg-card/60"
 				onClick={onToggleSearch}
-				size="md"
 				variant="ghost"
 			>
 				{searchOpen ? <X className="size-5" /> : <Search className="size-5" />}
@@ -133,9 +132,8 @@ export function ConversationHeader({
 				iconOnly
 				aria-label="打开会话详情"
 				aria-expanded={showDetails}
-				className="shrink-0"
+				className="size-10.5 shrink-0 rounded-full hover:bg-card/60"
 				onClick={onToggleDetails}
-				size="md"
 				variant="ghost"
 			>
 				<EllipsisVertical className="size-5" />
