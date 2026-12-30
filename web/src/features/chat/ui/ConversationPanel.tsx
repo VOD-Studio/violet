@@ -219,7 +219,8 @@ export function ConversationPanel({
 		historyLoaded: messagePages !== undefined,
 		unreadCount: conversation.unread_count,
 		unreadMentionCount: conversation.unread_mention_count,
-		active,
+		// 被移出后读到哪儿不再有人记
+		active: active && !conversation.removed,
 		showDetails,
 		hasNextPage,
 		isFetchingNextPage,
