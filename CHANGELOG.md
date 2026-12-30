@@ -21,7 +21,8 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 * **聊天:** 触屏左滑回复，键盘可以逐条选择消息、回复和回应 ([#1149](https://github.com/VOD-Studio/violet/pull/1149))
 * **聊天:** 重做输入栏和录音条，录音可以暂停、试听和接着录 ([#1150](https://github.com/VOD-Studio/violet/pull/1150))
 * **聊天:** 切换会话时录音留在原会话，回来可以继续录或发送 ([#1150](https://github.com/VOD-Studio/violet/pull/1150))
-* **聊天:** 一条消息里有三个以上链接时叠成一摞，可以左右翻看或铺开成列表 ([#1151](https://github.com/VOD-Studio/violet/pull/1151))
+* **聊天:** 被限时禁言时在输入栏位置写明原因，最后一天内逐秒倒数 ([#1150](https://github.com/VOD-Studio/violet/pull/1150))
+* **聊天:** 一条消息里有三个或更多链接时叠成一摞，可以左右翻看或铺开成列表 ([#1151](https://github.com/VOD-Studio/violet/pull/1151))
 * **聊天:** 灵伴的过程和正文放进同一个气泡，写完后过程收成一行，点开可看每一步 ([#1153](https://github.com/VOD-Studio/violet/pull/1153))
 * **看图:** 旋转后按新方向适配屏幕，上下拖动可关闭，新增还原、旋转和镜像快捷键 ([#1152](https://github.com/VOD-Studio/violet/pull/1152))
 
@@ -31,7 +32,6 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 * **聊天:** 退出登录后不再留下上一个账号的会话和消息缓存 ([#1145](https://github.com/VOD-Studio/violet/pull/1145))
 * **聊天:** 网络较慢或消息很多时，不再漏掉编辑、删除和已读更新 ([#1147](https://github.com/VOD-Studio/violet/pull/1147))
 * **聊天:** 回应更新时对话不再重复滚到底部 ([#1148](https://github.com/VOD-Studio/violet/pull/1148))
-* **聊天:** 限时禁言进入最后一天时开始逐秒倒数 ([#1151](https://github.com/VOD-Studio/violet/pull/1151))
 
 ## [2.34.57](https://github.com/VOD-Studio/violet/compare/v2.34.56...v2.34.57) (2026-12-30)
 
