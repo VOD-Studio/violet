@@ -526,6 +526,7 @@ export const MessageBubble = memo(function MessageBubble({
 							<BotReplyMessage
 								message={message}
 								viewerID={currentUserID}
+								direct={conversationKind === "direct"}
 								emote={mergedEmote}
 								onImage={onImage}
 								replyPreview={reply}

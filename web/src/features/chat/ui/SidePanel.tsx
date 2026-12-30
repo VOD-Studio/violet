@@ -82,7 +82,7 @@ export function SidePanel({ title, half = false, className, children, onClose }:
 				<h2
 					ref={headingRef}
 					tabIndex={-1}
-					className="flex-1 text-lg font-bold outline-none"
+					className="min-w-0 flex-1 truncate text-lg font-bold outline-none"
 				>
 					{title}
 				</h2>

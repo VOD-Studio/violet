@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { compareMessageOrder, updateMessage } from "../model/message-cache";
-import type { ChatMessage, MessagePin } from "../model/types";
+import type { BotDecision, ChatMessage, MessagePin } from "../model/types";
 import { chatKeys, chatQueryMeta } from "./keys";
 
 const messagePath = (message: Pick<ChatMessage, "id" | "conversation_id">) =>
@@ -169,4 +169,21 @@ export const useClosePoll = (message: ChatMessage) =>
 	useMutation({
 		mutationFn: () => apiPost<null>(`${messagePath(message)}/close-poll`),
 		onError: (error) => toast.error("没结束成", { description: error.message }),
+	});
+
+/** 让灵伴停下正在写的回复，结果由回复的更新送达。 */
+export const useStopBotReply = (message: ChatMessage) =>
+	useMutation({
+		mutationFn: () => apiPost<null>(`${messagePath(message)}/stop`),
+		onError: (error) => toast.error("没停下来", { description: error.message }),
+	});
+
+/** 决定灵伴等着同意的一件事。 */
+export const useDecideBotApproval = (message: ChatMessage, approvalID: string) =>
+	useMutation({
+		mutationFn: (decision: BotDecision) =>
+			apiPost<null>(`${messagePath(message)}/approvals/${encodeURIComponent(approvalID)}`, {
+				decision,
+			}),
+		onError: (error) => toast.error("没送到", { description: error.message }),
 	});

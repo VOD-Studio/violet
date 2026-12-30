@@ -1,11 +1,17 @@
-import { iconProps } from "@violet/ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { iconProps, WaterButton } from "@violet/ui";
 import { cn } from "cn";
-import { CircleAlert } from "lucide-react";
+import { CircleStop, type LucideIcon, WifiOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { chatKeys } from "../api/keys";
+import { useMessageActions, useMessageAnswer } from "../hooks/use-message-actions";
 import { useStreamedText } from "../hooks/use-streamed-text";
 import { botSteps, isBotReplyActive } from "../lib/bot-process";
 import { isMessageJustArrived } from "../model/chat-live-replies";
 import type { BotReply, ChatMessage } from "../model/types";
+import { AgentApproval } from "./agent/AgentApproval";
+import { AgentChoices } from "./agent/AgentChoices";
+import { ChangedFiles } from "./agent/ChangedFiles";
 import { BotProcess, BotSourceStack } from "./BotProcess";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
 import { LakeBubble, type LakeBubbleProps } from "./lake/LakeBubble";
@@ -73,10 +79,60 @@ function useStalled(reply: BotReply | undefined, active: boolean): boolean {
 	return stalled;
 }
 
+interface EndingProps {
+	icon: LucideIcon;
+	/** 出了问题，图标用警示色。 */
+	bad?: boolean;
+	text: string;
+	action?: { label: string; onClick: () => void };
+}
+
+/** 没有写完时结尾的一条：为什么停在这里，以及接下来能做什么。 */
+function Ending({ icon: Icon, bad = false, text, action }: EndingProps) {
+	return (
+		<div className="flex min-h-11.5 items-center gap-2.5 rounded-[17px] bg-(--chat-quote,var(--secondary)) py-1.25 ps-3.25 pe-1.25 text-sm">
+			<Icon
+				{...iconProps(
+					18,
+					cn("shrink-0", bad ? "text-destructive" : "text-muted-foreground"),
+				)}
+				aria-hidden
+			/>
+			<span role="status" className="min-w-0 flex-1 leading-[1.4] wrap-anywhere">
+				{text}
+			</span>
+			{action && (
+				<WaterButton size="sm" variant="soft" onClick={action.onClick}>
+					{action.label}
+				</WaterButton>
+			)}
+		</div>
+	);
+}
+
+/** 太久没有更新，重新取一次。 */
+function CutOff({ conversationID }: { conversationID: string }) {
+	const qc = useQueryClient();
+	return (
+		<Ending
+			icon={WifiOff}
+			bad
+			text="中间断线了，后面没收到"
+			action={{
+				label: "接着收",
+				onClick: () =>
+					void qc.invalidateQueries({ queryKey: chatKeys.messages(conversationID) }),
+			}}
+		/>
+	);
+}
+
 /** 自动账号文字消息的内容与气泡外观。 */
 export interface BotReplyMessageProps extends Pick<LakeBubbleProps, "themeId" | "first" | "tail"> {
 	message: ChatMessage;
 	viewerID: string;
+	/** 私聊里不引用对方的话，也是在回应对方。 */
+	direct?: boolean;
 	emote?: ChatMessage["custom_emote"];
 	onImage?: ChatMessageContentProps["onImage"];
 	replyPreview?: ReactNode;
@@ -90,6 +146,7 @@ export interface BotReplyMessageProps extends Pick<LakeBubbleProps, "themeId" | 
 export function BotReplyMessage({
 	message,
 	viewerID,
+	direct = false,
 	emote,
 	onImage,
 	replyPreview,
@@ -104,27 +161,37 @@ export function BotReplyMessage({
 	const steps = botSteps(reply, live);
 	const [fromStart] = useState(() => isMessageJustArrived(message.id));
 	const { text, fade, writing } = useStreamedText(message.content ?? "", live, fromStart);
-	const unfinished = reply?.status === "failed" || stalled;
-	const showProcess = steps.length > 0 || (live && !message.content);
+	const failed = reply?.status === "failed";
+	const unfinished = failed || stalled;
+	const showProcess = steps.length > 0 || live;
+	const actions = useMessageActions();
+	const answered = useMessageAnswer(message.id);
+	// 它在回应自己
+	const mine = direct || message.reply_to?.sender.id === viewerID;
+	const canStop = live && Boolean(reply?.stoppable) && (mine || Boolean(actions?.canStopAny));
+	const answer = mine && actions?.answer;
+	const say = (text: string) =>
+		answer ? { label: text, onClick: () => answer(message, text) } : undefined;
 	const process = (
 		<ProcessPresence visible={showProcess}>
 			<BotProcess
+				message={message}
 				steps={steps}
 				live={live}
-				expandThinking={reply?.thinking_default_expanded}
 				// 刚开始时后端省略正文
 				writing={Boolean(message.content)}
+				canStop={canStop}
 			/>
 		</ProcessPresence>
 	);
-	const ending = unfinished ? (
-		<span className="flex min-h-10.5 items-center gap-2.5 rounded-[17px] bg-(--chat-quote,var(--secondary)) px-3.5 text-sm">
-			<CircleAlert {...iconProps(16, "shrink-0 text-destructive")} aria-hidden />
-			没有写完
-		</span>
+	const ending = !unfinished ? undefined : failed && reply.stopped_by_user ? (
+		<Ending icon={CircleStop} text="停在这里了" action={say("接着做")} />
+	) : failed ? (
+		<Ending icon={X} bad text={reply.problem ?? "没有写完"} action={say("再试一次")} />
 	) : (
-		live && "正在回复"
+		<CutOff conversationID={message.conversation_id} />
 	);
+	const settled = !live && !writing;
 	return (
 		<div
 			data-testid="bot-reply"
@@ -156,10 +223,48 @@ export function BotReplyMessage({
 								/>
 							</div>
 						)}
-						{!live && !writing && message.content && <BotSourceStack steps={steps} />}
-						<div role="status" className={unfinished ? "not-first:mt-2" : "sr-only"}>
-							{ending}
-						</div>
+						{settled && reply?.choices && (
+							<AgentChoices
+								choices={reply.choices}
+								answered={answered}
+								onAnswer={answer ? (text) => answer(message, text) : undefined}
+							/>
+						)}
+						{live && reply?.approval && (
+							<AgentApproval
+								key={reply.approval.id}
+								message={message}
+								approval={reply.approval}
+								mine={mine}
+							/>
+						)}
+						{settled && message.content && (
+							<BotSourceStack
+								steps={steps}
+								onOpen={
+									actions
+										? () => actions.openWork(message, { tab: "sources" })
+										: undefined
+								}
+							/>
+						)}
+						{settled && (
+							<ChangedFiles
+								steps={steps}
+								onOpen={
+									actions
+										? () => actions.openWork(message, { tab: "files" })
+										: undefined
+								}
+							/>
+						)}
+						{ending ? (
+							<div className="not-first:mt-2.5">{ending}</div>
+						) : (
+							<div role="status" className="sr-only">
+								{live && "正在回复"}
+							</div>
+						)}
 					</div>
 				</LakeBubble>
 			)}

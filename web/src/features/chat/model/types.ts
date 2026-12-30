@@ -63,6 +63,60 @@ export interface BotStepTask {
 	duration_ms?: number;
 }
 
+/** 计划里的一项，省略 status 表示还没开始。 */
+export interface BotPlanItem {
+	title: string;
+	status?: BotStepTask["status"];
+}
+
+/** 一步里改动的一个文件。 */
+export interface BotFileChange {
+	path: string;
+	added: number;
+	removed: number;
+	/** 每行以 +、- 或空格开头。 */
+	diff?: string;
+}
+
+/** 反问时可以直接选的一个答案，选中后作为普通消息发出。 */
+export interface BotChoice {
+	title: string;
+	detail?: string;
+}
+
+/** 要提出要求的人同意才会做的一件事。 */
+export interface BotApproval {
+	id: string;
+	title: string;
+	/** 会碰到什么、有什么影响。 */
+	detail?: string;
+	/** 将要执行的命令。 */
+	command?: string;
+	expires_at: string;
+}
+
+export type BotDecision = "once" | "always" | "reject";
+
+/** 推荐的一样东西，不认识的种类按 thing 显示。 */
+export interface BotPick {
+	kind: "place" | "song" | "video" | "page" | "thing";
+	title: string;
+	/** 一行补充，例如时长、价格。 */
+	note?: string;
+	/** 为什么挑它。 */
+	reason?: string;
+	url?: string;
+	/** 与 {@link BotPicks.compare} 一一对应。 */
+	values?: string[];
+}
+
+/** 一次推荐，开场白在正文里。 */
+export interface BotPicks {
+	/** 可以放在一起比的几项的名称。 */
+	compare?: string[];
+	items: BotPick[];
+}
+
 /** 生成过程中的一步：一段思考，或一次工具调用。 */
 export interface BotToolCall {
 	id?: string;
@@ -78,6 +132,12 @@ export interface BotToolCall {
 	sources?: BotSource[];
 	/** 分给几个帮手同时去做的事。 */
 	tasks?: BotStepTask[];
+	plan?: BotPlanItem[];
+	/** 命令输出的末尾。 */
+	output?: string;
+	/** 输出前面省略的行数。 */
+	omitted?: number;
+	files?: BotFileChange[];
 	status: "running" | "completed" | "failed";
 	/** 早先回复的参数与返回内容原文。 */
 	arguments?: string;
@@ -95,6 +155,19 @@ export interface BotReply {
 	thinking_default_expanded?: boolean;
 	revision: number;
 	updated_at: string;
+	model?: string;
+	tokens?: number;
+	/** 一共用了多久，毫秒。 */
+	duration_ms?: number;
+	/** 还在写，并且能让它停下。 */
+	stoppable?: boolean;
+	/** 没有写完时，表示是有人让它停下的。 */
+	stopped_by_user?: boolean;
+	/** 没有写完的原因。 */
+	problem?: string;
+	choices?: BotChoice[];
+	approval?: BotApproval;
+	picks?: BotPicks;
 	/** 每次快照都是完整累积列表，省略或空数组表示没有过程。 */
 	tool_calls?: BotToolCall[];
 }

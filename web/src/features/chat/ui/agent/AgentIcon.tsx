@@ -4,24 +4,27 @@ import {
 	Archive,
 	AudioLines,
 	BookOpen,
-	Bot,
 	ChartColumn,
-	CircleAlert,
+	Diff,
+	Droplet,
+	Droplets,
 	FileText,
 	Globe,
 	Image,
-	Lightbulb,
 	ListChecks,
+	ListTodo,
 	type LucideIcon,
 	MessagesSquare,
 	Music,
 	PenLine,
 	Search,
+	ShieldCheck,
+	Terminal,
 	Wrench,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
-	think: Lightbulb,
+	think: Droplet,
 	search: Search,
 	web: Globe,
 	read: BookOpen,
@@ -32,15 +35,18 @@ const ICONS: Record<string, LucideIcon> = {
 	time: AlarmClock,
 	usage: ChartColumn,
 	write: PenLine,
-	agent: Bot,
+	agent: Droplets,
 	image: Image,
 	music: Music,
 	voice: AudioLines,
-	failed: CircleAlert,
+	run: Terminal,
+	edit: Diff,
+	plan: ListTodo,
+	ask: ShieldCheck,
 };
 
 export interface AgentIconProps {
-	/** 步骤的图标名，或 `think`、`failed`；不认识的按普通工具显示。 */
+	/** 步骤的图标名，或 `think`；不认识的按普通工具显示。 */
 	name?: string;
 	/** 边长，像素。 */
 	size?: 14 | 16 | 20;

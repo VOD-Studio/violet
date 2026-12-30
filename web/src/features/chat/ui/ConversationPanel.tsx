@@ -19,8 +19,14 @@ import { ChatMotionProvider, useTimelineMotion } from "../hooks/use-chat-motion"
 import { useComposerDock } from "../hooks/use-composer-dock";
 import { useConversationPins } from "../hooks/use-conversation-pins";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
-import { type MessageActions, MessageActionsProvider } from "../hooks/use-message-actions";
+import {
+	type BotWorkPlace,
+	type MessageActions,
+	MessageActionsProvider,
+	MessageAnswersProvider,
+} from "../hooks/use-message-actions";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
+import { useSendAnswer } from "../hooks/use-send-answer";
 import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel, isGroupKind } from "../lib/conversation";
@@ -32,6 +38,7 @@ import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import { rememberRemoved } from "../model/removed-messages";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
+import { BotWorkPanel } from "./BotWorkPanel";
 import { ChatMediaLightboxes, type ChatMediaLightboxesHandle } from "./ChatMediaLightboxes";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
 import { ComposerGate, SilenceCountdown } from "./ComposerGate";
@@ -324,14 +331,32 @@ export function ConversationPanel({
 		canPin: canManageMessages,
 		fly: flyToBar,
 	});
+	const [work, setWork] = useState<{ messageID: string; at?: BotWorkPlace } | null>(null);
+	const workMessage = work && messages.find(({ id }) => id === work.messageID);
+	const sendAnswer = useSendAnswer(conversation.id, currentMember?.user);
+	const answer = readOnly || silenced ? undefined : sendAnswer;
+	const answers = useMemo(
+		() =>
+			new Map(
+				messages.flatMap(({ reply_to, sender, content }) =>
+					reply_to && sender.id === currentUserID && content
+						? [[reply_to.id, content] as const]
+						: [],
+				),
+			),
+		[messages, currentUserID],
+	);
 	const actions = useMemo<MessageActions>(
 		() => ({
 			forward: (message, beside) => setForwarding({ message, beside }),
 			collect: saved ? undefined : (message) => collect(message),
 			togglePin,
 			pinnedIDs,
+			answer,
+			canStopAny: canManageMessages && conversation.kind !== "direct",
+			openWork: (message, at) => setWork({ messageID: message.id, at }),
 		}),
-		[saved, collect, togglePin, pinnedIDs],
+		[saved, collect, togglePin, pinnedIDs, answer, canManageMessages, conversation.kind],
 	);
 	const appendDraft = useAppendDraft(conversation.id);
 	const [drafted, setDrafted] = useState(0);
@@ -487,18 +512,22 @@ export function ConversationPanel({
 										currentUserID={currentUserID}
 										messages={serverMessages}
 									>
-										<ConversationTimeline
-											messages={messages}
-											currentUserID={currentUserID}
-											unreadDividerAfterID={scroll.unreadDividerAfterID}
-											registerNode={registerMessageNode}
-											onReedit={
-												readOnly || silenced ? undefined : handleReedit
-											}
-											renderMessage={(message, place) => (
-												<MessageBubble {...bubbleProps(message, place)} />
-											)}
-										/>
+										<MessageAnswersProvider value={answers}>
+											<ConversationTimeline
+												messages={messages}
+												currentUserID={currentUserID}
+												unreadDividerAfterID={scroll.unreadDividerAfterID}
+												registerNode={registerMessageNode}
+												onReedit={
+													readOnly || silenced ? undefined : handleReedit
+												}
+												renderMessage={(message, place) => (
+													<MessageBubble
+														{...bubbleProps(message, place)}
+													/>
+												)}
+											/>
+										</MessageAnswersProvider>
 									</MessageReadersProvider>
 								</ConversationMessageViewport>
 								{conversation.federation?.read_only ? (
@@ -569,6 +598,16 @@ export function ConversationPanel({
 									}
 									onImages={handleImages}
 									onVideo={handleVideo}
+								/>
+							)}
+						</AnimatePresence>
+						<AnimatePresence>
+							{work && workMessage && (
+								<BotWorkPanel
+									key={work.messageID}
+									message={workMessage}
+									at={work.at}
+									onClose={() => setWork(null)}
 								/>
 							)}
 						</AnimatePresence>

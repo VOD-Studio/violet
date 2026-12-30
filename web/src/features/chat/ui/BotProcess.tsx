@@ -1,44 +1,38 @@
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Square } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { useStopBotReply } from "../api/message-tools";
+import { useMessageActions } from "../hooks/use-message-actions";
 import {
 	allBotSources,
 	type BotStep,
 	botStepIcon,
 	botStepIcons,
+	botUsage,
 	focusedBotStep,
 	formatStepDuration,
 	runningBotStep,
 	sourceHost,
 	summarizeBotSteps,
 } from "../lib/bot-process";
+import type { ChatMessage } from "../model/types";
 import { AgentCrew } from "./agent/AgentCrew";
+import { AgentPlan } from "./agent/AgentPlan";
+import { MoreButton, TerminalBlock, TerminalLines } from "./agent/AgentTerminal";
 import { AgentTile } from "./agent/AgentTile";
 import { Elapsed, useElapsedSeconds } from "./agent/Elapsed";
+import { hasStepBody, StepBody } from "./agent/StepBody";
+import { Thought } from "./agent/Thought";
 import { WorkingDots } from "./agent/WorkingDots";
-import { BotSourceIcon, BotSourceList } from "./BotSources";
-import { ChatMessageContent } from "./ChatMessageContent";
+import { BotSourceIcon } from "./BotSources";
 
 /** 叠在一起的网站图标最多几个。 */
 const STACKED_ICONS = 4;
 /** 想得久了依次换的说法，每句显示 {@link PHRASE_SECONDS} 秒。 */
 const THINKING_PHRASES = ["正在想", "再想一想", "理一理思路", "换个角度看看"];
 const PHRASE_SECONDS = 8;
-
-/** 想的内容，按 Markdown 显示。里面的链接只是提到，不另外列出卡片。 */
-function Thought({ text, className }: { text: string; className?: string }) {
-	const body = useMemo(() => ({ links: [], linkOnly: false, displayContent: text }), [text]);
-	return (
-		<ChatMessageContent
-			content={text}
-			variant="bot"
-			separateLinkCards={body}
-			className={className}
-		/>
-	);
-}
 
 /**
  * 展开或收起的内容。
@@ -151,27 +145,111 @@ function ThinkingLabel() {
 	);
 }
 
-/** 正在做的那件事，换一件时只换图标和文字，用时一直往上走。 */
-function Working({ step }: { step?: BotStep }) {
+interface WorkingProps {
+	step?: BotStep;
+	/** 正文已经开始写。 */
+	writing: boolean;
+	/** 等着同意一件事。 */
+	waiting: boolean;
+	/** 能让它停下的那条回复，省略时没有停下按钮。 */
+	stoppable?: ChatMessage;
+}
+
+function StopButton({ message }: { message: ChatMessage }) {
+	const stop = useStopBotReply(message);
+	return (
+		<button
+			type="button"
+			aria-label="停下"
+			disabled={stop.isPending || stop.isSuccess}
+			onClick={() => stop.mutate()}
+			className="relative grid size-9 shrink-0 place-items-center rounded-full bg-(--chat-quote,var(--secondary)) transition-colors after:absolute after:-inset-1 enabled:hover:bg-selected enabled:hover:text-foreground disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-ring"
+		>
+			<Square {...iconProps(14, "size-2.5! fill-current")} aria-hidden />
+		</button>
+	);
+}
+
+/** 正在做的那件事，换一件时只换图标和文字，用时一直往上走，停下按钮始终是同一个。 */
+function Working({ step, writing, waiting, stoppable }: WorkingProps) {
+	const doing = waiting
+		? { key: "ask", icon: "ask", label: "等你点头" }
+		: step?.kind === "tool" || (step && !writing)
+			? {
+					key: step.key,
+					icon: botStepIcon(step),
+					label: step.kind === "tool" ? `正在${step.title}` : undefined,
+				}
+			: writing
+				? { key: "write", icon: "write", label: "正在写" }
+				: undefined;
 	return (
 		<div className={cn(ROW, "h-10.5 gap-2.5")}>
-			{step ? (
-				<AgentTile key={step.key} name={botStepIcon(step)} size="lg" running />
+			{doing ? (
+				<AgentTile key={doing.key} name={doing.icon} size="lg" running />
 			) : (
 				<WorkingDots />
 			)}
 			<span className="min-w-0 flex-1 text-[15px] leading-6 font-semibold text-foreground">
-				{step?.kind === "tool" ? (
-					<span key={step.key} className="ag-label block truncate">
-						正在{step.title}
+				{doing?.label ? (
+					<span key={doing.key} className="ag-label block truncate">
+						{doing.label}
 					</span>
 				) : (
 					<ThinkingLabel />
 				)}
 			</span>
 			<Elapsed className="text-[13px]" />
+			{stoppable && <StopButton message={stoppable} />}
 		</div>
 	);
+}
+
+/** 一屏放得下的几行：最新的贴着底边，上面淡出。 */
+function TerminalGlimpse({ children }: { children: ReactNode }) {
+	return (
+		<TerminalBlock className="relative flex h-full flex-col justify-end py-2.25 text-xs leading-[1.6]">
+			<div className="min-h-17 shrink-0">{children}</div>
+			<span
+				aria-hidden="true"
+				className="absolute inset-x-0 top-0 h-6.5 bg-linear-to-b from-[#0E2A35] from-30% to-transparent"
+			/>
+		</TerminalBlock>
+	);
+}
+
+/** 那一格里最多放得下几行，再多的不渲染。 */
+const GLIMPSE_LINES = 6;
+
+/** 正在改的文件，最后一个文件的最后几行。 */
+function DiffGlimpse({ step }: { step: BotStep }) {
+	const file = step.files[step.files.length - 1];
+	const lines = file.diff?.replace(/\n+$/, "").split("\n") ?? [];
+	return (
+		<TerminalGlimpse>
+			<p className="truncate text-[#8FB4C3]">{file.path}</p>
+			{lines.slice(-GLIMPSE_LINES).map((line, index) => (
+				<p
+					key={index}
+					className={cn(
+						"min-h-[1lh] truncate whitespace-pre",
+						line[0] === "+" && "text-[#9BD9A8]",
+						line[0] === "-" && "text-[#FF9C8A]",
+					)}
+				>
+					{line}
+				</p>
+			))}
+		</TerminalGlimpse>
+	);
+}
+
+/** 计划放不下时从正在做的前一项开始看。 */
+function PlanGlimpse({ step: { plan } }: { step: BotStep }) {
+	const shown = 4;
+	const at = plan.findIndex(({ status }) => status !== "completed");
+	const from = Math.max(0, Math.min((at < 0 ? plan.length : at) - 1, plan.length - shown));
+	return <AgentPlan dense plan={plan.slice(from, from + shown)} />;
 }
 
 /** 眼下这一步看得见的内容：想到哪了、在查什么、找到了哪些网站、谁在分头做。 */
@@ -190,6 +268,19 @@ function Glimpse({ step }: { step: BotStep }) {
 		);
 	}
 	if (step.tasks.length > 0) return <AgentCrew tasks={step.tasks} limit={3} />;
+	if (step.plan.length > 0) return <PlanGlimpse step={step} />;
+	if (step.files.length > 0) return <DiffGlimpse step={step} />;
+	if (step.output) {
+		return (
+			<TerminalGlimpse>
+				<TerminalLines
+					clip
+					command={step.detail}
+					lines={step.output.slice(-GLIMPSE_LINES)}
+				/>
+			</TerminalGlimpse>
+		);
+	}
 	const sites = [
 		...new Map(step.sources.map((source) => [sourceHost(source.url), source.url])).entries(),
 	];
@@ -255,16 +346,14 @@ interface StepProps {
 	step: BotStep;
 	/** 是一段思考时默认展开。 */
 	expandThinking?: boolean;
+	/** 放大看这一步。 */
+	onMore?: () => void;
 }
 
-function Step({ step, expandThinking = false }: StepProps) {
+function Step({ step, expandThinking = false, onMore }: StepProps) {
 	const running = step.state === "running";
 	const thinking = step.kind === "think";
-	const detailed =
-		(thinking && Boolean(step.text)) ||
-		step.sources.length > 0 ||
-		step.tasks.length > 0 ||
-		step.raw.length > 0;
+	const detailed = hasStepBody(step);
 	// 没点过之前跟着后台的设置走
 	const [chosen, setChosen] = useState<boolean>();
 	const panelID = useId();
@@ -277,12 +366,25 @@ function Step({ step, expandThinking = false }: StepProps) {
 				onToggle={detailed ? () => setChosen(!open) : undefined}
 				className={STEP}
 			>
-				<AgentTile name={botStepIcon(step)} running={running} />
+				<AgentTile
+					name={botStepIcon(step)}
+					failed={step.state === "failed"}
+					running={running}
+				/>
 				<span className="flex min-w-0 flex-1 items-baseline gap-2">
 					<span className="shrink-0 text-sm font-semibold text-foreground">
 						{thinking ? "想了想" : step.title}
 					</span>
-					{step.detail && <span className="min-w-0 truncate">{step.detail}</span>}
+					{step.detail && (
+						<span
+							className={cn(
+								"min-w-0 truncate max-sm:hidden",
+								step.output && "font-mono text-[12.5px]",
+							)}
+						>
+							{step.detail}
+						</span>
+					)}
 					{step.problem && (
 						<span className="shrink-0 text-destructive">（{step.problem}）</span>
 					)}
@@ -298,20 +400,8 @@ function Step({ step, expandThinking = false }: StepProps) {
 			</Row>
 			{detailed && (
 				<Collapse id={panelID} open={open}>
-					<div className="ps-3 pe-2 pb-3 pt-0.5 wrap-anywhere sm:ps-12">
-						{thinking && step.text && (
-							<Thought text={step.text} className="text-sm text-muted-foreground" />
-						)}
-						{step.tasks.length > 0 && <AgentCrew tasks={step.tasks} />}
-						{step.sources.length > 0 && <BotSourceList sources={step.sources} />}
-						{step.raw.map((item) => (
-							<div key={item.label} className="mt-1">
-								<span className="text-xs">{item.label}</span>
-								<pre className="mt-0.5 rounded-[13px] bg-(--chat-quote,var(--secondary)) px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-									{item.value}
-								</pre>
-							</div>
-						))}
+					<div className="grid gap-2 ps-2 pe-2 pb-3 pt-0.5 wrap-anywhere sm:ps-11.75">
+						<StepBody step={step} onMore={onMore} />
 					</div>
 				</Collapse>
 			)}
@@ -321,37 +411,45 @@ function Step({ step, expandThinking = false }: StepProps) {
 
 /** 生成过程的数据。 */
 export interface BotProcessProps {
+	message: ChatMessage;
 	steps: BotStep[];
 	/** 还在生成。 */
 	live: boolean;
 	/** 正文已经开始写。 */
 	writing: boolean;
-	/** 默认展开思考过程。 */
-	expandThinking?: boolean;
+	/** 有停下按钮。 */
+	canStop?: boolean;
 }
 
 /**
- * 回复之前想了什么、查了什么。写正文之前只有一格「眼下」，看得见正在做的事；
- * 开始写以后换成一行小结，点开看全部。
+ * 回复之前想了什么、查了什么。写的时候一行说正在做什么，下面一格「眼下」看得见它在看什么；
+ * 写完换成一行小结，点开看全部。
  */
-export function BotProcess({ steps, live, writing, expandThinking = false }: BotProcessProps) {
+export function BotProcess({ message, steps, live, writing, canStop = false }: BotProcessProps) {
+	const reply = message.bot_reply;
+	const expandThinking = reply?.thinking_default_expanded ?? false;
+	const openWork = useMessageActions()?.openWork;
 	const [chosen, setChosen] = useState<boolean>();
 	const expanded =
 		chosen ??
 		(expandThinking && steps.some((step) => step.kind === "think" && Boolean(step.text)));
 	const listID = useId();
-	const running = live ? runningBotStep(steps) : undefined;
-	const busy = live && !writing;
+	const waiting = live && Boolean(reply?.approval);
 	const only = steps.length === 1 ? steps[0] : undefined;
+	const usage = reply ? botUsage(reply) : "";
 	// 只做了一件事又没有更多可看时，一行就说完了
-	const plain =
-		only && !only.text && !only.sources.length && !only.raw.length && !only.tasks.length;
+	const plain = only && !hasStepBody(only) && !usage;
 	// 只想过一次时，上面那行已经写明用时，点开直接看内容
 	const thought = only?.kind === "think" ? only.text : undefined;
 	return (
 		<div className="w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
-			{busy ? (
-				<Working step={running} />
+			{live ? (
+				<Working
+					step={runningBotStep(steps)}
+					writing={writing}
+					waiting={waiting}
+					stoppable={canStop ? message : undefined}
+				/>
 			) : (
 				steps.length > 0 && (
 					<Row
@@ -366,10 +464,7 @@ export function BotProcess({ steps, live, writing, expandThinking = false }: Bot
 							))}
 						</span>
 						<span className="min-w-0 flex-1 truncate tabular-nums">
-							{/* 边写边又去做别的事时，不把正文往下顶，只在这一行说 */}
-							{running?.kind === "tool"
-								? `正在${running.title}`
-								: summarizeBotSteps(steps)}
+							{summarizeBotSteps(steps)}
 							{plain && only.problem && `（${only.problem}）`}
 							{plain && only.kind === "tool" && only.ms >= 1000 && (
 								<>，{formatStepDuration(only.ms)}</>
@@ -378,8 +473,8 @@ export function BotProcess({ steps, live, writing, expandThinking = false }: Bot
 					</Row>
 				)
 			)}
-			<Stage step={busy ? focusedBotStep(steps) : undefined} />
-			{!busy && (
+			<Stage step={live && !writing && !waiting ? focusedBotStep(steps) : undefined} />
+			{!live && steps.length > 0 && (
 				<Collapse id={listID} open={expanded}>
 					{thought ? (
 						<Thought
@@ -390,10 +485,25 @@ export function BotProcess({ steps, live, writing, expandThinking = false }: Bot
 						<ol className="flex flex-col pt-1.5">
 							{steps.map((step) => (
 								<li key={step.key} className="min-w-0">
-									<Step step={step} expandThinking={expandThinking} />
+									<Step
+										step={step}
+										expandThinking={expandThinking}
+										onMore={
+											openWork &&
+											(() => openWork(message, { step: step.key }))
+										}
+									/>
 								</li>
 							))}
 						</ol>
+					)}
+					{(usage || openWork) && (
+						<div className="flex items-center gap-3 ps-2 pe-2.5 pt-1.5 pb-0.5 tabular-nums">
+							<span className="min-w-0 flex-1 truncate">{usage}</span>
+							{openWork && (
+								<MoreButton onClick={() => openWork(message)}>放大看</MoreButton>
+							)}
+						</div>
 					)}
 				</Collapse>
 			)}
@@ -401,26 +511,35 @@ export function BotProcess({ steps, live, writing, expandThinking = false }: Bot
 	);
 }
 
-/** 回复下面的来源：叠在一起的网站图标和总数，点开列出全部。没有来源时不显示。 */
-export function BotSourceStack({ steps }: Pick<BotProcessProps, "steps">) {
-	const [open, setOpen] = useState(false);
-	const panelID = useId();
+export interface BotSourceStackProps {
+	steps: BotStep[];
+	/** 看全部来源，省略时只显示有几处。 */
+	onOpen?: () => void;
+}
+
+/** 回复下面的出处：叠在一起的网站图标和总数。没有来源时不显示。 */
+export function BotSourceStack({ steps, onOpen }: BotSourceStackProps) {
 	const sources = allBotSources(steps);
 	if (sources.length === 0) return null;
+	const content = (
+		<>
+			<SiteStack sources={sources} />
+			<span className="truncate">{sources.length} 处出处</span>
+		</>
+	);
+	const row =
+		"mt-2 -ms-1.5 flex h-8.5 max-w-full items-center gap-2 px-1.5 text-[13px] text-muted-foreground";
+	if (!onOpen) return <p className={row}>{content}</p>;
 	return (
-		<div className="mt-1.5 w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
-			<Row
-				open={open}
-				controls={panelID}
-				onToggle={() => setOpen(!open)}
-				className="-mx-1.5 min-h-8.5 w-fit! max-w-full gap-2 rounded-xl px-1.5"
-			>
-				<SiteStack sources={sources} />
-				<span className="truncate">{sources.length} 个来源</span>
-			</Row>
-			<Collapse id={panelID} open={open}>
-				<BotSourceList sources={sources} className="mt-1" />
-			</Collapse>
-		</div>
+		<button
+			type="button"
+			onClick={onOpen}
+			className={cn(
+				row,
+				"rounded-xl transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+			)}
+		>
+			{content}
+		</button>
 	);
 }
