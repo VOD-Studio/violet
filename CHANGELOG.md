@@ -7,6 +7,13 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.2](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.1...v3.0.0-beta.2) (2026-12-30)
+
+
+### 修复
+
+* **部署:** 恢复 MofuBot 反代请求缓冲并将请求体内存缓冲调整为 1 MiB，避免 HTTP/2 下大体积插件包上传卡顿 ([#1162](https://github.com/VOD-Studio/violet/pull/1162))
+
 ## [3.0.0-beta.1](https://github.com/VOD-Studio/violet/compare/v2.34.57...v3.0.0-beta.1) (2026-12-30)
 
 
