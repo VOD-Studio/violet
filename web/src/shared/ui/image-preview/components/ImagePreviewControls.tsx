@@ -6,13 +6,13 @@ import {
 	FlipHorizontal,
 	FlipVertical,
 	List,
-	RefreshCcw,
 	RotateCcw,
 	RotateCw,
 	X,
 	ZoomIn,
 	ZoomOut,
 } from "lucide-react";
+import { MIN_SCALE } from "../hooks/useImagePreviewControls";
 
 /** 图片查看器工具栏与循环导航的操作契约。 */
 export interface ImagePreviewControlsProps {
@@ -37,7 +37,7 @@ export interface ImagePreviewControlsProps {
 	/** 切换缩略图列表显示状态。 */
 	onToggleList: () => void;
 	/** 重置（缩放/旋转/翻转恢复初始）回调 */
-	onReset?: () => void;
+	onReset: () => void;
 }
 
 /** 手机上按 44px 触控尺寸排布，窄屏时等比收窄。 */
@@ -94,14 +94,21 @@ export function ImagePreviewControls({
 						size="sm"
 						onClick={handleClick(onZoomOut)}
 						aria-label="缩小"
-						disabled={scale <= 0.5}
+						disabled={scale <= MIN_SCALE}
 						className={TOOL}
 					>
 						<ZoomOut {...iconProps(20)} />
 					</Button>
-					<span className="w-11 shrink-0 text-center text-xs text-foreground tabular-nums sm:w-12.5 sm:text-sm">
-						{Math.round(scale * 100)}%
-					</span>
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={handleClick(onReset)}
+						title="回到原来大小（0，也可双击图片）"
+						className="h-11 w-14 shrink-0 px-0 text-sm text-foreground tabular-nums hover:bg-muted active:scale-100 sm:h-9"
+					>
+						<span className="sr-only">重置，当前 </span>
+						<span>{Math.round(scale * 100)}%</span>
+					</Button>
 					<Button
 						iconOnly
 						variant="ghost"
@@ -124,7 +131,7 @@ export function ImagePreviewControls({
 							variant="ghost"
 							size="sm"
 							onClick={handleClick(onRotateLeft)}
-							className={TOOL}
+							className={cn(TOOL, "hidden sm:inline-flex")}
 							aria-label="左旋转"
 							title="左旋转"
 						>
@@ -137,9 +144,9 @@ export function ImagePreviewControls({
 							variant="ghost"
 							size="sm"
 							onClick={handleClick(onRotateRight)}
-							className={cn(TOOL, "hidden sm:inline-flex")}
+							className={TOOL}
 							aria-label="右旋转"
-							title="右旋转"
+							title="右旋转（r）"
 						>
 							<RotateCw {...iconProps(20)} />
 						</Button>
@@ -153,8 +160,8 @@ export function ImagePreviewControls({
 							size="sm"
 							onClick={handleClick(onFlipX)}
 							className={TOOL}
-							aria-label="水平翻转"
-							title="水平翻转"
+							aria-label="左右镜像"
+							title="左右镜像（h）"
 						>
 							<FlipHorizontal {...iconProps(20)} />
 						</Button>
@@ -165,31 +172,12 @@ export function ImagePreviewControls({
 							variant="ghost"
 							size="sm"
 							onClick={handleClick(onFlipY)}
-							className={TOOL}
-							aria-label="垂直翻转"
-							title="垂直翻转"
+							className={cn(TOOL, "hidden sm:inline-flex")}
+							aria-label="上下镜像"
+							title="上下镜像"
 						>
 							<FlipVertical {...iconProps(20)} />
 						</Button>
-					) : null}
-
-					{/* 重置（缩放/旋转/翻转恢复初始） */}
-					{onReset ? (
-						<>
-							{/* 分隔线 */}
-							<div className={DIVIDER} />
-							<Button
-								iconOnly
-								variant="ghost"
-								size="sm"
-								onClick={handleClick(onReset)}
-								className={TOOL}
-								title="重置（也可双击图片）"
-								aria-label="重置"
-							>
-								<RefreshCcw {...iconProps(20)} />
-							</Button>
-						</>
 					) : null}
 				</div>
 			</div>

@@ -13,6 +13,7 @@ import {
 	useCallback,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -27,6 +28,12 @@ export interface ImagePreviewImageProps {
 	direction: number;
 	triggerRect?: DOMRect | null;
 	closeProgress: MotionValue<number>;
+	/** 上下拖动的进度，0 到 1，预览层据此淡出。 */
+	dismiss: MotionValue<number>;
+	/** 底部缩略图列表正在显示，图片给它让出位置。 */
+	listVisible: boolean;
+	/** 上下拖得够远或够快。 */
+	onDismiss: () => void;
 	initialNaturalSize?: { w: number; h: number } | null;
 	/** 原图尺寸未知时用于预留显示盒，避免缩略图先小后大。 */
 	placeholderAspectRatio?: number;
@@ -57,6 +64,10 @@ interface Gesture {
 	originX: number;
 	originY: number;
 	mode: "pending" | "swipe" | "pan" | "vertical";
+	/** 最近一次移动的纵向速度，像素每毫秒。 */
+	speed: number;
+	lastY: number;
+	lastTime: number;
 }
 
 interface Point {
@@ -73,6 +84,12 @@ interface Pinch {
 	scale: number;
 	offset: Point;
 }
+
+/** 上下拖过这么远，或松手时有这么快就关闭。 */
+const DISMISS_PX = 110;
+const DISMISS_SPEED = 0.7;
+/** 拖到这么远时背景淡到底。 */
+const DISMISS_FADE_PX = 420;
 
 /** 双击放大的倍率。 */
 const TAP_SCALE = 2.5;
@@ -109,6 +126,9 @@ export function ImagePreviewImage({
 	direction,
 	triggerRect,
 	closeProgress,
+	dismiss,
+	listVisible,
+	onDismiss,
 	initialNaturalSize,
 	placeholderAspectRatio,
 	scale,
@@ -131,7 +151,12 @@ export function ImagePreviewImage({
 	const naturalSize = initialNaturalSize ?? probedSize;
 	const [ready, setReady] = useState(false);
 	const [failed, setFailed] = useState(false);
-	const [viewport, setViewport] = useState(() => measureViewport(frame));
+	const [full, setViewport] = useState(() => measureViewport(frame));
+	const listHeight = listVisible ? (full.width < 640 ? 132 : 92) : 0;
+	const viewport = useMemo(
+		() => ({ width: full.width, height: full.height - listHeight }),
+		[full, listHeight],
+	);
 	const imgRef = useRef<HTMLImageElement>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const decodingImage = useRef<HTMLImageElement | null>(null);
@@ -241,8 +266,22 @@ export function ImagePreviewImage({
 		: 1;
 	const box = sizingBasis ? { width: sizingBasis.w * fit, height: sizingBasis.h * fit } : null;
 
+	// 横过来以后宽高对调，按新的方向重新适配
+	const turned = Math.abs(Math.round(rotate / 90)) % 2 === 1;
+	const turnRatio =
+		turned && sizingBasis
+			? Math.min(
+					naturalSize ? 1 : Number.POSITIVE_INFINITY,
+					(viewport.width * 0.9) / sizingBasis.h,
+					(viewport.height * 0.9) / sizingBasis.w,
+				) / fit
+			: 1;
+	const shownScale = scale * turnRatio;
+
 	const maxScale =
-		naturalSize && box ? Math.max(MAX_SCALE, naturalSize.w / box.width) : MAX_SCALE;
+		naturalSize && box
+			? Math.max(MAX_SCALE, naturalSize.w / (box.width * turnRatio))
+			: MAX_SCALE;
 	useEffect(() => {
 		if (isPresent) onMaxScale(maxScale);
 	}, [isPresent, maxScale, onMaxScale]);
@@ -260,6 +299,8 @@ export function ImagePreviewImage({
 				);
 				return;
 			}
+			const zooming = event.deltaY < 0 ? scale < maxScale : scale > MIN_SCALE;
+			anchor.current = zooming ? locate(event) : null;
 			onWheelDelta(
 				event.deltaY *
 					(event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1),
@@ -292,8 +333,8 @@ export function ImagePreviewImage({
 	const settle = useCallback(
 		(point: Point | null = null, ratio = 1) => {
 			const radians = (rotate * Math.PI) / 180;
-			const width = (box?.width ?? 0) * scale;
-			const height = (box?.height ?? 0) * scale;
+			const width = (box?.width ?? 0) * shownScale;
+			const height = (box?.height ?? 0) * shownScale;
 			const rotatedWidth =
 				Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
 			const rotatedHeight =
@@ -306,8 +347,19 @@ export function ImagePreviewImage({
 			const y = zoomAround(offsetY.get(), point?.y ?? 0, ratio);
 			animate(offsetX, Math.max(-maxX, Math.min(maxX, x)), transition);
 			animate(offsetY, Math.max(-maxY, Math.min(maxY, y)), transition);
+			if (dismiss.get() > 0) animate(dismiss, 0, transition);
 		},
-		[box?.width, box?.height, scale, rotate, viewport, reducedMotion, offsetX, offsetY],
+		[
+			box?.width,
+			box?.height,
+			shownScale,
+			rotate,
+			viewport,
+			reducedMotion,
+			offsetX,
+			offsetY,
+			dismiss,
+		],
 	);
 
 	const previousScale = useRef(scale);
@@ -318,6 +370,13 @@ export function ImagePreviewImage({
 		anchor.current = null;
 		if (ratio !== 1 && !pinch.current && !gesture.current) settle(point, ratio);
 	}, [scale, settle]);
+
+	const previousRotate = useRef(rotate);
+	useEffect(() => {
+		if (previousRotate.current === rotate) return;
+		previousRotate.current = rotate;
+		settle();
+	}, [rotate, settle]);
 
 	const previousReset = useRef(resetKey);
 	useLayoutEffect(() => {
@@ -362,6 +421,9 @@ export function ImagePreviewImage({
 				originX: offsetX.get(),
 				originY: offsetY.get(),
 				mode: "pan",
+				speed: 0,
+				lastY: point.y,
+				lastTime: 0,
 			};
 		}
 		if (next !== scale) onScale(next);
@@ -399,6 +461,9 @@ export function ImagePreviewImage({
 			originX: offsetX.get(),
 			originY: offsetY.get(),
 			mode: scale > 1 ? "pan" : "pending",
+			speed: 0,
+			lastY: start.y,
+			lastTime: event.timeStamp,
 		};
 	};
 
@@ -436,6 +501,14 @@ export function ImagePreviewImage({
 			offsetY.set(current.originY + y);
 		} else if (current.mode === "swipe" && (onSwipeLeft || onSwipeRight)) {
 			offsetX.set(x);
+		} else if (current.mode === "vertical") {
+			current.speed =
+				(point.y - current.lastY) / Math.max(1, event.timeStamp - current.lastTime);
+			current.lastY = point.y;
+			current.lastTime = event.timeStamp;
+			offsetX.set(x);
+			offsetY.set(y);
+			dismiss.set(Math.min(1, Math.abs(y) / DISMISS_FADE_PX));
 		}
 	};
 
@@ -449,6 +522,20 @@ export function ImagePreviewImage({
 		gesture.current = null;
 		if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
 			event.currentTarget.releasePointerCapture(event.pointerId);
+		}
+		if (current.mode === "vertical") {
+			const deltaY = locate(event).y - current.startY;
+			// 停住再松手不算甩出去
+			const speed = event.timeStamp - current.lastTime > 90 ? 0 : current.speed;
+			if (
+				Math.abs(deltaY) > DISMISS_PX ||
+				(Math.abs(speed) > DISMISS_SPEED &&
+					Math.abs(deltaY) > 24 &&
+					Math.sign(speed) === Math.sign(deltaY))
+			) {
+				onDismiss();
+				return;
+			}
 		}
 		const deltaX = locate(event).x - current.startX;
 		const threshold = Math.min(80, viewport.width * 0.15);
@@ -492,16 +579,17 @@ export function ImagePreviewImage({
 		const progress = imageCloseProgress.get();
 		return offsetY.get() * (1 - progress) + origin.y * progress;
 	});
-	const returnScale = useTransform(
-		imageCloseProgress,
-		(progress) => 1 + ((triggerRect ? origin.scale : 0.85) - 1) * progress,
-	);
+	const returnScale = useTransform(() => {
+		const progress = imageCloseProgress.get();
+		const from = 1 - (isPresent ? dismiss.get() * 0.4 : 0);
+		return from + ((triggerRect ? origin.scale : 0.85) - from) * progress;
+	});
 	const returnOpacity = useTransform(imageCloseProgress, (progress) =>
 		triggerRect ? 1 : 1 - progress,
 	);
 	const imageTransform = useTransform(imageCloseProgress, (progress) => {
-		const x = (flipX ? -scale : scale) * (1 - progress) + progress;
-		const y = (flipY ? -scale : scale) * (1 - progress) + progress;
+		const x = (flipX ? -shownScale : shownScale) * (1 - progress) + progress;
+		const y = (flipY ? -shownScale : shownScale) * (1 - progress) + progress;
 		return `scale(${x}, ${y}) rotate(${rotate * (1 - progress)}deg)`;
 	});
 	const imageTransition = useTransform(imageCloseProgress, (progress) =>
@@ -518,7 +606,7 @@ export function ImagePreviewImage({
 			exit="exit"
 			transition={{ duration: reducedMotion ? 0 : 0.25, ease: [0.22, 0.61, 0.36, 1] }}
 			className="absolute inset-0 touch-none"
-			style={{ pointerEvents: isPresent ? "auto" : "none" }}
+			style={{ pointerEvents: isPresent ? "auto" : "none", bottom: listHeight }}
 			aria-hidden={!isPresent}
 			inert={!isPresent}
 			onPointerDown={handlePointerDown}
