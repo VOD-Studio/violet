@@ -114,7 +114,10 @@ function labelText(node: ReactNode): string {
  * Radix 的前缀预测输入按 textValue 匹配。汉字标签换成拼音声母，
  * 这样输入 B 能跳到「编辑」、F 跳到「复制链接」；英文标签保持原样。
  */
-function typeaheadValue(textValue: string | undefined, children: ReactNode): string | undefined {
+export function typeaheadValue(
+	textValue: string | undefined,
+	children: ReactNode,
+): string | undefined {
 	if (textValue !== undefined) return textValue;
 	const label = labelText(children).trim();
 	return label ? pinyinInitials(label) : undefined;

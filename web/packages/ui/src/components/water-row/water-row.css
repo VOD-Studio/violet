@@ -1,0 +1,93 @@
+/* 新外观的列表行：左边头像，右边两行字。聚焦环画在里面，不会被滚动区裁掉。 */
+@layer components {
+	.v-water-row {
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		inline-size: 100%;
+		min-inline-size: 0;
+		min-block-size: 4.75rem;
+		margin: 0;
+		padding: 0.5rem 1.25rem;
+		border: 0;
+		border-radius: 1.5rem;
+		background: none;
+		color: var(--foreground);
+		font: inherit;
+		text-align: start;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.v-water-row--sm {
+		min-block-size: 3.75rem;
+		padding-inline: 0.75rem;
+		border-radius: 1.125rem;
+	}
+
+	.v-water-row:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -4px;
+	}
+
+	.v-water-row:disabled {
+		cursor: not-allowed;
+		opacity: 0.45;
+	}
+
+	.v-water-row > :first-child:not(.v-water-row__text) {
+		flex-shrink: 0;
+	}
+
+	.v-water-row__text {
+		display: grid;
+		flex: 1;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.125rem;
+		min-inline-size: 0;
+	}
+
+	.v-water-row__line {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-inline-size: 0;
+	}
+
+	.v-water-row__title {
+		min-inline-size: 0;
+		overflow: hidden;
+		font-size: 1rem;
+		font-weight: 600;
+		line-height: 1.5;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.v-water-row__meta {
+		flex-shrink: 0;
+		margin-inline-start: auto;
+		color: var(--muted-foreground);
+		font-size: 0.8125rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.v-water-row__detail {
+		flex: 1;
+		min-inline-size: 0;
+		overflow: hidden;
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		line-height: 1.45;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	@media (forced-colors: active) {
+		.v-water-row:is([aria-current="true"], [aria-pressed="true"]) {
+			outline: 2px solid Highlight;
+			outline-offset: -2px;
+		}
+	}
+}

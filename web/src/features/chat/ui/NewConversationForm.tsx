@@ -1,17 +1,7 @@
-import {
-	Button,
-	Dialog,
-	DialogBody,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	Input,
-	iconProps,
-} from "@violet/ui";
+import { Input, iconProps, WaterButton, WaterDialog, WaterRow, WaterSearch } from "@violet/ui";
 
 import { cn } from "cn";
-import { Check, Search, Users, X } from "lucide-react";
+import { Check, Users, X } from "lucide-react";
 import { useDeferredValue, useLayoutEffect, useState } from "react";
 import { toast } from "sonner";
 import { useChatContacts, useCreateChatConversation } from "../api/queries";
@@ -70,134 +60,103 @@ export function NewConversationForm({ open, onCreated, onClose }: NewConversatio
 	};
 
 	return (
-		<Dialog
+		<WaterDialog
+			className="chat-lake"
 			open={open}
 			onOpenChange={(nextOpen) => {
 				if (!nextOpen) onClose();
 			}}
+			title={isRoom ? "新建群聊" : "发起私聊"}
+			footer={
+				<WaterButton
+					className="w-full"
+					disabled={busy || selectedUsers.length === 0}
+					loading={busy}
+					onClick={() => void submit()}
+				>
+					<Users />
+					{isRoom ? "创建群聊" : "发起私聊"}
+				</WaterButton>
+			}
 		>
-			<DialogContent size="sm" showCloseButton={false} aria-describedby={undefined}>
-				<DialogHeader className="flex-row items-center gap-3">
-					<Button
-						iconOnly
-						aria-label="关闭新建会话"
-						className="size-9 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-						onClick={onClose}
-						size="md"
-						variant="ghost"
-					>
-						<X className="size-5" />
-					</Button>
-					<DialogTitle>{isRoom ? "新建群聊" : "发起私聊"}</DialogTitle>
-				</DialogHeader>
-				<DialogBody>
-					<div className="pb-3">
-						<Input
-							aria-label="搜索成员"
-							type="search"
-							leading={<Search />}
-							onChange={(event) => setMemberSearch(event.target.value)}
-							placeholder="搜索用户名或展示名"
-							value={memberSearch}
-						/>
-					</div>
+			<WaterSearch
+				className="mb-3"
+				aria-label="搜索成员"
+				placeholder="搜索用户名或展示名"
+				value={memberSearch}
+				onValueChange={setMemberSearch}
+			/>
+			{selectedUsers.length > 0 && (
+				<div className="flex flex-wrap gap-1.5 pb-3">
+					{selectedUsers.map((user) => (
+						<button
+							aria-label={`移除 ${user.display_name}`}
+							className="inline-flex items-center gap-1.5 rounded-full bg-secondary py-0.5 pl-1.5 pr-2 text-xs font-medium text-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+							key={user.id}
+							onClick={() => toggleUser(user)}
+							type="button"
+						>
+							<ChatAvatar user={user} className="size-4" linked={false} />
+							<span>{user.display_name}</span>
+							<X {...iconProps(12, "opacity-60")} />
+						</button>
+					))}
+				</div>
+			)}
 
-					{selectedUsers.length > 0 && (
-						<div className="flex flex-wrap gap-1.5 pb-3">
-							{selectedUsers.map((user) => (
-								<button
-									aria-label={`移除 ${user.display_name}`}
-									className="inline-flex items-center gap-1.5 rounded-full bg-secondary py-0.5 pl-1.5 pr-2 text-xs font-medium text-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-									key={user.id}
-									onClick={() => toggleUser(user)}
-									type="button"
-								>
-									<ChatAvatar user={user} className="size-4" linked={false} />
-									<span>{user.display_name}</span>
-									<X {...iconProps(12, "opacity-60")} />
-								</button>
-							))}
-						</div>
-					)}
-
-					<div className="space-y-1">
-						{contactsQuery.isLoading ? (
-							<ChatContactSkeleton />
-						) : contactsQuery.isError ? (
-							<p className="px-4 py-6 text-center text-sm text-destructive">
-								成员加载失败，请稍后重试
-							</p>
-						) : contacts.length > 0 ? (
-							contacts.map((user) => {
-								const selected = selectedUsers.some((item) => item.id === user.id);
-								return (
-									<button
-										aria-pressed={selected}
-										aria-label={`${selected ? "取消选择" : "选择"} ${user.display_name}`}
+			<div className="space-y-1">
+				{contactsQuery.isLoading ? (
+					<ChatContactSkeleton />
+				) : contactsQuery.isError ? (
+					<p className="px-4 py-6 text-center text-sm text-destructive">
+						成员加载失败，请稍后重试
+					</p>
+				) : contacts.length > 0 ? (
+					contacts.map((user) => {
+						const selected = selectedUsers.some((item) => item.id === user.id);
+						return (
+							<WaterRow
+								key={user.id}
+								size="sm"
+								aria-pressed={selected}
+								aria-label={`${selected ? "取消选择" : "选择"} ${user.display_name}`}
+								className={selected ? "bg-accent" : "hover:bg-secondary"}
+								onClick={() => toggleUser(user)}
+								leading={
+									<ChatAvatar user={user} className="size-11" linked={false} />
+								}
+								title={user.display_name}
+								detail={`@${user.username}`}
+								badge={
+									<span
 										className={cn(
-											"flex w-full items-center gap-3 rounded-2xl px-2.5 py-2 text-left transition-colors",
+											"grid size-6 shrink-0 -translate-y-1/2 place-items-center rounded-full border",
 											selected
-												? "bg-accent text-foreground"
-												: "text-foreground hover:bg-secondary",
+												? "border-primary bg-primary text-primary-foreground"
+												: "border-muted-foreground/40",
 										)}
-										key={user.id}
-										onClick={() => toggleUser(user)}
-										type="button"
 									>
-										<ChatAvatar
-											user={user}
-											className="size-11 shrink-0"
-											linked={false}
-										/>
-										<span className="min-w-0 flex-1">
-											<span className="block truncate text-[0.95rem] font-medium text-foreground">
-												{user.display_name}
-											</span>
-											<span className="mt-0.5 block truncate text-sm text-muted-foreground">
-												@{user.username}
-											</span>
-										</span>
-										<span
-											className={cn(
-												"flex size-6 shrink-0 items-center justify-center rounded-full border transition-colors",
-												selected
-													? "border-primary bg-primary text-primary-foreground"
-													: "border-muted-foreground/40",
-											)}
-										>
-											{selected && <Check className="size-4" />}
-										</span>
-									</button>
-								);
-							})
-						) : (
-							<p className="px-4 py-6 text-center text-sm text-muted-foreground">
-								{deferredSearch ? "没有匹配的用户" : "输入用户名搜索成员"}
-							</p>
-						)}
-					</div>
-				</DialogBody>
-				<DialogFooter className="flex-col">
-					{isRoom && (
-						<Input
-							aria-label="群聊名称"
-							classNames={{ control: "mb-2" }}
-							onChange={(event) => setTitle(event.target.value)}
-							placeholder="群聊名称（可选）"
-							value={title}
-						/>
-					)}
-					<Button
-						className="h-11 w-full rounded-xl text-sm font-semibold"
-						disabled={busy || selectedUsers.length === 0}
-						loading={busy}
-						leftIcon={<Users className="size-4" />}
-						onClick={() => void submit()}
-					>
-						{isRoom ? "创建群聊" : "发起私聊"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+										{selected && <Check className="size-4" />}
+									</span>
+								}
+							/>
+						);
+					})
+				) : (
+					<p className="px-4 py-6 text-center text-sm text-muted-foreground">
+						{deferredSearch ? "没有匹配的用户" : "输入用户名搜索成员"}
+					</p>
+				)}
+			</div>
+			{isRoom && (
+				<Input
+					aria-label="群聊名称"
+					classNames={{ control: "mt-3" }}
+					onChange={(event) => setTitle(event.target.value)}
+					placeholder="群聊名称（可选）"
+					value={title}
+				/>
+			)}
+		</WaterDialog>
 	);
 }

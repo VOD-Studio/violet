@@ -2,7 +2,7 @@
  * 空态与骨架屏：无选中会话、会话列表空、消息空与加载占位。
  */
 
-import { Button, iconProps, Spinner } from "@violet/ui";
+import { iconProps, Spinner, WaterButton } from "@violet/ui";
 
 import { cn } from "cn";
 import { MessageCircle, Plus } from "lucide-react";
@@ -19,10 +19,10 @@ export function EmptyConversation({ onCreate }: { onCreate: () => void }) {
 					选择左侧会话继续聊天，或与朋友开启新的对话。
 				</p>
 				<div className="mt-5 flex justify-center">
-					<Button onClick={onCreate} size="sm">
+					<WaterButton variant="soft" onClick={onCreate} size="sm">
 						<Plus className="size-4" />
 						新建会话
-					</Button>
+					</WaterButton>
 				</div>
 			</div>
 		</div>
@@ -35,15 +35,10 @@ export function ConversationEmpty({ onCreate }: { onCreate: () => void }) {
 			<MessageCircle className="mx-auto size-5 text-muted-foreground" />
 			<p className="mt-2.5 text-xs font-medium">还没有会话</p>
 			<p className="mt-0.5 text-xs text-muted-foreground">发起一次私聊即可建立连接。</p>
-			<Button
-				className="mt-3.5 h-8 px-3 text-xs"
-				onClick={onCreate}
-				size="sm"
-				variant="outline"
-			>
+			<WaterButton className="mt-3.5" onClick={onCreate} size="sm" variant="soft">
 				<Plus {...iconProps(14)} />
 				新建会话
-			</Button>
+			</WaterButton>
 		</div>
 	);
 }

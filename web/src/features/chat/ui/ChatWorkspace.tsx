@@ -3,7 +3,7 @@
  */
 
 import { useMe } from "@features/auth/api/queries";
-import { Button, Empty, Spinner } from "@violet/ui";
+import { Empty, Spinner, WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import {
 	useCallback,
@@ -143,7 +143,11 @@ export function ChatWorkspace() {
 			<Empty
 				variant="plain"
 				title="无法加载当前用户"
-				action={<Button onClick={() => void reloadIdentity()}>重新加载</Button>}
+				action={
+					<WaterButton variant="soft" onClick={() => void reloadIdentity()}>
+						重新加载
+					</WaterButton>
+				}
 			/>
 		) : (
 			<div role="status" className="flex flex-1 items-center justify-center gap-2">
@@ -193,9 +197,12 @@ export function ChatWorkspace() {
 								title="会话加载失败"
 								description="重新加载后继续聊天，未发送的内容仍保留。"
 								action={
-									<Button onClick={() => void reloadConversations()}>
+									<WaterButton
+										variant="soft"
+										onClick={() => void reloadConversations()}
+									>
 										重新加载
-									</Button>
+									</WaterButton>
 								}
 							/>
 						) : (

@@ -1,4 +1,4 @@
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@violet/ui";
+import { Popover, PopoverContent, PopoverTrigger, WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import { Waves } from "lucide-react";
 import { useId } from "react";
@@ -13,15 +13,16 @@ export function ScenePicker({ userID }: { userID: string }) {
 	return (
 		<Popover>
 			<PopoverTrigger asChild>
-				<Button
+				<WaterButton
 					iconOnly
+					size="sm"
 					variant="ghost"
 					aria-label="对话背景"
 					title="对话背景"
-					className="size-9 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+					className="text-muted-foreground"
 				>
 					<Waves className="size-5" />
-				</Button>
+				</WaterButton>
 			</PopoverTrigger>
 			<PopoverContent
 				side="top"

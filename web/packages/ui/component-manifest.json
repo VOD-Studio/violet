@@ -486,6 +486,55 @@
 			"entry": "src/components/upload-tile/index.ts",
 			"css": "src/components/upload-tile/upload-tile.css",
 			"documentation": "web/packages/ui/docs/components/upload.md"
+		},
+		{
+			"name": "water-button",
+			"status": "foundation",
+			"entry": "src/components/water-button/index.ts",
+			"css": "src/components/water-button/water-button.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
+		},
+		{
+			"name": "water-dialog",
+			"status": "foundation",
+			"entry": "src/components/water-dialog/index.ts",
+			"css": "src/components/water-dialog/water-dialog.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
+		},
+		{
+			"name": "water-menu",
+			"status": "foundation",
+			"entry": "src/components/water-menu/index.ts",
+			"css": "src/components/water-menu/water-menu.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
+		},
+		{
+			"name": "water-row",
+			"status": "foundation",
+			"entry": "src/components/water-row/index.ts",
+			"css": "src/components/water-row/water-row.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
+		},
+		{
+			"name": "water-search",
+			"status": "foundation",
+			"entry": "src/components/water-search/index.ts",
+			"css": "src/components/water-search/water-search.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
+		},
+		{
+			"name": "water-segments",
+			"status": "foundation",
+			"entry": "src/components/water-segments/index.ts",
+			"css": "src/components/water-segments/water-segments.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
+		},
+		{
+			"name": "water-switch",
+			"status": "foundation",
+			"entry": "src/components/water-switch/index.ts",
+			"css": "src/components/water-switch/water-switch.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
 		}
 	],
 	"additionalExports": [
@@ -543,6 +592,10 @@
 		{
 			"entry": "src/components/textarea/styles.ts",
 			"symbols": ["type TextareaVariantProps", "textareaVariants"]
+		},
+		{
+			"entry": "src/components/water-button/styles.ts",
+			"symbols": ["type WaterButtonVariantProps", "waterButtonVariants"]
 		}
 	],
 	"styles": {

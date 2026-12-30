@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, Checkbox, Input, Modal } from "@violet/ui";
+import { Card, Checkbox, Input, WaterButton, WaterDialog } from "@violet/ui";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { submitFederationAction } from "../api/federation";
@@ -28,15 +28,16 @@ export function FederationPollDialog({ roomID, onClose }: { roomID: string; onCl
 		},
 	});
 	return (
-		<Modal
+		<WaterDialog
+			className="chat-lake"
 			open
 			onOpenChange={(open) => !open && !create.isPending && onClose()}
 			title="发起投票"
 			size="sm"
 			footer={
-				<Button type="submit" form={formID} loading={create.isPending}>
+				<WaterButton type="submit" form={formID} loading={create.isPending}>
 					发起投票
-				</Button>
+				</WaterButton>
 			}
 		>
 			<form
@@ -74,22 +75,22 @@ export function FederationPollDialog({ roomID, onClose }: { roomID: string; onCl
 					/>
 				))}
 				<div className="flex flex-wrap gap-2">
-					<Button
+					<WaterButton
 						size="sm"
-						variant="secondary"
+						variant="soft"
 						disabled={options.length >= 10}
 						onClick={() => setOptions([...options, ""])}
 					>
 						添加选项
-					</Button>
+					</WaterButton>
 					{options.length > 2 && (
-						<Button
+						<WaterButton
 							size="sm"
 							variant="ghost"
 							onClick={() => setOptions(options.slice(0, -1))}
 						>
 							移除最后一项
-						</Button>
+						</WaterButton>
 					)}
 				</div>
 				<label className="flex items-center gap-2 text-sm" htmlFor={multipleID}>
@@ -102,7 +103,7 @@ export function FederationPollDialog({ roomID, onClose }: { roomID: string; onCl
 				</label>
 				{create.error && <p role="alert">{create.error.message}</p>}
 			</form>
-		</Modal>
+		</WaterDialog>
 	);
 }
 
@@ -171,22 +172,23 @@ export function FederationPollCard({
 				{!poll.closed && (
 					<>
 						{canClose && (
-							<Button
+							<WaterButton
 								size="sm"
 								variant="ghost"
 								disabled={!active}
 								onClick={() => submission.mutate("close")}
 							>
 								结束投票
-							</Button>
+							</WaterButton>
 						)}
-						<Button
+						<WaterButton
+							variant="soft"
 							size="sm"
 							disabled={!active || selected.length === 0}
 							onClick={() => submission.mutate("vote")}
 						>
 							投票
-						</Button>
+						</WaterButton>
 					</>
 				)}
 			</div>

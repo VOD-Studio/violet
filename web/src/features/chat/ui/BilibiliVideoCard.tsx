@@ -1,7 +1,6 @@
 import { contentImageUrl } from "@shared/lib/image-url";
 import { formatTime } from "@shared/ui/video-preview/utils/format";
 import {
-	Button,
 	Dialog,
 	DialogBody,
 	DialogContent,
@@ -10,6 +9,7 @@ import {
 	DialogTrigger,
 	iconProps,
 	LinkCard,
+	WaterButton,
 } from "@violet/ui";
 import { ExternalLink, Play, TvMinimalPlay } from "lucide-react";
 import { type ReactElement, useRef, useState } from "react";
@@ -69,20 +69,16 @@ function Player({ original, href }: { original: BilibiliVideo; href: string }) {
 				/>
 				<div className="mt-3 flex flex-wrap items-center justify-between gap-2">
 					<span className="text-sm text-muted-foreground">{videoDetails(current)}</span>
-					<Button
-						asChild
-						size="sm"
-						variant="secondary"
-						rightIcon={<ExternalLink {...iconProps(14)} />}
-					>
+					<WaterButton asChild size="sm" variant="soft">
 						<a
 							href={selected ? `https://www.bilibili.com/video/${current.id}` : href}
 							rel="noopener noreferrer"
 							target="_blank"
 						>
 							在 B 站观看
+							<ExternalLink {...iconProps(14)} />
 						</a>
-					</Button>
+					</WaterButton>
 				</div>
 				<p className="mt-1 text-xs text-muted-foreground">
 					无法播放或需要登录、会员权限时，请在 B 站观看。
@@ -90,9 +86,9 @@ function Player({ original, href }: { original: BilibiliVideo; href: string }) {
 				<div className="mt-5 flex items-center justify-between gap-2">
 					<h3 className="text-sm font-semibold">相关推荐</h3>
 					{selected && (
-						<Button size="sm" variant="ghost" onClick={() => open(null)}>
+						<WaterButton size="sm" variant="ghost" onClick={() => open(null)}>
 							返回分享的视频
-						</Button>
+						</WaterButton>
 					)}
 				</div>
 				{related.isPending || !related.data?.length ? (

@@ -1,14 +1,14 @@
 import {
-	Button,
 	Drawer,
 	DrawerBody,
 	DrawerContent,
 	DrawerHeader,
 	DrawerTitle,
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
+	WaterButton,
+	WaterMenu,
+	WaterMenuContent,
+	WaterMenuItem,
+	WaterMenuTrigger,
 } from "@violet/ui";
 import { type LucideIcon, Plus } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
@@ -42,38 +42,37 @@ export function ComposerAttachments({ items }: { items: readonly ComposerAttachm
 		"aria-label": "添加附件",
 		title: "添加附件",
 		iconOnly: true,
-		size: "sm",
 		variant: "ghost",
 		children: <Plus className="size-6" />,
-		className: "size-10.5 rounded-full text-muted-foreground",
+		className: "text-muted-foreground",
 	} as const;
 
 	if (!narrow) {
 		return (
-			<DropdownMenu modal={false}>
-				<DropdownMenuTrigger asChild>
-					<Button {...trigger} />
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="start" side="top">
+			<WaterMenu modal={false}>
+				<WaterMenuTrigger asChild>
+					<WaterButton {...trigger} />
+				</WaterMenuTrigger>
+				<WaterMenuContent className="chat-lake" align="start" side="top">
 					{items.map(({ icon: Icon, label, disabled, onSelect }) => (
-						<DropdownMenuItem key={label} disabled={disabled} onSelect={onSelect}>
-							<Icon className="size-4" />
+						<WaterMenuItem key={label} disabled={disabled} onSelect={onSelect}>
+							<Icon />
 							{label}
-						</DropdownMenuItem>
+						</WaterMenuItem>
 					))}
-				</DropdownMenuContent>
-			</DropdownMenu>
+				</WaterMenuContent>
+			</WaterMenu>
 		);
 	}
 	return (
 		<Drawer open={open} onOpenChange={setOpen}>
-			<Button
+			<WaterButton
 				{...trigger}
 				aria-haspopup="dialog"
 				aria-expanded={open}
 				onClick={() => setOpen(true)}
 			/>
-			<DrawerContent aria-describedby={undefined}>
+			<DrawerContent className="chat-lake" aria-describedby={undefined}>
 				<DrawerHeader>
 					<DrawerTitle>添加附件</DrawerTitle>
 				</DrawerHeader>

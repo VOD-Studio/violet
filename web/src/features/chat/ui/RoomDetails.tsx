@@ -4,23 +4,17 @@
 
 import { useMutation } from "@tanstack/react-query";
 import {
-	Button,
-	Dialog,
-	DialogBody,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
 	Input,
 	iconProps,
 	List,
-	Switch,
 	Tag,
+	WaterButton,
+	WaterDialog,
+	WaterMenu,
+	WaterMenuContent,
+	WaterMenuItem,
+	WaterMenuTrigger,
+	WaterSwitch,
 } from "@violet/ui";
 import {
 	Bot,
@@ -98,7 +92,7 @@ export function RoomDetails(props: RoomDetailsProps) {
 			open={props.open}
 			onClose={props.onClose}
 			footer={
-				<Button
+				<WaterButton
 					className="w-full"
 					disabled={leave.isPending}
 					onClick={async () => {
@@ -109,12 +103,12 @@ export function RoomDetails(props: RoomDetailsProps) {
 							toast.error("无法离开会话", { description: "请稍后重试" });
 						}
 					}}
-					variant="destructive"
+					variant="danger"
 					size="sm"
 				>
 					<LogOut {...iconProps(14)} />
 					离开会话
-				</Button>
+				</WaterButton>
 			}
 		>
 			<RoomDetailsContent {...props} />
@@ -262,7 +256,7 @@ function RoomDetailsContent({
 										<>
 											{/* 本站机器人由房主用快捷开关控制；外站机器人或房管走成员治理菜单 */}
 											{showLocalSwitch ? (
-												<Switch
+												<WaterSwitch
 													aria-label={`允许 ${member.user.display_name} 发言`}
 													checked={member.can_speak}
 													disabled={speaking.isPending}
@@ -448,15 +442,15 @@ function RoomDetailsContent({
 							placeholder="username"
 							value={inviteUsername}
 						/>
-						<Button
+						<WaterButton
+							variant="soft"
 							disabled={invite.isPending}
 							onClick={() => void inviteUser()}
 							iconOnly
-							size="md"
 							aria-label="邀请成员"
 						>
 							<Plus className="size-4" />
-						</Button>
+						</WaterButton>
 					</div>
 					<p className="mt-2 text-xs text-muted-foreground">所有成员都可以邀请新成员</p>
 				</section>
@@ -518,9 +512,9 @@ function MemberModerationMenu({
 	onRemove,
 }: MemberModerationMenuProps) {
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<Button
+		<WaterMenu>
+			<WaterMenuTrigger asChild>
+				<WaterButton
 					iconOnly
 					size="sm"
 					variant="ghost"
@@ -528,45 +522,44 @@ function MemberModerationMenu({
 					disabled={busy}
 				>
 					<MoreHorizontal {...iconProps(16)} />
-				</Button>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end">
+				</WaterButton>
+			</WaterMenuTrigger>
+			<WaterMenuContent className="chat-lake" align="end">
 				{canSilence &&
 					(silenced ? (
-						<DropdownMenuItem onSelect={onUnmute}>
-							<Volume2 {...iconProps(14)} />
+						<WaterMenuItem onSelect={onUnmute}>
+							<Volume2 />
 							解除禁言
-						</DropdownMenuItem>
+						</WaterMenuItem>
 					) : (
-						<DropdownMenuItem onSelect={onOpenSilence}>
-							<VolumeX {...iconProps(14)} />
+						<WaterMenuItem onSelect={onOpenSilence}>
+							<VolumeX />
 							禁言成员…
-						</DropdownMenuItem>
+						</WaterMenuItem>
 					))}
 				{canChangeRole && (
-					<DropdownMenuItem onSelect={onToggleRole}>
+					<WaterMenuItem onSelect={onToggleRole}>
 						{member.role === "admin" ? (
 							<>
-								<ShieldOff {...iconProps(14)} />
+								<ShieldOff />
 								取消房间管理员
 							</>
 						) : (
 							<>
-								<Shield {...iconProps(14)} />
+								<Shield />
 								设为房间管理员
 							</>
 						)}
-					</DropdownMenuItem>
+					</WaterMenuItem>
 				)}
-				{canRemove && (canSilence || canChangeRole) && <DropdownMenuSeparator />}
 				{canRemove && (
-					<DropdownMenuItem variant="destructive" onSelect={onRemove}>
-						<UserMinus {...iconProps(14)} />
+					<WaterMenuItem danger onSelect={onRemove}>
+						<UserMinus />
 						移出房间
-					</DropdownMenuItem>
+					</WaterMenuItem>
 				)}
-			</DropdownMenuContent>
-		</DropdownMenu>
+			</WaterMenuContent>
+		</WaterMenu>
 	);
 }
 
@@ -589,63 +582,59 @@ function SilenceMemberDialog({ member, pending, onClose, onConfirm }: SilenceMem
 	}, [member]);
 
 	return (
-		<Dialog open={Boolean(member)} onOpenChange={(next) => !next && !pending && onClose()}>
-			<DialogContent size="sm" aria-describedby={undefined}>
-				<DialogHeader>
-					<DialogTitle>禁言 {member?.user.display_name ?? ""}</DialogTitle>
-				</DialogHeader>
-				<DialogBody className="space-y-4">
-					<div className="space-y-2">
-						<p className="text-xs font-medium text-muted-foreground">禁言时长</p>
-						<div
-							className="grid grid-cols-2 gap-2"
-							role="radiogroup"
-							aria-label="禁言时长"
-						>
-							{SILENCE_PRESETS.map((preset) => {
-								const selected = duration === preset.seconds;
-								return (
-									<Button
-										key={preset.label}
-										type="button"
-										role="radio"
-										aria-checked={selected}
-										size="sm"
-										variant={selected ? "primary" : "outline"}
-										onClick={() => setDuration(preset.seconds)}
-									>
-										{preset.label}
-									</Button>
-								);
-							})}
-						</div>
-					</div>
-					<div className="space-y-2">
-						<p className="text-xs font-medium text-muted-foreground">原因（选填）</p>
-						<Input
-							aria-label="禁言原因"
-							maxLength={200}
-							placeholder="将显示在系统消息与对方提示栏"
-							value={reason}
-							onChange={(event) => setReason(event.target.value)}
-						/>
-					</div>
-				</DialogBody>
-				<DialogFooter>
-					<Button variant="ghost" size="sm" disabled={pending} onClick={onClose}>
+		<WaterDialog
+			className="chat-lake"
+			open={Boolean(member)}
+			onOpenChange={(next) => !next && !pending && onClose()}
+			title={`禁言 ${member?.user.display_name ?? ""}`}
+			footer={
+				<>
+					<WaterButton variant="ghost" disabled={pending} onClick={onClose}>
 						取消
-					</Button>
-					<Button
-						variant="destructive"
-						size="sm"
+					</WaterButton>
+					<WaterButton
+						variant="danger"
 						disabled={pending}
 						onClick={() => void onConfirm(duration, reason)}
 					>
 						确认禁言
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					</WaterButton>
+				</>
+			}
+		>
+			<div className="space-y-4">
+				<div className="space-y-2">
+					<p className="text-xs font-medium text-muted-foreground">禁言时长</p>
+					<div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="禁言时长">
+						{SILENCE_PRESETS.map((preset) => {
+							const selected = duration === preset.seconds;
+							return (
+								<WaterButton
+									key={preset.label}
+									role="radio"
+									aria-checked={selected}
+									size="sm"
+									variant={selected ? "solid" : "soft"}
+									onClick={() => setDuration(preset.seconds)}
+								>
+									{preset.label}
+								</WaterButton>
+							);
+						})}
+					</div>
+				</div>
+				<div className="space-y-2">
+					<p className="text-xs font-medium text-muted-foreground">原因（选填）</p>
+					<Input
+						aria-label="禁言原因"
+						maxLength={200}
+						placeholder="将显示在系统消息与对方提示栏"
+						value={reason}
+						onChange={(event) => setReason(event.target.value)}
+					/>
+				</div>
+			</div>
+		</WaterDialog>
 	);
 }
 
@@ -665,7 +654,7 @@ function PatMemberButton({ roomID, member }: PatMemberButtonProps) {
 		onError: (error) => toast.error(error.message),
 	});
 	return (
-		<Button
+		<WaterButton
 			iconOnly
 			size="sm"
 			variant="ghost"
@@ -675,6 +664,6 @@ function PatMemberButton({ roomID, member }: PatMemberButtonProps) {
 			onClick={() => pat.mutate()}
 		>
 			<Hand {...iconProps(14)} />
-		</Button>
+		</WaterButton>
 	);
 }

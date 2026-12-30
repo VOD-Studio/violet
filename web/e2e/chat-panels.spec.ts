@@ -73,11 +73,7 @@ for (const width of [1440, 390]) {
 		await create.click();
 		const creation = page.getByRole("dialog", { name: "发起私聊" });
 		await expect(creation.getByRole("button", { name: "选择 林间" })).toBeVisible();
-		await closeWithAnimation(
-			page,
-			creation,
-			creation.getByRole("button", { name: "关闭新建会话" }),
-		);
+		await closeWithAnimation(page, creation, creation.getByRole("button", { name: "关闭" }));
 		await expect(create).toBeFocused();
 		await page.getByRole("button", { name: "聊天外观", exact: true }).click();
 		const appearanceDialog = page.getByRole("dialog", { name: "聊天外观", exact: true });

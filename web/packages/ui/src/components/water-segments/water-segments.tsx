@@ -6,6 +6,7 @@ const LEAD = { type: "spring", stiffness: 520, damping: 38 } as const;
 const TRAIL = { type: "spring", stiffness: 230, damping: 26 } as const;
 
 export interface WaterSegmentsProps<T extends string> {
+	/** 整组的名称。 */
 	label: string;
 	value: T;
 	onValueChange: (value: T) => void;
@@ -46,24 +47,26 @@ export function WaterSegments<T extends string>({
 	}, [index, count, left, right, still]);
 
 	return (
-		<div role="radiogroup" aria-label={label} className={cn("relative flex h-9", className)}>
+		<div
+			role="radiogroup"
+			aria-label={label}
+			data-slot="water-segments"
+			className={cn("v-water-segments", className)}
+		>
 			<motion.span
 				aria-hidden="true"
 				style={{ clipPath: clip }}
-				className="absolute inset-0 bg-selected"
+				className="v-water-segments__drop"
 			/>
 			{segments.map((segment) => (
-				<label
-					key={segment.value}
-					className="relative flex min-w-0 flex-1 cursor-pointer items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-200 has-checked:font-semibold has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
-				>
+				<label key={segment.value} className="v-water-segments__item">
 					<input
 						type="radio"
 						name={name}
 						value={segment.value}
 						checked={segment.value === value}
 						onChange={() => onValueChange(segment.value)}
-						className="sr-only"
+						className="v-water-segments__input"
 					/>
 					{segment.label}
 				</label>

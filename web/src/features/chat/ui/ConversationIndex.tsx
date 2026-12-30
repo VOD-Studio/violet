@@ -4,9 +4,18 @@
 
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import { QueryClientContext } from "@tanstack/react-query";
-import { Avatar, Button, Empty, iconProps, ScrollArea } from "@violet/ui";
+import {
+	Avatar,
+	Empty,
+	iconProps,
+	ScrollArea,
+	WaterButton,
+	WaterRow,
+	WaterSearch,
+	WaterSegments,
+} from "@violet/ui";
 import { cn } from "cn";
-import { BellOff, Hash, MessageCircle, PenLine, Search, Volume2, VolumeX, X } from "lucide-react";
+import { BellOff, Hash, MessageCircle, PenLine, Volume2, VolumeX } from "lucide-react";
 import {
 	memo,
 	type ReactNode,
@@ -44,7 +53,6 @@ import { ChatContactSkeleton } from "./ChatContactSkeleton";
 import { FederationAddressButton } from "./FederationAddress";
 import { LakeShore } from "./lake/LakeShore";
 import { ScenePicker } from "./lake/ScenePicker";
-import { WaterSegments } from "./lake/WaterSegments";
 import { NewConversationForm } from "./NewConversationForm";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
 import { RoomAvatar } from "./RoomAvatar";
@@ -131,42 +139,24 @@ export function ConversationIndex({
 			<header className="relative shrink-0 px-5 pt-5 pb-2">
 				<div className="flex h-11 items-center justify-between gap-3">
 					<h1 className="text-28 font-bold text-foreground">聊天</h1>
-					<Button
+					<WaterButton
 						iconOnly
 						aria-label="新建会话"
-						className={cn(
-							"size-10.5 rounded-full text-foreground",
-							showNew && "bg-secondary",
-						)}
+						aria-expanded={showNew}
 						onClick={onToggleNew}
 						variant="ghost"
 					>
 						<PenLine className="size-5" />
-					</Button>
+					</WaterButton>
 				</div>
-				<div className="mt-2.5 mb-3 flex h-11 items-center gap-2.5 rounded-full bg-secondary ps-4 pe-1.5 text-muted-foreground has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-ring">
-					<Search aria-hidden="true" className="size-4.5 shrink-0" />
-					<input
-						aria-label="搜索会话、用户或群聊"
-						type="search"
-						autoComplete="off"
-						onChange={(event) => onSearch(event.target.value)}
-						placeholder="搜索会话或联系人"
-						value={search}
-						className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground max-md:text-base [&::-webkit-search-cancel-button]:hidden"
-					/>
-					{search && (
-						<Button
-							iconOnly
-							aria-label="清空搜索"
-							className="size-8 rounded-full"
-							onClick={() => onSearch("")}
-							variant="ghost"
-						>
-							<X {...iconProps(16)} />
-						</Button>
-					)}
-				</div>
+				<WaterSearch
+					className="mt-2.5 mb-3"
+					aria-label="搜索会话、用户或群聊"
+					autoComplete="off"
+					placeholder="搜索会话或联系人"
+					value={search}
+					onValueChange={onSearch}
+				/>
 				<WaterSegments
 					label="会话类型"
 					value={filter}
@@ -215,9 +205,9 @@ export function ConversationIndex({
 									: "切换到全部查看已有会话，或新建会话。"
 							}
 							action={
-								<Button variant="outline" size="sm" onClick={onToggleNew}>
+								<WaterButton variant="soft" size="sm" onClick={onToggleNew}>
 									新建会话
-								</Button>
+								</WaterButton>
 							}
 						/>
 					) : (
@@ -242,12 +232,12 @@ export function ConversationIndex({
 				<span className="mx-2 min-w-0 flex-1 truncate text-[15px] font-semibold">
 					{currentUser.display_name || currentUser.username}
 				</span>
-				<Button
+				<WaterButton
 					iconOnly
+					size="sm"
 					variant="ghost"
-					className="size-9 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+					className="text-muted-foreground"
 					aria-label={soundMuted ? "开启新消息提示音" : "关闭新消息提示音"}
-					aria-pressed={!soundMuted}
 					title={soundMuted ? "已静音提示音，点击开启" : "新消息提示音已开启，点击关闭"}
 					onClick={() => {
 						const nextMuted = !soundMuted;
@@ -256,7 +246,7 @@ export function ConversationIndex({
 					}}
 				>
 					{soundMuted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
-				</Button>
+				</WaterButton>
 				<FederationAddressButton />
 				<PresenceVisibilityButton />
 				<ScenePicker userID={currentUserID} />
@@ -345,17 +335,17 @@ function SearchResults({
 											@{user.username}
 										</p>
 									</div>
-									<Button
+									<WaterButton
+										variant="soft"
 										aria-label={`发起与${user.display_name}的私聊`}
 										disabled={busyID !== null}
 										loading={busyID === user.id}
 										onClick={() => void startPrivateChat(user)}
 										size="sm"
-										className="h-8 shrink-0 px-2.5 text-xs"
-										leftIcon={<MessageCircle {...iconProps(14)} />}
 									>
-										<span className="sr-only sm:not-sr-only sm:ml-1">私聊</span>
-									</Button>
+										<MessageCircle {...iconProps(14)} />
+										私聊
+									</WaterButton>
 								</div>
 							))}
 						</div>
@@ -448,11 +438,11 @@ export const ConversationRow = memo(function ConversationRow({
 	};
 
 	return (
-		<button
+		<WaterRow
 			data-conversation-id={conversation.id}
 			aria-current={active ? "true" : undefined}
 			aria-label={`${label}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}${typing ? "，正在输入" : draft ? "，有未发出的草稿" : ""}`}
-			className="flex h-19 w-full min-w-0 items-center gap-3 rounded-3xl ps-5 pe-5 text-left text-foreground focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
+			className="h-19"
 			onPointerEnter={prefetch}
 			onPointerDown={prefetch}
 			onFocus={prefetch}
@@ -460,26 +450,30 @@ export const ConversationRow = memo(function ConversationRow({
 				onClick?.();
 				onSelect?.(conversation.id);
 			}}
-			type="button"
-		>
-			<span className="relative shrink-0">
-				{conversation.kind === "channel" ? (
-					<Avatar size={48} icon={<Hash className="size-5" />} alt="" />
-				) : conversation.kind === "room" ? (
-					<RoomAvatar members={conversation.members} size={48} />
-				) : (
-					<ChatAvatar user={avatarUser} className="size-12.5 text-lg" linked={false} />
-				)}
-				{online && (
-					<span
-						aria-hidden="true"
-						className="absolute -right-px -bottom-px size-3.5 rounded-full border-3 border-card bg-(--lake-online)"
-					/>
-				)}
-			</span>
-			<span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
-				<span className="flex items-center gap-1.5">
-					<strong className="min-w-0 truncate text-base font-semibold">{label}</strong>
+			leading={
+				<span className="relative">
+					{conversation.kind === "channel" ? (
+						<Avatar size={48} icon={<Hash className="size-5" />} alt="" />
+					) : conversation.kind === "room" ? (
+						<RoomAvatar members={conversation.members} size={48} />
+					) : (
+						<ChatAvatar
+							user={avatarUser}
+							className="size-12.5 text-lg"
+							linked={false}
+						/>
+					)}
+					{online && (
+						<span
+							aria-hidden="true"
+							className="absolute -right-px -bottom-px size-3.5 rounded-full border-3 border-card bg-(--lake-online)"
+						/>
+					)}
+				</span>
+			}
+			title={label}
+			mark={
+				<>
 					{conversation.kind === "direct" && avatarUser.is_bot && (
 						<span className="shrink-0 rounded-full bg-selected px-1.75 text-xs/4.5 font-medium text-muted-foreground">
 							灵伴
@@ -491,30 +485,30 @@ export const ConversationRow = memo(function ConversationRow({
 							aria-hidden="true"
 						/>
 					)}
-					<time className="ms-auto shrink-0 text-[13px] text-muted-foreground">
-						{lastTime ? formatRelativeTime(lastTime) : ""}
-					</time>
-				</span>
-				<span className="flex items-center gap-1.5">
-					<span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-						{typing ? (
-							<span className="font-medium text-primary">正在输入…</span>
-						) : draft ? (
-							<>
-								<span className="text-destructive">草稿：</span>
-								{draft}
-							</>
-						) : conversation.last_message ? (
-							<>
-								{isGroupKind(conversation.kind) &&
-									conversation.last_message.type !== "system" &&
-									`${conversation.last_message.sender.id === currentUserID ? "你" : conversation.last_message.sender.display_name}：`}
-								{messagePreview(conversation.last_message)}
-							</>
-						) : (
-							"还没有消息，打个招呼吧"
-						)}
-					</span>
+				</>
+			}
+			meta={<time>{lastTime ? formatRelativeTime(lastTime) : ""}</time>}
+			detail={
+				typing ? (
+					<span className="font-medium text-primary">正在输入…</span>
+				) : draft ? (
+					<>
+						<span className="text-destructive">草稿：</span>
+						{draft}
+					</>
+				) : conversation.last_message ? (
+					<>
+						{isGroupKind(conversation.kind) &&
+							conversation.last_message.type !== "system" &&
+							`${conversation.last_message.sender.id === currentUserID ? "你" : conversation.last_message.sender.display_name}：`}
+						{messagePreview(conversation.last_message)}
+					</>
+				) : (
+					"还没有消息，打个招呼吧"
+				)
+			}
+			badge={
+				<>
 					{hasUnreadMention && (
 						<span
 							aria-hidden="true"
@@ -536,9 +530,9 @@ export const ConversationRow = memo(function ConversationRow({
 							{conversation.unread_count > 99 ? "99+" : conversation.unread_count}
 						</span>
 					)}
-				</span>
-			</span>
-		</button>
+				</>
+			}
+		/>
 	);
 });
 
@@ -565,10 +559,10 @@ export function ConversationEmpty({ onCreate }: { onCreate: () => void }) {
 			title="还没有会话"
 			description="发起一次私聊或创建群聊即可建立连接。"
 			action={
-				<Button onClick={onCreate} size="sm" variant="outline">
+				<WaterButton onClick={onCreate} size="sm" variant="soft">
 					<PenLine {...iconProps(14)} />
 					新建会话
-				</Button>
+				</WaterButton>
 			}
 		/>
 	);

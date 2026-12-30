@@ -1,4 +1,4 @@
-import { Button, iconProps } from "@violet/ui";
+import { iconProps, WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import { Maximize2, Music2, Pause, Play } from "lucide-react";
 import { useSongPlayback } from "../hooks/use-song-playback";
@@ -96,29 +96,27 @@ export function MusicShareCard({ song }: { song: MusicShare }) {
 				</div>
 			</button>
 			<div className="flex shrink-0 items-center gap-1">
-				<Button
+				<WaterButton
 					iconOnly
 					size="sm"
 					variant="ghost"
-					className="size-8 rounded-full text-muted-foreground hover:text-foreground"
+					className="text-muted-foreground"
 					aria-label={`展开全屏播放器 ${song.title}`}
 					title="全屏播放"
 					onClick={() => void expandFullscreen()}
 				>
 					<Maximize2 {...iconProps(14)} />
-				</Button>
-				<Button
+				</WaterButton>
+				<WaterButton
 					iconOnly
 					size="sm"
-					variant="primary"
-					className="size-9 rounded-full"
 					aria-label={`${playing ? "暂停" : "播放"} ${song.title}`}
 					aria-pressed={playing}
 					loading={loading}
 					onClick={() => void toggle()}
 				>
 					{playing ? <Pause {...iconProps(16)} /> : <Play {...iconProps(16)} />}
-				</Button>
+				</WaterButton>
 			</div>
 		</div>
 	);

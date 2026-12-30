@@ -1,4 +1,4 @@
-import { Accordion, AccordionItem, Button, Checkbox, Switch } from "@violet/ui";
+import { Accordion, AccordionItem, Checkbox, WaterButton, WaterSwitch } from "@violet/ui";
 import { useId, useState } from "react";
 import { useChatPushNotifications } from "../hooks/useChatPushNotifications";
 
@@ -16,7 +16,7 @@ export function ChatNotificationSettings({ muted, onMute }: ChatNotificationSett
 		<section className="space-y-3 border-t border-border pt-4" aria-label="通知设置">
 			<div className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
 				<span>消息通知</span>
-				<Switch
+				<WaterSwitch
 					aria-label="消息通知"
 					checked={!muted}
 					onCheckedChange={(enabled) => onMute(!enabled)}
@@ -44,7 +44,7 @@ export function ChatNotificationSettings({ muted, onMute }: ChatNotificationSett
 							显示消息摘要
 						</label>
 					)}
-					<Button
+					<WaterButton
 						className="mt-3 w-full"
 						disabled={push.busy || !push.enabled || !push.supported}
 						loading={push.busy}
@@ -52,10 +52,10 @@ export function ChatNotificationSettings({ muted, onMute }: ChatNotificationSett
 							push.subscribed ? void push.disable() : void push.enable(showPreview)
 						}
 						size="sm"
-						variant={push.subscribed ? "outline" : "primary"}
+						variant={push.subscribed ? "soft" : "solid"}
 					>
 						{push.subscribed ? "关闭浏览器通知" : "启用浏览器通知"}
-					</Button>
+					</WaterButton>
 				</AccordionItem>
 			</Accordion>
 		</section>

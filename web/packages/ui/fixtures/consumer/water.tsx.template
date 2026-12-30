@@ -1,0 +1,53 @@
+import { useState } from "react";
+import {
+	WaterButton,
+	WaterContextMenu,
+	WaterContextMenuContent,
+	WaterContextMenuItem,
+	WaterContextMenuTrigger,
+	WaterDialog,
+	WaterMenu,
+	WaterMenuContent,
+	WaterMenuItem,
+	WaterMenuTrigger,
+	WaterSearch,
+	WaterSegments,
+	WaterSwitch,
+} from "@violet/ui";
+import { WaterRow } from "@violet/ui/water-row";
+
+type Filter = "all" | "unread";
+
+export function WaterConsumer() {
+	const [query, setQuery] = useState("");
+	const [filter, setFilter] = useState<Filter>("all");
+	const [muted, setMuted] = useState(false);
+	const [open, setOpen] = useState(false);
+	const [current, setCurrent] = useState("书房");
+	return <main>
+		<h1>新外观组件</h1>
+		<section aria-label="列表" style={{ maxWidth: "22rem" }}>
+			<WaterSearch aria-label="搜索" placeholder="搜索" value={query} onValueChange={setQuery} />
+			<WaterSegments<Filter> label="类型" value={filter} onValueChange={setFilter} segments={[{ value: "all", label: "全部" }, { value: "unread", label: "未读" }]} />
+			{["书房", "茶会"].filter((name) => name.includes(query)).map((name) => (
+				<WaterRow key={name} title={name} meta="12:30" detail="晚安" aria-current={current === name ? "true" : undefined} onClick={() => setCurrent(name)} />
+			))}
+		</section>
+		<section aria-label="动作">
+			<WaterButton onClick={() => setOpen(true)}>打开弹窗</WaterButton>
+			<WaterButton variant="soft" size="sm">次要</WaterButton>
+			<WaterButton asChild variant="ghost"><a href="/">返回</a></WaterButton>
+			<WaterButton variant="danger" loading>删除</WaterButton>
+			<WaterMenu modal={false}>
+				<WaterMenuTrigger asChild><WaterButton variant="ghost">更多</WaterButton></WaterMenuTrigger>
+				<WaterMenuContent><WaterMenuItem>复制</WaterMenuItem><WaterMenuItem danger>删除</WaterMenuItem></WaterMenuContent>
+			</WaterMenu>
+			<WaterContextMenu>
+				<WaterContextMenuTrigger>在这里点右键</WaterContextMenuTrigger>
+				<WaterContextMenuContent><WaterContextMenuItem>复制</WaterContextMenuItem></WaterContextMenuContent>
+			</WaterContextMenu>
+			<WaterSwitch aria-label="免打扰" checked={muted} onCheckedChange={setMuted} />
+		</section>
+		<WaterDialog open={open} onOpenChange={setOpen} title="退出房间" description="退出后要重新邀请才能回来。" footer={<WaterButton onClick={() => setOpen(false)}>知道了</WaterButton>} />
+	</main>;
+}

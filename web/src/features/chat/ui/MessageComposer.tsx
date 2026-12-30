@@ -1,4 +1,4 @@
-import { Button, Segmented } from "@violet/ui";
+import { WaterButton, WaterSegments } from "@violet/ui";
 import { cn } from "cn";
 import { ArrowUp, FileText, ImagePlay, Mic, Music } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
@@ -133,9 +133,9 @@ export function MessageComposer({
 										<span className="min-w-0 truncate text-sm text-muted-foreground">
 											已选 {composer.imageCount} 张图片
 										</span>
-										<Segmented
-											aria-label="多图发送方式"
-											size="sm"
+										<WaterSegments
+											className="shrink-0"
+											label="多图发送方式"
 											value={composer.imageSendMode}
 											onValueChange={composer.setImageSendMode}
 											segments={[
@@ -216,7 +216,7 @@ export function MessageComposer({
 							end: <div className="py-1.5 pe-2.5">{emojiPicker}</div>,
 						})}
 						toolbarEnd={
-							<Button
+							<WaterButton
 								ref={actionRef}
 								aria-label={action.label}
 								title={action.title}
@@ -225,10 +225,9 @@ export function MessageComposer({
 									(voice.status === "starting" || voice.status === "encoding")
 								}
 								iconOnly
-								size="sm"
 								variant="ghost"
 								className={cn(
-									"size-13.5 touch-none rounded-full transition-colors select-none [-webkit-touch-callout:none]",
+									"size-13.5 touch-none select-none [-webkit-touch-callout:none]",
 									sends
 										? "bg-(--lake-mine-to) text-(--lake-mine-ink) hover:bg-(--lake-mine-from) hover:text-(--lake-mine-ink)"
 										: "bg-card text-foreground hover:bg-card hover:text-primary",
@@ -243,7 +242,7 @@ export function MessageComposer({
 								) : (
 									<Mic className="size-6" />
 								)}
-							</Button>
+							</WaterButton>
 						}
 					/>
 					<input

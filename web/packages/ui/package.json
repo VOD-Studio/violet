@@ -397,6 +397,41 @@
 			"import": "./src/components/upload-tile/index.ts",
 			"default": "./src/components/upload-tile/index.ts"
 		},
+		"./water-button": {
+			"types": "./src/components/water-button/index.ts",
+			"import": "./src/components/water-button/index.ts",
+			"default": "./src/components/water-button/index.ts"
+		},
+		"./water-dialog": {
+			"types": "./src/components/water-dialog/index.ts",
+			"import": "./src/components/water-dialog/index.ts",
+			"default": "./src/components/water-dialog/index.ts"
+		},
+		"./water-menu": {
+			"types": "./src/components/water-menu/index.ts",
+			"import": "./src/components/water-menu/index.ts",
+			"default": "./src/components/water-menu/index.ts"
+		},
+		"./water-row": {
+			"types": "./src/components/water-row/index.ts",
+			"import": "./src/components/water-row/index.ts",
+			"default": "./src/components/water-row/index.ts"
+		},
+		"./water-search": {
+			"types": "./src/components/water-search/index.ts",
+			"import": "./src/components/water-search/index.ts",
+			"default": "./src/components/water-search/index.ts"
+		},
+		"./water-segments": {
+			"types": "./src/components/water-segments/index.ts",
+			"import": "./src/components/water-segments/index.ts",
+			"default": "./src/components/water-segments/index.ts"
+		},
+		"./water-switch": {
+			"types": "./src/components/water-switch/index.ts",
+			"import": "./src/components/water-switch/index.ts",
+			"default": "./src/components/water-switch/index.ts"
+		},
 		"./use-debounced-callback": {
 			"types": "./src/lib/use-debounced-callback.ts",
 			"import": "./src/lib/use-debounced-callback.ts",
@@ -486,6 +521,13 @@
 		"./components/tree-select.css": "./src/components/tree-select/tree-select.css",
 		"./components/upload.css": "./src/components/upload/upload.css",
 		"./components/upload-tile.css": "./src/components/upload-tile/upload-tile.css",
+		"./components/water-button.css": "./src/components/water-button/water-button.css",
+		"./components/water-dialog.css": "./src/components/water-dialog/water-dialog.css",
+		"./components/water-menu.css": "./src/components/water-menu/water-menu.css",
+		"./components/water-row.css": "./src/components/water-row/water-row.css",
+		"./components/water-search.css": "./src/components/water-search/water-search.css",
+		"./components/water-segments.css": "./src/components/water-segments/water-segments.css",
+		"./components/water-switch.css": "./src/components/water-switch/water-switch.css",
 		"./palettes/violet.css": "./src/styles/palettes/violet.generated.css",
 		"./palettes/coral.css": "./src/styles/palettes/coral.generated.css",
 		"./component-manifest.json": "./component-manifest.json",
@@ -892,6 +934,41 @@
 				"import": "./dist/components/upload-tile/index.js",
 				"default": "./dist/components/upload-tile/index.js"
 			},
+			"./water-button": {
+				"types": "./dist/components/water-button/index.d.ts",
+				"import": "./dist/components/water-button/index.js",
+				"default": "./dist/components/water-button/index.js"
+			},
+			"./water-dialog": {
+				"types": "./dist/components/water-dialog/index.d.ts",
+				"import": "./dist/components/water-dialog/index.js",
+				"default": "./dist/components/water-dialog/index.js"
+			},
+			"./water-menu": {
+				"types": "./dist/components/water-menu/index.d.ts",
+				"import": "./dist/components/water-menu/index.js",
+				"default": "./dist/components/water-menu/index.js"
+			},
+			"./water-row": {
+				"types": "./dist/components/water-row/index.d.ts",
+				"import": "./dist/components/water-row/index.js",
+				"default": "./dist/components/water-row/index.js"
+			},
+			"./water-search": {
+				"types": "./dist/components/water-search/index.d.ts",
+				"import": "./dist/components/water-search/index.js",
+				"default": "./dist/components/water-search/index.js"
+			},
+			"./water-segments": {
+				"types": "./dist/components/water-segments/index.d.ts",
+				"import": "./dist/components/water-segments/index.js",
+				"default": "./dist/components/water-segments/index.js"
+			},
+			"./water-switch": {
+				"types": "./dist/components/water-switch/index.d.ts",
+				"import": "./dist/components/water-switch/index.js",
+				"default": "./dist/components/water-switch/index.js"
+			},
 			"./use-debounced-callback": {
 				"types": "./dist/lib/use-debounced-callback.d.ts",
 				"import": "./dist/lib/use-debounced-callback.js",
@@ -981,6 +1058,13 @@
 			"./components/tree-select.css": "./dist/components/tree-select.css",
 			"./components/upload.css": "./dist/components/upload.css",
 			"./components/upload-tile.css": "./dist/components/upload-tile.css",
+			"./components/water-button.css": "./dist/components/water-button.css",
+			"./components/water-dialog.css": "./dist/components/water-dialog.css",
+			"./components/water-menu.css": "./dist/components/water-menu.css",
+			"./components/water-row.css": "./dist/components/water-row.css",
+			"./components/water-search.css": "./dist/components/water-search.css",
+			"./components/water-segments.css": "./dist/components/water-segments.css",
+			"./components/water-switch.css": "./dist/components/water-switch.css",
 			"./palettes/violet.css": "./dist/palettes/violet.css",
 			"./palettes/coral.css": "./dist/palettes/coral.css",
 			"./component-manifest.json": "./component-manifest.json",

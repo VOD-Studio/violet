@@ -1,0 +1,61 @@
+/* 新外观的分段切换：各段等宽，选中的底像一滴水滑过去。 */
+@layer components {
+	.v-water-segments {
+		position: relative;
+		display: flex;
+		block-size: 2.25rem;
+	}
+
+	.v-water-segments__drop {
+		position: absolute;
+		inset: 0;
+		background-color: var(--selected);
+	}
+
+	.v-water-segments__item {
+		position: relative;
+		display: flex;
+		flex: 1;
+		align-items: center;
+		justify-content: center;
+		min-inline-size: 0;
+		border-radius: 999px;
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
+		transition: color 200ms;
+	}
+
+	.v-water-segments__item:has(:checked) {
+		color: var(--foreground);
+		font-weight: 600;
+	}
+
+	.v-water-segments__item:has(:focus-visible) {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+
+	.v-water-segments__input {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	@media (forced-colors: active) {
+		.v-water-segments__drop {
+			background-color: Highlight;
+			forced-color-adjust: none;
+		}
+
+		.v-water-segments__item:has(:checked) {
+			color: HighlightText;
+			forced-color-adjust: none;
+		}
+	}
+}

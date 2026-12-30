@@ -5,8 +5,7 @@
 
 import type { PictureInput } from "@shared/ui/rich-text-input/RichTextInput";
 import { extractImageIds } from "@shared/ui/rich-text-input/use-rich-text-input";
-import { Button } from "@violet/ui";
-import { cn } from "cn";
+import { WaterButton } from "@violet/ui";
 import { Check, X } from "lucide-react";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -119,18 +118,16 @@ export function MessageEditComposer({
 				className="rounded-xl border border-input bg-card transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
 				toolbarEnd={
 					<>
-						<Button
+						<WaterButton
 							iconOnly
 							aria-label="取消编辑"
 							title="取消（Esc）"
 							onClick={onClose}
-							size="md"
 							variant="ghost"
-							className="rounded-full"
 						>
 							<X className="size-4" />
-						</Button>
-						<Button
+						</WaterButton>
+						<WaterButton
 							iconOnly
 							aria-label="保存编辑"
 							title={
@@ -141,16 +138,9 @@ export function MessageEditComposer({
 							disabled={!canSave}
 							loading={edit.isPending}
 							onClick={save}
-							size="md"
-							className={cn(
-								"rounded-full transition-colors",
-								canSave
-									? "bg-primary text-primary-foreground hover:bg-primary-hover"
-									: "bg-secondary text-muted-foreground",
-							)}
 						>
 							<Check className="size-4" />
-						</Button>
+						</WaterButton>
 					</>
 				}
 			/>

@@ -1,7 +1,5 @@
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import {
-	Button,
-	Input,
 	List,
 	ListItem,
 	ListItemContent,
@@ -10,8 +8,9 @@ import {
 	Popover,
 	PopoverContent,
 	ScrollArea,
+	WaterButton,
+	WaterSearch,
 } from "@violet/ui";
-import { Search } from "lucide-react";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ChatMessage } from "../model/types";
@@ -79,17 +78,14 @@ export function ConversationMessageSearch({
 						}
 					}}
 				>
-					<Input
+					<WaterSearch
 						ref={input}
 						aria-label="搜索消息内容"
-						type="search"
-						clearable
-						leading={<Search />}
 						placeholder="搜索消息内容"
 						value={query}
 						onFocus={() => setResultsOpen(true)}
-						onChange={(event) => {
-							setQuery(event.target.value);
+						onValueChange={(value) => {
+							setQuery(value);
 							setResultsOpen(true);
 						}}
 					/>
@@ -135,7 +131,7 @@ export function ConversationMessageSearch({
 					)}
 				</ScrollArea>
 				{hasNextPage && (
-					<Button
+					<WaterButton
 						className="mt-2 w-full"
 						variant="ghost"
 						size="sm"
@@ -143,7 +139,7 @@ export function ConversationMessageSearch({
 						onClick={onLoadMore}
 					>
 						加载更早消息继续搜索
-					</Button>
+					</WaterButton>
 				)}
 			</PopoverContent>
 		</Popover>
