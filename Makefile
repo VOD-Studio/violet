@@ -366,7 +366,7 @@ rollback: ## 回滚到历史版本，用法: make rollback v=v2.0.0
 	@echo "✅ 已触发回滚到 $(v)，查看: gh run list --workflow=deploy.yml"
 
 # ==================== 发版(release-please 自动化) ====================
-# 发版流程:push 发版型 commit(feat/fix 等)到 release/2.0 → release-please 自动开 release PR →
+# 发版流程:push 发版型 commit(feat/fix 等)到 release/3.0 → release-please 自动开 release PR →
 # 在 GitHub 合并 release PR 即自动打 tag + 触发 deploy.yml 部署。
 # 无需本地 make 发版。release-please 故障需应急时:git tag vX.Y.Z && git push origin vX.Y.Z
 

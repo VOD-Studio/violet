@@ -73,6 +73,13 @@ class ReleaseVersionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already published"):
             self.check()
 
+    def test_beta_order(self):
+        order = ["2.34.57", "3.0.0-beta.1", "3.0.0-beta.2", "3.0.0-beta.10", "3.0.0", "3.0.1-beta.1"]
+        self.assertEqual(sorted(reversed(order), key=checker.version), order)
+        for value in ("3.0.0-beta", "3.0.0-beta.0", "3.0.0-rc.1"):
+            with self.subTest(value), self.assertRaises(ValueError):
+                checker.version(value)
+
     def test_rejects_older_version(self):
         self.commit("fix: stale task\n\nRelease-As: v2.8.50")
         with self.assertRaisesRegex(ValueError, "already published"):
