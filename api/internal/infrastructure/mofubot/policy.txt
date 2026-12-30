@@ -326,7 +326,17 @@ read     GET    /chat/conversations/{conversationId}/messages/{messageId}/reacti
 confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/reactions
 danger   DELETE /chat/conversations/{conversationId}/messages/{messageId}/reactions/{emojiId}
 confirm  GET    /chat/conversations/{conversationId}/messages/{messageId}/readers
+confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/forward
+write    POST   /chat/conversations/{conversationId}/messages/{messageId}/collect
+confirm  PUT    /chat/conversations/{conversationId}/messages/{messageId}/vote
+confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/close-poll
 write    PATCH  /chat/conversations/{conversationId}/mute
+write    PATCH  /chat/conversations/{conversationId}/pin
+confirm  GET    /chat/conversations/{conversationId}/pins
+danger   DELETE /chat/conversations/{conversationId}/pins
+confirm  PUT    /chat/conversations/{conversationId}/pins/{messageId}
+confirm  DELETE /chat/conversations/{conversationId}/pins/{messageId}
+confirm  POST   /chat/conversations/{conversationId}/polls
 write    POST   /chat/conversations/{conversationId}/read
 confirm  GET    /chat/conversations/{conversationId}/read-positions
 none     POST   /chat/conversations/{conversationId}/typing  # 浏览器
