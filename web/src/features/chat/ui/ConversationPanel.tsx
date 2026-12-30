@@ -3,20 +3,11 @@
  */
 
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
-import { ImagePreview, useImagePreview } from "@shared/ui/image-preview";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
-import { VideoLightbox, type VideoSnapshot } from "@shared/ui/video-preview";
+import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { useQueryClient } from "@tanstack/react-query";
 import { Archive, VolumeX } from "lucide-react";
-import {
-	useCallback,
-	useEffect,
-	useImperativeHandle,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { chatKeys } from "../api/keys";
 import { useChatMembers, useChatMessages, useDeleteChatMessage } from "../api/queries";
@@ -33,6 +24,7 @@ import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { ChatAvatar } from "./ChatAvatar";
+import { ChatMediaLightboxes, type ChatMediaLightboxesHandle } from "./ChatMediaLightboxes";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
 import { ComposerGate, SilenceCountdown } from "./ComposerGate";
 import { ConversationHeader } from "./ConversationHeader";
@@ -60,94 +52,6 @@ export interface ConversationPanelProps {
 	showDetails: boolean;
 	/** 切换成员详情抽屉。 */
 	onToggleDetails: () => void;
-}
-
-interface ChatMediaLightboxesHandle {
-	openImage: NonNullable<ChatMessageContentProps["onImage"]>;
-	openImages: (medias: readonly ChatMedia[], index: number, trigger: HTMLElement | null) => void;
-	openVideo: (media: ChatMedia, snapshot: VideoSnapshot) => void;
-}
-
-/** 独立隔离图片与视频灯箱状态，开关预览时不触发聊天消息列表重渲染。 */
-function ChatMediaLightboxes({ ref }: { ref: React.Ref<ChatMediaLightboxesHandle> }) {
-	const imagePreview = useImagePreview();
-	const [videoPreview, setVideoPreview] = useState<{
-		media: ChatMedia;
-		snapshot: VideoSnapshot;
-	} | null>(null);
-	const [previewNaturalSize, setPreviewNaturalSize] = useState<{ w: number; h: number } | null>(
-		null,
-	);
-
-	useImperativeHandle(
-		ref,
-		() => ({
-			openImage(media, trigger) {
-				const image = trigger.querySelector("img");
-				const isOriginal =
-					image &&
-					new URL(image.currentSrc || image.src, document.baseURI).href ===
-						new URL(media.url, document.baseURI).href;
-				const width = media.width ?? (isOriginal ? image.naturalWidth : 0);
-				const height = media.height ?? (isOriginal ? image.naturalHeight : 0);
-				setPreviewNaturalSize(width > 0 && height > 0 ? { w: width, h: height } : null);
-				imagePreview.openPreview([media.url], 0, trigger, [media.thumbnail || media.url]);
-			},
-			openImages(medias, index, trigger) {
-				const current = medias[index];
-				if (!current) return;
-				const image = trigger?.querySelector("img");
-				const isOriginal =
-					image &&
-					new URL(image.currentSrc || image.src, document.baseURI).href ===
-						new URL(current.url, document.baseURI).href;
-				const width = current.width ?? (isOriginal ? image.naturalWidth : 0);
-				const height = current.height ?? (isOriginal ? image.naturalHeight : 0);
-				setPreviewNaturalSize(width > 0 && height > 0 ? { w: width, h: height } : null);
-				imagePreview.openPreview(
-					medias.map((item) => item.url),
-					index,
-					trigger ?? undefined,
-					medias.map((item) => item.thumbnail || item.url),
-				);
-			},
-			openVideo(media, snapshot) {
-				setVideoPreview({ media, snapshot });
-			},
-		}),
-		[imagePreview.openPreview],
-	);
-
-	return (
-		<>
-			<ImagePreview
-				open={imagePreview.open}
-				images={imagePreview.images}
-				currentIndex={imagePreview.currentIndex}
-				thumbnails={imagePreview.thumbnails}
-				triggerElement={imagePreview.triggerElement}
-				initialNaturalSize={previewNaturalSize}
-				wheelAction="zoom"
-				defaultListVisible
-				className="chat-lake"
-				onClose={imagePreview.closePreview}
-				onIndexChange={imagePreview.setCurrentIndex}
-			/>
-			<VideoLightbox
-				video={
-					videoPreview && {
-						url: videoPreview.media.url,
-						name: videoPreview.media.alt || "聊天视频",
-						poster: videoPreview.media.thumbnail,
-						width: videoPreview.media.width,
-						height: videoPreview.media.height,
-					}
-				}
-				snapshot={videoPreview?.snapshot}
-				onClose={() => setVideoPreview(null)}
-			/>
-		</>
-	);
 }
 
 export function ConversationPanel({
@@ -483,19 +387,19 @@ export function ConversationPanel({
 							{conversation.federation?.read_only ? (
 								<ComposerGate
 									icon={Archive}
-									title="此联邦会话已归档"
-									detail="可以查看历史，不能再发言。"
+									title="这里归档了"
+									detail="跨站已经断开，还能翻以前的消息，不能再说话"
 								/>
 							) : conversation.archived_at ? (
 								<ComposerGate
 									icon={Archive}
-									title="这个频道已归档"
-									detail="可以查看历史，不能再发言。"
+									title="这里归档了"
+									detail="还能翻以前的消息，不能再说话"
 								/>
 							) : silenced ? (
 								<ComposerGate
 									icon={VolumeX}
-									title="你已被禁言，暂时无法发言"
+									title="你被禁言了"
 									detail={
 										<>
 											{currentMember?.silenced_until ? (
@@ -504,10 +408,10 @@ export function ConversationPanel({
 													until={currentMember.silenced_until}
 												/>
 											) : (
-												"永久禁言"
+												"一直不能说话，等管理员解除"
 											)}
 											{currentMember?.silenced_reason &&
-												` · 原因：${currentMember.silenced_reason}`}
+												`。原因：${currentMember.silenced_reason}`}
 										</>
 									}
 								/>

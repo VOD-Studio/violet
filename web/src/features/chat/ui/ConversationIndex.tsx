@@ -6,7 +6,6 @@ import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich
 import { QueryClientContext } from "@tanstack/react-query";
 import {
 	Avatar,
-	Empty,
 	iconProps,
 	ScrollArea,
 	WaterButton,
@@ -15,13 +14,14 @@ import {
 	WaterSegments,
 } from "@violet/ui";
 import { cn } from "cn";
-import { BellOff, Hash, MessageCircle, Plus, Volume2, VolumeX } from "lucide-react";
+import { BellOff, Hash, Plus } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import {
 	memo,
-	type ReactNode,
 	type RefObject,
 	useContext,
 	useDeferredValue,
+	useEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -33,8 +33,6 @@ import {
 	useCreateChatConversation,
 } from "../api/queries";
 import { useChatDraftSummary } from "../hooks/use-chat-draft";
-import { useChatSoundMuted } from "../hooks/use-chat-sound-muted";
-import { setChatSoundMuted, unlockChatSound } from "../lib/chat-sound";
 import {
 	conversationLabel,
 	conversationTargetUser,
@@ -47,13 +45,16 @@ import { useChatTypingStore } from "../model/chat-typing-store";
 import type { ChatConversation, ChatUser } from "../model/types";
 import { ChatAppearanceButton } from "./appearance/ChatAppearanceButton";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
+import { BotTag } from "./BotTag";
 import { ChannelDirectory } from "./ChannelDirectory";
 import { ChatAvatar } from "./ChatAvatar";
-import { ChatContactSkeleton } from "./ChatContactSkeleton";
-import { FederationAddressButton } from "./FederationAddress";
+import { GatherPanel } from "./gather/GatherPanel";
+import type { RecentPerson } from "./gather/PeopleList";
+import { ListBones, ListNote } from "./ListStates";
+import { DropPair } from "./lake/DropPair";
 import { LakeShore } from "./lake/LakeShore";
 import { ScenePicker } from "./lake/ScenePicker";
-import { NewConversationForm } from "./NewConversationForm";
+import { MySettings } from "./MySettings";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
 import { RoomAvatar } from "./RoomAvatar";
 
@@ -67,13 +68,17 @@ const FILTERS: readonly { value: ConversationFilter; label: string }[] = [
 	{ value: "direct", label: "私信" },
 ];
 
+/** 筛选后一个也没有时写的话。 */
 const EMPTY_TITLES: Record<ConversationFilter, string> = {
-	all: "还没有会话",
-	unread: "都看完了",
+	all: "还没有人和你说话",
+	unread: "都看过了",
 	channel: "还没有频道",
 	room: "还没有群聊",
 	direct: "还没有私信",
 };
+
+/** 最近聊过的人最多列这么多，再多就靠搜索。 */
+const RECENT_PEOPLE = 6;
 
 interface ConversationIndexProps {
 	/** 侧栏元素，列表的底按它的大小画。 */
@@ -130,158 +135,240 @@ export function ConversationIndex({
 		[conversations, filter, selectedID],
 	);
 	const deferredSearch = useDeferredValue(search.trim());
-	const contactsEnabled = Boolean(deferredSearch);
-	const soundMuted = useChatSoundMuted();
+	const plusRef = useRef<HTMLButtonElement>(null);
+	const wasNew = useRef(showNew);
+	useEffect(() => {
+		if (wasNew.current && !showNew) plusRef.current?.focus({ preventScroll: true });
+		wasNew.current = showNew;
+	}, [showNew]);
+	const browseChannels = () => {
+		setFilter("channel");
+		onSearch("");
+		if (showNew) onToggleNew();
+	};
 
 	return (
 		<div className="relative flex h-full min-h-0 min-w-0 flex-col">
 			<LakeShore hostRef={hostRef} rowsRef={rowsRef} />
-			<header className="relative shrink-0 px-5 pt-5 pb-2">
-				<div className="flex h-11 items-center justify-between gap-3">
-					<h1 className="text-28 font-bold text-foreground">聊天</h1>
-					<WaterButton
-						iconOnly
-						aria-label="新建会话"
-						aria-expanded={showNew}
-						onClick={onToggleNew}
-						variant="ghost"
-					>
-						<Plus className="size-6" />
-					</WaterButton>
-				</div>
-				<WaterSearch
-					className="mt-2.5 mb-3"
-					aria-label="搜索会话、用户或群聊"
-					autoComplete="off"
-					placeholder="搜索会话和人"
-					value={search}
-					onValueChange={onSearch}
-				/>
-				<WaterSegments
-					label="会话类型"
-					value={filter}
-					onValueChange={setFilter}
-					segments={FILTERS}
-				/>
-			</header>
-			<NewConversationForm open={showNew} onCreated={onCreated} onClose={onToggleNew} />
+			<AnimatePresence>
+				{showNew && (
+					<NewConversation
+						key="new"
+						buttonRef={plusRef}
+						conversations={conversations}
+						currentUserID={currentUserID}
+						onClose={onToggleNew}
+						onCreated={(id) => {
+							setFilter("all");
+							onCreated(id);
+						}}
+						onBrowseChannels={browseChannels}
+					/>
+				)}
+			</AnimatePresence>
+			<div className="contents" inert={showNew}>
+				<header className="relative shrink-0 px-5 pt-5 pb-2">
+					<div className="flex h-11 items-center justify-between gap-3">
+						<h1 className="text-28 font-bold text-foreground">聊天</h1>
+						<WaterButton
+							ref={plusRef}
+							iconOnly
+							aria-label="发起聊天"
+							aria-expanded={showNew}
+							onClick={onToggleNew}
+							variant="ghost"
+						>
+							<Plus className="size-6" />
+						</WaterButton>
+					</div>
+					<WaterSearch
+						className="mt-2.5 mb-3"
+						aria-label="搜索会话和人"
+						autoComplete="off"
+						placeholder="搜索会话和人"
+						value={search}
+						onValueChange={onSearch}
+					/>
+					<WaterSegments
+						label="会话类型"
+						value={filter}
+						onValueChange={setFilter}
+						segments={FILTERS}
+					/>
+				</header>
 
-			<div ref={rowsRef} className="relative min-h-0 flex-1">
-				{/* 选中行一直延伸到右边缘，露出湖面；边缘渐隐会把那一块盖住，所以关掉 */}
-				<ScrollArea
-					aria-label="会话列表内容"
-					className="h-full [--v-scroll-area-padding:0.25rem_0_0.5rem] [--v-scroll-area-surface:transparent]"
-				>
-					{search.trim() ? (
-						<SearchResults
-							contactsEnabled={contactsEnabled}
-							conversations={conversations}
-							deferredSearch={deferredSearch}
-							currentUserID={currentUserID}
-							onCreated={onCreated}
-							onSelect={onSelect}
-							selectedID={selectedID}
-						/>
-					) : filter === "channel" ? (
-						<ChannelDirectory
-							joined={filteredConversations}
-							currentUserID={currentUserID}
-							selectedID={selectedID}
-							previewID={previewChannelID}
-							onSelect={onSelect}
-							onPreview={(id) => onPreviewChannel?.(id)}
-						/>
-					) : loading ? (
-						<ConversationSkeleton />
-					) : conversations.length === 0 ? (
-						<ConversationEmpty onCreate={onToggleNew} />
-					) : filteredConversations.length === 0 ? (
-						<Empty
-							variant="plain"
-							title={EMPTY_TITLES[filter]}
-							description={
-								filter === "unread"
-									? "有新消息时会出现在这里。"
-									: "切换到全部查看已有会话，或新建会话。"
-							}
-							action={
-								<WaterButton variant="soft" size="sm" onClick={onToggleNew}>
-									新建会话
-								</WaterButton>
-							}
-						/>
-					) : (
-						filteredConversations.map((conversation) => (
-							<ConversationRow
-								active={conversation.id === selectedID}
-								conversation={conversation}
+				<div ref={rowsRef} className="relative min-h-0 flex-1">
+					{/* 选中行一直延伸到右边缘，露出湖面；边缘渐隐会把那一块盖住，所以关掉 */}
+					<ScrollArea
+						aria-label="会话列表内容"
+						className="h-full [--v-scroll-area-padding:0.25rem_0_0.5rem] [--v-scroll-area-surface:transparent]"
+					>
+						{search.trim() ? (
+							<SearchResults
+								conversations={conversations}
+								deferredSearch={deferredSearch}
 								currentUserID={currentUserID}
-								key={conversation.id}
+								onCreated={onCreated}
 								onSelect={onSelect}
+								selectedID={selectedID}
 							/>
-						))
-					)}
-				</ScrollArea>
-			</div>
-			<div
-				role="group"
-				aria-label="聊天设置"
-				className="relative flex shrink-0 items-center gap-0.5 px-4 pt-1.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
-			>
-				<ChatAvatar user={currentUser} className="size-8.5 text-sm" linked={false} />
-				<span className="mx-2 min-w-0 flex-1 truncate text-[15px] font-semibold">
-					{currentUser.display_name || currentUser.username}
-				</span>
-				<WaterButton
-					iconOnly
-					size="sm"
-					variant="ghost"
-					className="text-muted-foreground"
-					aria-label={soundMuted ? "开启新消息提示音" : "关闭新消息提示音"}
-					title={soundMuted ? "已静音提示音，点击开启" : "新消息提示音已开启，点击关闭"}
-					onClick={() => {
-						const nextMuted = !soundMuted;
-						setChatSoundMuted(nextMuted);
-						if (!nextMuted) unlockChatSound();
-					}}
+						) : filter === "channel" ? (
+							<ChannelDirectory
+								joined={filteredConversations}
+								currentUserID={currentUserID}
+								selectedID={selectedID}
+								previewID={previewChannelID}
+								onSelect={onSelect}
+								onPreview={(id) => onPreviewChannel?.(id)}
+							/>
+						) : loading ? (
+							<ListBones count={7} />
+						) : conversations.length === 0 ? (
+							<>
+								<DropPair className="mx-auto mt-[12vh] -mb-[10vh]" />
+								<ListNote
+									alone
+									title={EMPTY_TITLES.all}
+									detail="找个人聊两句，或者去公开频道看看"
+									action={
+										<>
+											<WaterButton size="sm" onClick={onToggleNew}>
+												发起聊天
+											</WaterButton>
+											<WaterButton
+												size="sm"
+												variant="soft"
+												onClick={browseChannels}
+											>
+												逛公开频道
+											</WaterButton>
+										</>
+									}
+								/>
+							</>
+						) : filteredConversations.length === 0 ? (
+							<ListNote
+								alone
+								title={EMPTY_TITLES[filter]}
+								detail={
+									filter === "unread"
+										? "没有新消息"
+										: "切到「全部」看别的，或者发起一个"
+								}
+								action={
+									filter !== "unread" && (
+										<WaterButton variant="soft" size="sm" onClick={onToggleNew}>
+											发起聊天
+										</WaterButton>
+									)
+								}
+							/>
+						) : (
+							filteredConversations.map((conversation) => (
+								<ConversationRow
+									active={conversation.id === selectedID}
+									conversation={conversation}
+									currentUserID={currentUserID}
+									key={conversation.id}
+									onSelect={onSelect}
+								/>
+							))
+						)}
+					</ScrollArea>
+				</div>
+				<div
+					role="group"
+					aria-label="聊天设置"
+					className="relative flex shrink-0 items-center gap-0.5 px-4 pt-1.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
 				>
-					{soundMuted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
-				</WaterButton>
-				<FederationAddressButton />
-				<PresenceVisibilityButton />
-				<ScenePicker userID={currentUserID} />
-				<ChatAppearanceButton active={appearanceOpen} onClick={onOpenAppearance} />
+					<MySettings user={currentUser} />
+					<PresenceVisibilityButton />
+					<ScenePicker userID={currentUserID} />
+					<ChatAppearanceButton active={appearanceOpen} onClick={onOpenAppearance} />
+				</div>
 			</div>
 		</div>
+	);
+}
+
+interface NewConversationProps {
+	buttonRef: RefObject<HTMLButtonElement | null>;
+	conversations: ChatConversation[];
+	currentUserID: string;
+	onClose: () => void;
+	onCreated: (id: string) => void;
+	onBrowseChannels: () => void;
+}
+
+/** 从加号那里漫开、盖住会话列表的「发起聊天」。 */
+function NewConversation({
+	buttonRef,
+	conversations,
+	currentUserID,
+	...panel
+}: NewConversationProps) {
+	const overrides = useChatPresenceStore((state) => state.overrides);
+	const recent = useMemo(
+		() =>
+			conversations
+				.filter(({ kind }) => kind === "direct")
+				.map((conversation): RecentPerson => {
+					const user = conversationTargetUser(conversation, currentUserID);
+					const member = conversation.members?.find((item) => item.user.id === user.id);
+					return {
+						user,
+						online:
+							!user.is_bot &&
+							resolveOnline(overrides, user.id, member?.online ?? false),
+					};
+				})
+				// 外站的人要用跨站地址找
+				.filter(({ user }) => !user.federation_id && user.id !== currentUserID)
+				.slice(0, RECENT_PEOPLE),
+		[conversations, currentUserID, overrides],
+	);
+	return (
+		<GatherPanel
+			{...panel}
+			recent={recent}
+			className="md:rounded-r-[30px]"
+			origin={(host) => {
+				const box = host.getBoundingClientRect();
+				const button = buttonRef.current?.getBoundingClientRect();
+				if (!button) return { x: box.width, y: 0 };
+				return {
+					x: button.left + button.width / 2 - box.left,
+					y: button.top + button.height / 2 - box.top,
+				};
+			}}
+		/>
 	);
 }
 
 interface SearchResultsProps {
 	conversations: ChatConversation[];
 	deferredSearch: string;
-	contactsEnabled: boolean;
 	currentUserID: string;
 	selectedID: string | null;
 	onCreated: (id: string) => void;
 	onSelect: (id: string) => void;
 }
 
+/** 搜索结果：先是对得上的会话，再是人；点一个人直接开始私聊。 */
 function SearchResults({
 	conversations,
 	deferredSearch,
-	contactsEnabled,
 	currentUserID,
 	selectedID,
 	onCreated,
 	onSelect,
 }: SearchResultsProps) {
 	const create = useCreateChatConversation();
-	const [busyID, setBusyID] = useState<string | null>(null);
-	const contactsQuery = useChatContacts(deferredSearch, contactsEnabled);
+	const contactsQuery = useChatContacts(deferredSearch, deferredSearch !== "");
 	const contacts = contactsQuery.data?.pages.flatMap((page) => page.data) ?? [];
 
 	const startPrivateChat = async (user: ChatUser) => {
-		setBusyID(user.id);
+		if (create.isPending) return;
 		try {
 			const conversation = await create.mutateAsync({
 				kind: "direct",
@@ -289,92 +376,55 @@ function SearchResults({
 			});
 			onCreated(conversation.id);
 		} catch {
-			toast.error("无法发起私聊", { description: "请稍后重试" });
-		} finally {
-			setBusyID(null);
+			toast.error("没打开私聊，看看网络再试一次");
 		}
 	};
 
+	if (!contactsQuery.isLoading && conversations.length + contacts.length === 0) {
+		return <ListNote alone title={`没有找到「${deferredSearch}」`} detail="换个词试试" />;
+	}
 	return (
 		<ChatAppearanceProvider
 			currentUserID={currentUserID}
 			userIDs={contacts.map((user) => user.id)}
 		>
-			<div className="space-y-4">
-				<SearchResultSection label="已有会话" count={conversations.length}>
-					{conversations.length > 0 ? (
-						conversations.map((conversation) => (
-							<ConversationRow
-								active={conversation.id === selectedID}
-								conversation={conversation}
-								currentUserID={currentUserID}
-								key={conversation.id}
-								onSelect={onSelect}
+			{conversations.map((conversation) => (
+				<ConversationRow
+					active={conversation.id === selectedID}
+					conversation={conversation}
+					currentUserID={currentUserID}
+					key={conversation.id}
+					onSelect={onSelect}
+				/>
+			))}
+			{(contactsQuery.isLoading || contacts.length > 0) && (
+				<section aria-label="人">
+					<h3 className="px-5.5 pt-4 pb-1 text-[13px] text-muted-foreground">人</h3>
+					{contactsQuery.isLoading ? (
+						<ListBones count={3} />
+					) : (
+						contacts.map((user) => (
+							<WaterRow
+								key={user.id}
+								aria-label={`和 ${user.display_name || user.username} 聊天`}
+								className="h-19"
+								onClick={() => void startPrivateChat(user)}
+								leading={
+									<ChatAvatar
+										user={user}
+										className="size-12.5 text-lg"
+										linked={false}
+									/>
+								}
+								title={user.display_name || user.username}
+								mark={user.is_bot && <BotTag />}
+								detail={`@${user.username}`}
 							/>
 						))
-					) : (
-						<Empty variant="compact" title="没有匹配的会话" />
 					)}
-				</SearchResultSection>
-				<SearchResultSection label="用户" count={contacts.length}>
-					{contactsQuery.isLoading ? (
-						<ChatContactSkeleton />
-					) : contacts.length > 0 ? (
-						<div className="space-y-1">
-							{contacts.map((user) => (
-								<div
-									className="group flex items-center gap-3 px-5 py-3"
-									key={user.id}
-								>
-									<ChatAvatar user={user} className="size-12 shrink-0" />
-									<div className="min-w-0 flex-1">
-										<p className="truncate text-[15px] font-semibold text-foreground">
-											{user.display_name}
-										</p>
-										<p className="mt-0.5 truncate text-sm text-muted-foreground">
-											@{user.username}
-										</p>
-									</div>
-									<WaterButton
-										variant="soft"
-										aria-label={`发起与${user.display_name}的私聊`}
-										disabled={busyID !== null}
-										loading={busyID === user.id}
-										onClick={() => void startPrivateChat(user)}
-										size="sm"
-									>
-										<MessageCircle {...iconProps(14)} />
-										私聊
-									</WaterButton>
-								</div>
-							))}
-						</div>
-					) : (
-						<Empty variant="compact" title="没有匹配的用户" />
-					)}
-				</SearchResultSection>
-			</div>
+				</section>
+			)}
 		</ChatAppearanceProvider>
-	);
-}
-
-function SearchResultSection({
-	label,
-	count,
-	children,
-}: {
-	label: string;
-	count: number;
-	children: ReactNode;
-}) {
-	return (
-		<section>
-			<div className="mb-2 flex items-center justify-between px-5 text-xs text-muted-foreground">
-				<span>{label}</span>
-				<span className="tabular-nums">{count}</span>
-			</div>
-			{children}
-		</section>
 	);
 }
 
@@ -474,11 +524,7 @@ export const ConversationRow = memo(function ConversationRow({
 			title={label}
 			mark={
 				<>
-					{conversation.kind === "direct" && avatarUser.is_bot && (
-						<span className="shrink-0 rounded-full bg-selected px-1.75 text-xs/4.5 font-medium text-muted-foreground">
-							灵伴
-						</span>
-					)}
+					{conversation.kind === "direct" && avatarUser.is_bot && <BotTag />}
 					{muted && (
 						<BellOff
 							{...iconProps(14, "shrink-0 text-muted-foreground")}
@@ -535,35 +581,3 @@ export const ConversationRow = memo(function ConversationRow({
 		/>
 	);
 });
-
-export function ConversationSkeleton() {
-	return (
-		<div className="space-y-2 px-3 py-1">
-			{Array.from({ length: 5 }, (_, index) => (
-				<div className="flex items-center gap-3 p-2" key={index}>
-					<div className="size-12 animate-pulse rounded-full bg-secondary/80" />
-					<div className="flex-1 space-y-1.5">
-						<div className="h-3 w-2/3 animate-pulse rounded bg-secondary/80" />
-						<div className="h-2.5 w-1/2 animate-pulse rounded bg-secondary/60" />
-					</div>
-				</div>
-			))}
-		</div>
-	);
-}
-
-export function ConversationEmpty({ onCreate }: { onCreate: () => void }) {
-	return (
-		<Empty
-			variant="plain"
-			title="还没有会话"
-			description="发起一次私聊或创建群聊即可建立连接。"
-			action={
-				<WaterButton onClick={onCreate} size="sm" variant="soft">
-					<Plus {...iconProps(14)} />
-					新建会话
-				</WaterButton>
-			}
-		/>
-	);
-}

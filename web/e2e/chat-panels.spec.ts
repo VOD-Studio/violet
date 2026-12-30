@@ -69,11 +69,12 @@ for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await prepareChat(page);
 		if (width < 768) await page.getByRole("button", { name: "返回会话列表" }).click();
-		const create = page.getByRole("button", { name: "新建会话", exact: true });
+		const create = page.getByRole("button", { name: "发起聊天", exact: true });
 		await create.click();
-		const creation = page.getByRole("dialog", { name: "发起私聊" });
-		await expect(creation.getByRole("button", { name: "选择 林间" })).toBeVisible();
-		await closeWithAnimation(page, creation, creation.getByRole("button", { name: "关闭" }));
+		const creation = page.getByRole("dialog", { name: "发起聊天" });
+		await expect(creation.getByRole("button", { name: /^林间/ })).toBeVisible();
+		await creation.getByRole("button", { name: "关闭" }).click();
+		await expect(creation).toBeHidden();
 		await expect(create).toBeFocused();
 		await page.getByRole("button", { name: "聊天外观", exact: true }).click();
 		const appearanceDialog = page.getByRole("dialog", { name: "聊天外观", exact: true });

@@ -1094,14 +1094,12 @@ describe("ChatWorkspace", () => {
 	it("从统一搜索结果发起私聊", () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
-		fireEvent.change(screen.getByRole("searchbox", { name: "搜索会话、用户或群聊" }), {
+		fireEvent.change(screen.getByRole("searchbox", { name: "搜索会话和人" }), {
 			target: { value: "alice" },
 		});
 
 		expect(screen.getByText("Alice")).toBeTruthy();
-		const profileLink = screen.getByRole("link", { name: "Alice 的个人主页" });
-		expect(profileLink.getAttribute("href")).toBe("/users/alice");
-		fireEvent.click(screen.getByRole("button", { name: "发起与Alice的私聊" }));
+		fireEvent.click(screen.getByRole("button", { name: "和 Alice 聊天" }));
 
 		expect(mockCreateMutateAsync).toHaveBeenCalledWith({
 			kind: "direct",
@@ -1112,13 +1110,13 @@ describe("ChatWorkspace", () => {
 	it("从新建对话中选择多个成员创建群聊", async () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
-		fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
-		fireEvent.change(screen.getByRole("searchbox", { name: "搜索成员" }), {
+		fireEvent.click(screen.getByRole("button", { name: "发起聊天" }));
+		fireEvent.change(screen.getByRole("searchbox", { name: "搜名字或用户名" }), {
 			target: { value: "a" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "选择 Alice" }));
-		fireEvent.click(screen.getByRole("button", { name: "选择 Bob" }));
-		fireEvent.click(screen.getByRole("button", { name: "创建群聊" }));
+		fireEvent.click(screen.getByRole("button", { name: /^Alice/ }));
+		fireEvent.click(screen.getByRole("button", { name: /^Bob/ }));
+		fireEvent.click(screen.getByRole("button", { name: "建群，连你 3 个人" }));
 
 		await waitFor(() => {
 			expect(mockCreateMutateAsync).toHaveBeenCalledWith({
@@ -1270,7 +1268,7 @@ describe("ChatWorkspace", () => {
 				{ wrapper: createWrapper() },
 			);
 			const banner = screen.getByRole("status");
-			expect(banner.textContent).toContain("你已被禁言，暂时无法发言");
+			expect(banner.textContent).toContain("你被禁言了");
 			expect(banner.textContent).toContain("请勿刷屏");
 			expect(screen.queryByRole("textbox")).toBeNull();
 		} finally {

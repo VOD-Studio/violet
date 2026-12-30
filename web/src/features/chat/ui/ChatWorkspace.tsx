@@ -248,7 +248,7 @@ export function ChatWorkspace() {
 								{deferredSelected ? (
 									<ConversationPanel
 										key={deferredSelected.id}
-										active={!appearanceOpen && !showNew}
+										active={!appearanceOpen}
 										conversation={deferredSelected}
 										currentUserID={me?.id ?? ""}
 										onBack={clearSelection}
@@ -260,6 +260,7 @@ export function ChatWorkspace() {
 									<ChannelPreviewPanel
 										key={previewChannelID}
 										channelID={previewChannelID}
+										currentUserID={me.id}
 										onBack={() => setPreviewChannelID(null)}
 										onJoined={(id) => {
 											setPreviewChannelID(null);

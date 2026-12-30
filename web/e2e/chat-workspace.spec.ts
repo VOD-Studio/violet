@@ -140,6 +140,6 @@ test("归档的会话在输入栏位置说明不能发言", async ({ page }) => 
 		others: [{ id: "c2", title: "旧频道", archived_at: "2026-11-16T08:00:00Z" }],
 	});
 	await page.getByRole("button", { name: /旧频道/ }).click();
-	await expect(page.getByRole("status").filter({ hasText: "这个频道已归档" })).toBeVisible();
+	await expect(page.getByRole("status").filter({ hasText: "这里归档了" })).toBeVisible();
 	await expect(page.getByRole("textbox", { name: "消息内容" })).toHaveCount(0);
 });

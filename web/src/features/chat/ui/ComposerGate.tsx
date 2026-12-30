@@ -13,10 +13,13 @@ export function ComposerGate({
 	icon: Icon,
 	title,
 	detail,
+	action,
 }: {
 	icon: LucideIcon;
 	title: string;
 	detail: ReactNode;
+	/** 右边的按钮，例如加入频道。 */
+	action?: ReactNode;
 }) {
 	return (
 		<div data-chat-composer="" className={COMPOSER_DOCK}>
@@ -34,6 +37,7 @@ export function ComposerGate({
 					<p className="font-semibold">{title}</p>
 					<p className="text-[13px] tabular-nums text-muted-foreground">{detail}</p>
 				</div>
+				{action}
 			</div>
 		</div>
 	);
