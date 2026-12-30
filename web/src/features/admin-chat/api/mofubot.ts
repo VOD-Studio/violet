@@ -18,6 +18,10 @@ export interface MofuBotAccountInfo {
 	avatar_url: string;
 	/** 为 false 时不收发站内消息 */
 	enabled: boolean;
+	/** 聊天里看不看得到它的思考过程 */
+	show_thinking: boolean;
+	/** 看得到时是不是默认展开 */
+	thinking_default_expanded: boolean;
 	/** 没有启用联邦时为空 */
 	federation_address: string;
 }
@@ -28,6 +32,8 @@ export interface MofuBotAccountPatch {
 	description?: string;
 	avatar_id?: string;
 	enabled?: boolean;
+	show_thinking?: boolean;
+	thinking_default_expanded?: boolean;
 }
 
 const accountKey = ["mofubot", "account"];

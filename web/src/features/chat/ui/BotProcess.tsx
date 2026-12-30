@@ -250,7 +250,14 @@ function Stage({ step }: { step?: BotStep }) {
 	);
 }
 
-function Step({ step }: { step: BotStep }) {
+/** 一步的数据。 */
+interface StepProps {
+	step: BotStep;
+	/** 是一段思考时默认展开。 */
+	expandThinking?: boolean;
+}
+
+function Step({ step, expandThinking = false }: StepProps) {
 	const running = step.state === "running";
 	const thinking = step.kind === "think";
 	const detailed =
@@ -258,15 +265,16 @@ function Step({ step }: { step: BotStep }) {
 		step.sources.length > 0 ||
 		step.tasks.length > 0 ||
 		step.raw.length > 0;
-	const [opened, setOpened] = useState(false);
+	// 没点过之前跟着后台的设置走
+	const [chosen, setChosen] = useState<boolean>();
 	const panelID = useId();
-	const open = detailed && opened;
+	const open = detailed && (chosen ?? (thinking && expandThinking));
 	return (
 		<>
 			<Row
 				open={open}
 				controls={panelID}
-				onToggle={detailed ? () => setOpened(!open) : undefined}
+				onToggle={detailed ? () => setChosen(!open) : undefined}
 				className={STEP}
 			>
 				<AgentTile name={botStepIcon(step)} running={running} />
@@ -318,14 +326,19 @@ export interface BotProcessProps {
 	live: boolean;
 	/** 正文已经开始写。 */
 	writing: boolean;
+	/** 默认展开思考过程。 */
+	expandThinking?: boolean;
 }
 
 /**
  * 回复之前想了什么、查了什么。写正文之前只有一格「眼下」，看得见正在做的事；
  * 开始写以后换成一行小结，点开看全部。
  */
-export function BotProcess({ steps, live, writing }: BotProcessProps) {
-	const [expanded, setExpanded] = useState(false);
+export function BotProcess({ steps, live, writing, expandThinking = false }: BotProcessProps) {
+	const [chosen, setChosen] = useState<boolean>();
+	const expanded =
+		chosen ??
+		(expandThinking && steps.some((step) => step.kind === "think" && Boolean(step.text)));
 	const listID = useId();
 	const running = live ? runningBotStep(steps) : undefined;
 	const busy = live && !writing;
@@ -344,7 +357,7 @@ export function BotProcess({ steps, live, writing }: BotProcessProps) {
 					<Row
 						open={expanded}
 						controls={listID}
-						onToggle={plain && !expanded ? undefined : () => setExpanded(!expanded)}
+						onToggle={plain && !expanded ? undefined : () => setChosen(!expanded)}
 						className={SUMMARY}
 					>
 						<span className="flex shrink-0 gap-0.75">
@@ -377,7 +390,7 @@ export function BotProcess({ steps, live, writing }: BotProcessProps) {
 						<ol className="flex flex-col pt-1.5">
 							{steps.map((step) => (
 								<li key={step.key} className="min-w-0">
-									<Step step={step} />
+									<Step step={step} expandThinking={expandThinking} />
 								</li>
 							))}
 						</ol>

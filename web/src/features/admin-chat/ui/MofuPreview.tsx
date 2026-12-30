@@ -14,10 +14,18 @@ export interface MofuPreviewProps {
 	avatarURL: string;
 	/** 关掉参与聊天时变淡，说明它在休息。 */
 	enabled: boolean;
+	showThinking: boolean;
+	expandThinking: boolean;
 }
 
 /** 用聊天里真正的气泡显示别人看到的回复，左边一改就变。 */
-export function MofuPreview({ name, avatarURL, enabled }: MofuPreviewProps) {
+export function MofuPreview({
+	name,
+	avatarURL,
+	enabled,
+	showThinking,
+	expandThinking,
+}: MofuPreviewProps) {
 	const messages = useMemo((): ChatMessage[] => {
 		const now = Date.now();
 		const base = { conversation_id: "sample", type: "text", reactions: [], is_deleted: false };
@@ -45,8 +53,9 @@ export function MofuPreview({ name, avatarURL, enabled }: MofuPreviewProps) {
 					status: "completed",
 					revision: 1,
 					updated_at: new Date(now).toISOString(),
+					thinking_default_expanded: expandThinking,
 					tool_calls: [
-						{
+						showThinking && {
 							id: "think",
 							kind: "think",
 							name: "想了想",
@@ -62,11 +71,11 @@ export function MofuPreview({ name, avatarURL, enabled }: MofuPreviewProps) {
 							status: "completed",
 							duration_ms: 2000,
 						},
-					],
+					].filter(Boolean),
 				},
 			},
 		] as ChatMessage[];
-	}, [name, avatarURL]);
+	}, [name, avatarURL, showThinking, expandThinking]);
 	return (
 		<section
 			aria-label="大家看到的回复"

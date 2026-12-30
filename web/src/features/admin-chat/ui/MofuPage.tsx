@@ -85,8 +85,30 @@ function Mofu({ scriptURL, account }: { scriptURL: string; account: MofuBotAccou
 						disabled={update.isPending}
 						onCheckedChange={(enabled) => update.mutate({ enabled })}
 					/>
+					<SwitchRow
+						title="给人看思考内容"
+						detail="关掉后，步骤里也不留「想了想」"
+						checked={account.show_thinking}
+						disabled={update.isPending}
+						onCheckedChange={(show_thinking) => update.mutate({ show_thinking })}
+					/>
+					<SwitchRow
+						title="默认展开"
+						detail="关掉时收成一行，点一下再看"
+						checked={account.thinking_default_expanded}
+						disabled={update.isPending || !account.show_thinking}
+						onCheckedChange={(thinking_default_expanded) =>
+							update.mutate({ thinking_default_expanded })
+						}
+					/>
 				</div>
-				<MofuPreview name={name} avatarURL={account.avatar_url} enabled={account.enabled} />
+				<MofuPreview
+					name={name}
+					avatarURL={account.avatar_url}
+					enabled={account.enabled}
+					showThinking={account.show_thinking}
+					expandThinking={account.thinking_default_expanded}
+				/>
 			</div>
 		</div>
 	);

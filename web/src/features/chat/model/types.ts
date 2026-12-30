@@ -91,6 +91,8 @@ export interface BotReply {
 	status: "pending" | "thinking" | "streaming" | "completed" | "failed";
 	/** 早先回复的思考内容；现在写在 tool_calls 里。 */
 	thinking?: string;
+	/** 思考过程默认展开，由管理员按灵伴设置。 */
+	thinking_default_expanded?: boolean;
 	revision: number;
 	updated_at: string;
 	/** 每次快照都是完整累积列表，省略或空数组表示没有过程。 */

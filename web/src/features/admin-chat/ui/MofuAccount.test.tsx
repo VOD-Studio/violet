@@ -36,6 +36,8 @@ const account = {
 	description: "",
 	avatar_url: "",
 	enabled: true,
+	show_thinking: true,
+	thinking_default_expanded: false,
 	federation_address: "",
 };
 
@@ -90,5 +92,29 @@ it("可以停用账号与清除头像", async () => {
 	fireEvent.click(screen.getByRole("button", { name: "清除头像" }));
 	await waitFor(() =>
 		expect(mocks.patch).toHaveBeenCalledWith("/admin/mofubot/account", { avatar_id: "" }),
+	);
+});
+
+it("可以改思考过程怎样展示，不给人看时不能再设默认展开", async () => {
+	fireEvent.click(await screen.findByRole("switch", { name: "默认展开" }));
+	await waitFor(() =>
+		expect(mocks.patch).toHaveBeenCalledWith("/admin/mofubot/account", {
+			thinking_default_expanded: true,
+		}),
+	);
+	await waitFor(() =>
+		expect(screen.getByRole("switch", { name: "给人看思考内容" })).toHaveProperty(
+			"disabled",
+			false,
+		),
+	);
+	fireEvent.click(screen.getByRole("switch", { name: "给人看思考内容" }));
+	await waitFor(() =>
+		expect(mocks.patch).toHaveBeenCalledWith("/admin/mofubot/account", {
+			show_thinking: false,
+		}),
+	);
+	await waitFor(() =>
+		expect(screen.getByRole("switch", { name: "默认展开" })).toHaveProperty("disabled", true),
 	);
 });

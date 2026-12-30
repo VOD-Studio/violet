@@ -89,6 +89,7 @@ export function parseBotReply(value: unknown): BotReply | undefined {
 		updated_at: reply.updated_at,
 	};
 	if (typeof reply.thinking === "string") parsed.thinking = reply.thinking;
+	if (reply.thinking_default_expanded === true) parsed.thinking_default_expanded = true;
 	const toolCalls = parseBotToolCalls(reply.tool_calls);
 	if (toolCalls) parsed.tool_calls = toolCalls;
 	return parsed;

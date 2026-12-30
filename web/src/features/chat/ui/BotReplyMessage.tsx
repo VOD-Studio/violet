@@ -111,6 +111,7 @@ export function BotReplyMessage({
 			<BotProcess
 				steps={steps}
 				live={live}
+				expandThinking={reply?.thinking_default_expanded}
 				// 刚开始时后端省略正文
 				writing={Boolean(message.content)}
 			/>

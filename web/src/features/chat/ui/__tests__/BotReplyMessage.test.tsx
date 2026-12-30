@@ -447,3 +447,13 @@ it("客户端时钟快于服务端时，只要持续收到新修订就不误判�
 	);
 	expect(screen.getByRole("status").textContent).toBe("正在回复");
 });
+
+it("后台设为默认展开时直接看得到思考，自己收起以后保持收起", () => {
+	const reply = { tool_calls: [thought, search], thinking_default_expanded: true };
+	const { rerender } = render(view(botMessage(reply)));
+	const [summary] = screen.getAllByRole("button", { expanded: true });
+	expect(screen.getByText("先查一下").closest("[inert]")).toBeNull();
+	fireEvent.click(summary);
+	rerender(view(botMessage({ ...reply, revision: 2 })));
+	expect(summary.getAttribute("aria-expanded")).toBe("false");
+});
