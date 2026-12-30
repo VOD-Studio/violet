@@ -124,6 +124,8 @@ function ChatMediaLightboxes({ ref }: { ref: React.Ref<ChatMediaLightboxesHandle
 				triggerElement={imagePreview.triggerElement}
 				initialNaturalSize={previewNaturalSize}
 				wheelAction="zoom"
+				defaultListVisible
+				className="chat-lake"
 				onClose={imagePreview.closePreview}
 				onIndexChange={imagePreview.setCurrentIndex}
 			/>
