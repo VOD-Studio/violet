@@ -44,7 +44,7 @@ async function openAndDelete(page: Page) {
 test("删除消息时内容碎成水珠，列表弹拢，不会先撑高", async ({ page }) => {
 	const message = await openAndDelete(page);
 	await expect(page.locator("[data-chat-particles]")).toBeAttached();
-	await expect(message.getByText("消息已被管理员删除")).toBeVisible();
+	await expect(message.getByText("你删掉了 林间 的一条消息")).toBeVisible();
 	await expect(page.locator("[data-chat-particles]")).toHaveCount(0);
 	const heights = await page.evaluate(
 		() => (window as unknown as { listHeights: number[] }).listHeights,
@@ -56,6 +56,6 @@ test("删除消息时内容碎成水珠，列表弹拢，不会先撑高", async
 test("系统减少动态效果时直接显示删除后的样子", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	const message = await openAndDelete(page);
-	await expect(message.getByText("消息已被管理员删除")).toBeVisible();
+	await expect(message.getByText("你删掉了 林间 的一条消息")).toBeVisible();
 	await expect(page.locator("[data-chat-particles]")).toHaveCount(0);
 });
