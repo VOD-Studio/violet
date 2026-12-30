@@ -424,7 +424,7 @@ func (r *ChatFederationRepository) ReadReceipt(ctx context.Context, room uuid.UU
 			return err
 		}
 		events, err = federationChatEvents(tx, room, chat.EventReadPositionAdvanced, map[string]any{
-			"user_id": user.String(), "last_message_id": message.ID.String(), "read_at": result.UpdatedAt,
+			"user_id": user.String(), "last_message_id": message.ID.String(), "last_message_at": message.CreatedAt, "read_at": result.UpdatedAt,
 		})
 		return err
 	})
