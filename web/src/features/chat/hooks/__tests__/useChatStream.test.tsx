@@ -776,3 +776,35 @@ it("其他站点的草稿逐次更新，由相同事务 ID 的正式消息取代
 	);
 	expect(useChatLiveReplies.getState().replies.c1[reply.id].messageID).toBe("final");
 });
+
+it("成员的消息被整批清掉后重新读取这个会话", async () => {
+	const { client, wrapper, listeners } = setupStream();
+	const fetched = vi.fn(async () => cacheWith("新历史"));
+	client.setQueryData(chatKeys.messages("c1"), cacheWith("被清掉的话"));
+	client.setQueryData(chatKeys.pins("c1"), []);
+	client.setQueryData(chatKeys.conversations(), []);
+	const observer = new QueryObserver(client, {
+		queryKey: chatKeys.messages("c1"),
+		queryFn: fetched,
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+	const stop = observer.subscribe(() => {});
+	renderHook(useChatStream, { wrapper });
+	act(() =>
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "12",
+					type: "messages.cleared",
+					data: { conversation_id: "c1", user_id: "bot" },
+				}),
+			}),
+		),
+	);
+	await waitFor(() =>
+		expect(client.getQueryData(chatKeys.messages("c1"))).toEqual(cacheWith("新历史")),
+	);
+	expect(client.getQueryState(chatKeys.pins("c1"))?.isInvalidated).toBe(true);
+	expect(client.getQueryState(chatKeys.conversations())?.isInvalidated).toBe(true);
+	stop();
+});
