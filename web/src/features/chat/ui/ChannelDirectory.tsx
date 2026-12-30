@@ -2,8 +2,7 @@
  * 「频道」页签：已加入的频道沿用会话行，其余公开频道列在「发现频道」里，点开先预览。
  */
 
-import { Avatar, Empty, ListHighlight, ListHighlightItem, Skeleton } from "@violet/ui";
-import { cn } from "cn";
+import { Avatar, Empty, Skeleton } from "@violet/ui";
 import { Hash } from "lucide-react";
 import { useChatChannels } from "../api/channels";
 import type { ChatChannel, ChatConversation } from "../model/types";
@@ -41,32 +40,30 @@ export function ChannelDirectory({
 	return (
 		<div className="space-y-4">
 			{hasJoined && (
-				<ListHighlight>
-					<div className="space-y-0.5">
-						{joined.map((conversation) => (
-							<ConversationRow
-								active={conversation.id === selectedID}
-								conversation={conversation}
-								currentUserID={currentUserID}
-								key={conversation.id}
-								onClick={() => onSelect(conversation.id)}
-							/>
-						))}
-						{joinedElsewhere.map((channel) => (
-							<ChannelRow
-								key={channel.id}
-								channel={channel}
-								active={channel.id === selectedID}
-								onClick={() => onSelect(channel.id)}
-							/>
-						))}
-					</div>
-				</ListHighlight>
+				<div>
+					{joined.map((conversation) => (
+						<ConversationRow
+							active={conversation.id === selectedID}
+							conversation={conversation}
+							currentUserID={currentUserID}
+							key={conversation.id}
+							onClick={() => onSelect(conversation.id)}
+						/>
+					))}
+					{joinedElsewhere.map((channel) => (
+						<ChannelRow
+							key={channel.id}
+							channel={channel}
+							active={channel.id === selectedID}
+							onClick={() => onSelect(channel.id)}
+						/>
+					))}
+				</div>
 			)}
 			<section aria-label="发现频道">
-				<p className="mb-2 px-2 text-xs text-muted-foreground">发现频道</p>
+				<p className="mb-2 px-5 text-xs text-muted-foreground">发现频道</p>
 				{channels.isLoading ? (
-					<Skeleton className="mx-2 h-16 rounded-xl" />
+					<Skeleton className="mx-5 h-16 rounded-xl" />
 				) : channels.isError ? (
 					<Empty variant="compact" title="频道目录加载失败" description="稍后再试。" />
 				) : discover.length === 0 ? (
@@ -75,18 +72,16 @@ export function ChannelDirectory({
 						title={hasJoined ? "公开频道都已加入" : "还没有公开频道"}
 					/>
 				) : (
-					<ListHighlight>
-						<div className="space-y-0.5">
-							{discover.map((channel) => (
-								<ChannelRow
-									key={channel.id}
-									channel={channel}
-									active={channel.id === previewID}
-									onClick={() => onPreview(channel.id)}
-								/>
-							))}
-						</div>
-					</ListHighlight>
+					<div>
+						{discover.map((channel) => (
+							<ChannelRow
+								key={channel.id}
+								channel={channel}
+								active={channel.id === previewID}
+								onClick={() => onPreview(channel.id)}
+							/>
+						))}
+					</div>
 				)}
 			</section>
 		</div>
@@ -103,33 +98,28 @@ function ChannelRow({
 	onClick: () => void;
 }) {
 	return (
-		<ListHighlightItem selected={active}>
-			<button
-				type="button"
-				aria-current={active ? "true" : undefined}
-				className={cn(
-					"flex min-h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left",
-					active ? "text-foreground" : "text-foreground/90 hover:text-foreground",
-				)}
-				onClick={onClick}
-			>
-				<Avatar size={40} icon={<Hash className="size-5" />} alt="" />
-				<span className="min-w-0 flex-1">
-					<span className="flex items-center justify-between gap-2">
-						<strong className="truncate text-[15px] font-semibold">
-							# {channel.title}
-						</strong>
-						<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-							{channel.archived_at ? "已归档" : `${channel.member_count} 人`}
-						</span>
+		<button
+			type="button"
+			aria-current={active ? "true" : undefined}
+			className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-3xl px-5 py-2.5 text-left text-foreground focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
+			onClick={onClick}
+		>
+			<Avatar size={40} icon={<Hash className="size-5" />} alt="" />
+			<span className="min-w-0 flex-1">
+				<span className="flex items-center justify-between gap-2">
+					<strong className="truncate text-[15px] font-semibold">
+						# {channel.title}
+					</strong>
+					<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+						{channel.archived_at ? "已归档" : `${channel.member_count} 人`}
 					</span>
-					{channel.description && (
-						<span className="mt-0.5 block truncate text-sm text-muted-foreground">
-							{channel.description}
-						</span>
-					)}
 				</span>
-			</button>
-		</ListHighlightItem>
+				{channel.description && (
+					<span className="mt-0.5 block truncate text-sm text-muted-foreground">
+						{channel.description}
+					</span>
+				)}
+			</span>
+		</button>
 	);
 }

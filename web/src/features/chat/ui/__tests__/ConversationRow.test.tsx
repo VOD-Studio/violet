@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { ChatDraftProvider, useChatDraftField } from "../../hooks/use-chat-draft";
 import type { ChatConversation, ChatUser } from "../../model/types";
 import { ConversationRow } from "../ConversationIndex";
 
@@ -80,7 +81,7 @@ it("与灵伴的私信在名字旁标出“灵伴”，真人私信不标", () =
 	expect(screen.queryByText("灵伴")).toBeNull();
 });
 
-it("有未读提及消息时在会话摘要前高亮标出 [有人@我]", () => {
+it("有未读提及消息时标出 @", () => {
 	const peer = user("momo", { display_name: "Momo" });
 	const { rerenderRow } = renderRow(
 		direct(peer, {
@@ -90,7 +91,7 @@ it("有未读提及消息时在会话摘要前高亮标出 [有人@我]", () => 
 			unread_mention_count: 1,
 		}),
 	);
-	expect(screen.getByText("[有人@我]")).toBeTruthy();
+	expect(screen.getByText("@")).toBeTruthy();
 	expect(screen.getByRole("button", { name: /有人提及你/ })).toBeTruthy();
 
 	rerenderRow(
@@ -101,22 +102,42 @@ it("有未读提及消息时在会话摘要前高亮标出 [有人@我]", () => 
 			unread_mention_count: 0,
 		}),
 	);
-	expect(screen.queryByText("[有人@我]")).toBeNull();
+	expect(screen.queryByText("@")).toBeNull();
 });
 
-it("选中的会话项固定为 selected，不随 hover 滑走", () => {
-	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	render(
-		<QueryClientProvider client={qc}>
-			<ConversationRow
-				active
-				conversation={direct(user("momo", { display_name: "Momo" }))}
-				currentUserID="me"
-				onClick={() => {}}
-			/>
-		</QueryClientProvider>,
+function DraftField({ conversationID }: { conversationID: string }) {
+	const [content, setContent] = useChatDraftField(conversationID, "content");
+	return (
+		<input
+			aria-label="草稿"
+			value={content}
+			onChange={(event) => setContent(event.target.value)}
+		/>
 	);
-	const button = screen.getByRole("button");
-	expect(button.getAttribute("data-list-highlight-selected")).toBe("true");
-	expect(button.getAttribute("data-list-highlight-active")).toBeNull();
+}
+
+it("别的会话有没发出的文字时显示草稿，正在看的会话不显示", () => {
+	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const view = (active: boolean) => (
+		<QueryClientProvider client={qc}>
+			<ChatDraftProvider>
+				<DraftField conversationID="c1" />
+				<ConversationRow
+					active={active}
+					conversation={direct(user("momo", { display_name: "Momo" }))}
+					currentUserID="me"
+				/>
+			</ChatDraftProvider>
+		</QueryClientProvider>
+	);
+	const { rerender } = render(view(false));
+	expect(screen.queryByText("草稿：")).toBeNull();
+	fireEvent.change(screen.getByLabelText("草稿"), { target: { value: "周六见" } });
+	expect(screen.getByText("草稿：").parentElement?.textContent).toBe("草稿：周六见");
+	rerender(view(true));
+	expect(screen.queryByText("草稿：")).toBeNull();
+	expect(screen.getByRole("button").getAttribute("aria-current")).toBe("true");
+	rerender(view(false));
+	fireEvent.change(screen.getByLabelText("草稿"), { target: { value: "" } });
+	expect(screen.queryByText("草稿：")).toBeNull();
 });

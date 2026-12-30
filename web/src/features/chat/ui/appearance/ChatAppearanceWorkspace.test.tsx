@@ -10,7 +10,7 @@ import type { ChatAppearanceState } from "../../model/appearance";
 import { useChatBackgroundStore } from "../../model/appearance-background";
 import { EMPTY_APPEARANCE } from "../../model/appearance-catalog";
 import { ChatAppearanceWorkspace } from "./ChatAppearanceWorkspace";
-import { useChatBackground } from "./useChatBackground";
+import { chatBackgroundClassName, useChatBackground } from "./useChatBackground";
 
 vi.mock("../../api/appearance", () => ({
 	fetchOwnAppearance: vi.fn(),
@@ -29,7 +29,7 @@ const initial: ChatAppearanceState = { ...EMPTY_APPEARANCE, badge_ids: [], revis
 
 function BackgroundSample({ userID }: { userID: string }) {
 	return (
-		<div data-testid={userID} className={useChatBackground(userID)}>
+		<div data-testid={userID} className={chatBackgroundClassName(useChatBackground(userID))}>
 			会话背景
 		</div>
 	);
@@ -81,7 +81,7 @@ describe("聊天外观工作区", () => {
 		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "聊天外观" }));
 		const background = screen.getByTestId(user.id).className;
 		fireEvent.click(screen.getByRole("radio", { name: "墨色" }));
-		fireEvent.click(screen.getByRole("radio", { name: "纯色" }));
+		fireEvent.click(screen.getByRole("radio", { name: "素面" }));
 		expect(screen.getByTestId(user.id).className).toBe(background);
 		fireEvent.click(screen.getByRole("button", { name: "取消" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -92,7 +92,7 @@ describe("聊天外观工作区", () => {
 		);
 		await waitFor(() => expect(document.activeElement).toBe(opener));
 		fireEvent.click(opener);
-		expect(screen.getByRole("radio", { name: "纸纹", checked: true })).toBeTruthy();
+		expect(screen.getByRole("radio", { name: "落墨", checked: true })).toBeTruthy();
 		expect(screen.getByRole("radio", { name: "墨色", checked: false })).toBeTruthy();
 	});
 
@@ -102,7 +102,7 @@ describe("聊天外观工作区", () => {
 		const { client } = openEditor();
 		const background = screen.getByTestId(user.id).className;
 		fireEvent.click(screen.getByRole("radio", { name: "墨色" }));
-		fireEvent.click(screen.getByRole("radio", { name: "纯色" }));
+		fireEvent.click(screen.getByRole("radio", { name: "素面" }));
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() => expect(saveOwnAppearance).toHaveBeenCalledTimes(1));
 		expect(client.getQueryData(appearanceKeys.own(user.id))).toEqual(initial);
@@ -125,7 +125,7 @@ describe("聊天外观工作区", () => {
 		openEditor();
 		const background = screen.getByTestId(user.id).className;
 		fireEvent.click(screen.getByRole("radio", { name: "和纸" }));
-		fireEvent.click(screen.getByRole("radio", { name: "纯色" }));
+		fireEvent.click(screen.getByRole("radio", { name: "素面" }));
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		expect(await screen.findByRole("alert")).toHaveProperty(
 			"textContent",
@@ -142,7 +142,7 @@ describe("聊天外观工作区", () => {
 		await waitFor(() =>
 			expect(screen.getByRole("radio", { name: "纸片", checked: true })).toBeTruthy(),
 		);
-		expect(screen.getByRole("radio", { name: "纯色", checked: true })).toBeTruthy();
+		expect(screen.getByRole("radio", { name: "素面", checked: true })).toBeTruthy();
 	});
 
 	it("仅保存本机背景时保留既有主题和装饰,并按账号持久化", async () => {
@@ -155,7 +155,7 @@ describe("聊天外观工作区", () => {
 		};
 		const { opener, client } = openEditor(custom);
 		const initialClass = screen.getByTestId(otherID).className;
-		fireEvent.click(screen.getByRole("radio", { name: "纯色" }));
+		fireEvent.click(screen.getByRole("radio", { name: "素面" }));
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(saveOwnAppearance).not.toHaveBeenCalled();
@@ -172,7 +172,7 @@ describe("聊天外观工作区", () => {
 			await useChatBackgroundStore.persist.rehydrate();
 		});
 		fireEvent.click(opener);
-		expect(screen.getByRole("radio", { name: "纯色", checked: true })).toBeTruthy();
+		expect(screen.getByRole("radio", { name: "素面", checked: true })).toBeTruthy();
 		fireEvent.click(screen.getByRole("radio", { name: "纸片" }));
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() =>

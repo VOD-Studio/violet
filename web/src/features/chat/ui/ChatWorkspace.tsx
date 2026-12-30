@@ -21,10 +21,23 @@ import { conversationAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel } from "../lib/conversation";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { ChatAppearanceWorkspace } from "./appearance/ChatAppearanceWorkspace";
+import { chatBackgroundClassName, useChatBackground } from "./appearance/useChatBackground";
 import { ChannelPreviewPanel } from "./ChannelPreviewPanel";
 import { ConversationIndex } from "./ConversationIndex";
 import { ConversationPanel } from "./ConversationPanel";
 import { EmptyConversation } from "./chat-states";
+import { createLakeWave, type LakeWave } from "./lake/lake-wave";
+import "./lake/lake-theme.css";
+
+/** 从点中的那一行漾开一圈水波；窄屏列表会收起，改从左侧同一高度开始。 */
+function dropAtRow(index: HTMLElement | null, id: string, wave: LakeWave | null) {
+	const row = Array.from(
+		index?.querySelectorAll<HTMLElement>("[data-conversation-id]") ?? [],
+	).find((element) => element.dataset.conversationId === id);
+	if (!row || !wave) return;
+	const { right, top, height } = row.getBoundingClientRect();
+	wave.drop(window.innerWidth < 768 ? 44 : right, top + height / 2);
+}
 
 export function ChatWorkspace() {
 	const { data: me, isError: identityFailed, refetch: reloadIdentity } = useMe();
@@ -44,6 +57,19 @@ export function ChatWorkspace() {
 	const [previewChannelID, setPreviewChannelID] = useState<string | null>(null);
 	const indexRef = useRef<HTMLElement>(null);
 	const previousSelection = useRef(selectedID);
+	const sceneRef = useRef<HTMLDivElement>(null);
+	const waveRef = useRef<LakeWave | null>(null);
+	const background = useChatBackground(me?.id ?? "");
+	const ready = me !== undefined;
+	useEffect(() => {
+		if (!ready || !sceneRef.current) return;
+		const wave = createLakeWave(sceneRef.current);
+		waveRef.current = wave;
+		return () => {
+			waveRef.current = null;
+			wave.dispose();
+		};
+	}, [ready]);
 
 	useLayoutEffect(() => {
 		const previous = previousSelection.current;
@@ -81,11 +107,12 @@ export function ChatWorkspace() {
 	);
 	const handleSelectConversation = useCallback(
 		(id: string) => {
+			if (id !== selectedID) dropAtRow(indexRef.current, id, waveRef.current);
 			selectConversation(id);
 			setPreviewChannelID(null);
 			setAppearanceOpen(false);
 		},
-		[selectConversation],
+		[selectConversation, selectedID],
 	);
 	const handlePreviewChannel = useCallback(
 		(id: string) => {
@@ -126,16 +153,31 @@ export function ChatWorkspace() {
 		);
 	}
 
+	const currentUser = {
+		id: me.id,
+		username: me.username,
+		display_name: me.display_name ?? "",
+		avatar_url: me.avatar_url ?? "",
+	};
+
 	return (
 		<ChatDraftProvider key={me.id}>
 			<ChatAppearanceProvider currentUserID={me.id} userIDs={appearanceUserIDs}>
-				<div className="isolate mx-auto flex min-h-0 w-full max-w-360 flex-1 overflow-hidden bg-card md:my-4 md:w-[calc(100%-3rem)] md:rounded-2xl md:border md:border-border md:shadow-soft">
+				<div className="chat-lake relative isolate flex min-h-0 w-full flex-1 overflow-hidden">
+					<div
+						ref={sceneRef}
+						aria-hidden="true"
+						className={cn(
+							"absolute inset-0 -z-10 overflow-hidden",
+							chatBackgroundClassName(background),
+						)}
+					/>
 					<aside
 						ref={indexRef}
 						tabIndex={-1}
 						aria-label="会话列表"
 						className={cn(
-							"relative z-10 flex min-h-0 w-full shrink-0 flex-col bg-card outline-none md:flex md:w-80 md:border-r md:border-border xl:w-88",
+							"relative z-10 flex min-h-0 w-full shrink-0 flex-col outline-none md:flex md:w-80 lg:w-87",
 							previewChannelID && !selectedID && "hidden md:flex",
 							selectedID &&
 								(!conversationsFailed || conversationsPage) &&
@@ -155,6 +197,8 @@ export function ChatWorkspace() {
 							/>
 						) : (
 							<ConversationIndex
+								hostRef={indexRef}
+								currentUser={currentUser}
 								conversations={filtered}
 								currentUserID={me?.id ?? ""}
 								loading={conversationsLoading}
@@ -225,12 +269,7 @@ export function ChatWorkspace() {
 					</section>
 					<ChatAppearanceWorkspace
 						open={appearanceOpen}
-						user={{
-							id: me.id,
-							username: me.username,
-							display_name: me.display_name ?? "",
-							avatar_url: me.avatar_url ?? "",
-						}}
+						user={currentUser}
 						onClose={() => setAppearanceOpen(false)}
 					/>
 				</div>

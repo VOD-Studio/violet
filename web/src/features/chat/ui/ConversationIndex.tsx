@@ -2,27 +2,28 @@
  * 会话索引侧栏：标题、搜索、会话列表与搜索结果（含发起私聊）。
  */
 
+import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import { QueryClientContext } from "@tanstack/react-query";
-import {
-	Avatar,
-	Button,
-	Empty,
-	Input,
-	iconProps,
-	ListHighlight,
-	ListHighlightItem,
-	ScrollArea,
-	Segmented,
-} from "@violet/ui";
+import { Avatar, Button, Empty, iconProps, ScrollArea } from "@violet/ui";
 import { cn } from "cn";
-import { Hash, MessageCircle, Plus, Search, Volume2, VolumeX } from "lucide-react";
-import { memo, type ReactNode, useContext, useDeferredValue, useMemo, useState } from "react";
+import { BellOff, Hash, MessageCircle, PenLine, Search, Volume2, VolumeX, X } from "lucide-react";
+import {
+	memo,
+	type ReactNode,
+	type RefObject,
+	useContext,
+	useDeferredValue,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 import {
 	prefetchChatConversation,
 	useChatContacts,
 	useCreateChatConversation,
 } from "../api/queries";
+import { useChatDraftSummary } from "../hooks/use-chat-draft";
 import { useChatSoundMuted } from "../hooks/use-chat-sound-muted";
 import { setChatSoundMuted, unlockChatSound } from "../lib/chat-sound";
 import {
@@ -32,6 +33,8 @@ import {
 	isGroupKind,
 	messagePreview,
 } from "../lib/conversation";
+import { resolveOnline, useChatPresenceStore } from "../model/chat-presence-store";
+import { useChatTypingStore } from "../model/chat-typing-store";
 import type { ChatConversation, ChatUser } from "../model/types";
 import { ChatAppearanceButton } from "./appearance/ChatAppearanceButton";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
@@ -39,11 +42,35 @@ import { ChannelDirectory } from "./ChannelDirectory";
 import { ChatAvatar } from "./ChatAvatar";
 import { ChatContactSkeleton } from "./ChatContactSkeleton";
 import { FederationAddressButton } from "./FederationAddress";
+import { LakeShore } from "./lake/LakeShore";
+import { ScenePicker } from "./lake/ScenePicker";
+import { WaterSegments } from "./lake/WaterSegments";
 import { NewConversationForm } from "./NewConversationForm";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
 import { RoomAvatar } from "./RoomAvatar";
 
+type ConversationFilter = "all" | "unread" | "channel" | "room" | "direct";
+
+const FILTERS: readonly { value: ConversationFilter; label: string }[] = [
+	{ value: "all", label: "全部" },
+	{ value: "unread", label: "未读" },
+	{ value: "channel", label: "频道" },
+	{ value: "room", label: "群聊" },
+	{ value: "direct", label: "私信" },
+];
+
+const EMPTY_TITLES: Record<ConversationFilter, string> = {
+	all: "还没有会话",
+	unread: "都看完了",
+	channel: "还没有频道",
+	room: "还没有群聊",
+	direct: "还没有私信",
+};
+
 interface ConversationIndexProps {
+	/** 侧栏元素，列表的底按它的大小画。 */
+	hostRef: RefObject<HTMLElement | null>;
+	currentUser: ChatUser;
 	conversations: ChatConversation[];
 	currentUserID: string;
 	loading: boolean;
@@ -63,6 +90,8 @@ interface ConversationIndexProps {
 }
 
 export function ConversationIndex({
+	hostRef,
+	currentUser,
 	conversations,
 	currentUserID,
 	loading,
@@ -78,127 +107,145 @@ export function ConversationIndex({
 	previewChannelID = null,
 	onPreviewChannel,
 }: ConversationIndexProps) {
-	const [filter, setFilter] = useState<"all" | "channel" | "room" | "direct">("all");
+	const [filter, setFilter] = useState<ConversationFilter>("all");
+	const rowsRef = useRef<HTMLDivElement>(null);
 	const filteredConversations = useMemo(
 		() =>
-			conversations.filter(
-				(conversation) => filter === "all" || conversation.kind === filter,
-			),
-		[conversations, filter],
+			conversations.filter((conversation) => {
+				if (filter === "all") return true;
+				// 点开后未读会清零，正在看的那个留在原处，列表不会突然少一行
+				if (filter === "unread") {
+					return conversation.unread_count > 0 || conversation.id === selectedID;
+				}
+				return conversation.kind === filter;
+			}),
+		[conversations, filter, selectedID],
 	);
 	const deferredSearch = useDeferredValue(search.trim());
 	const contactsEnabled = Boolean(deferredSearch);
 	const soundMuted = useChatSoundMuted();
 
 	return (
-		<div className="flex h-full min-h-0 min-w-0 flex-col">
-			<header className="shrink-0 px-4 pb-3 pt-4">
-				<div className="flex h-9 items-center justify-between gap-3 pb-0">
-					<h1 className="text-xl font-semibold tracking-tight text-foreground">聊天</h1>
+		<div className="relative flex h-full min-h-0 min-w-0 flex-col">
+			<LakeShore hostRef={hostRef} rowsRef={rowsRef} />
+			<header className="relative shrink-0 px-5 pt-5 pb-2">
+				<div className="flex h-11 items-center justify-between gap-3">
+					<h1 className="text-28 font-bold text-foreground">聊天</h1>
 					<Button
 						iconOnly
 						aria-label="新建会话"
-						className={cn("text-foreground", showNew && "bg-secondary")}
+						className={cn(
+							"size-10.5 rounded-full text-foreground",
+							showNew && "bg-secondary",
+						)}
 						onClick={onToggleNew}
-						size="md"
 						variant="ghost"
 					>
-						<Plus className="size-5" />
+						<PenLine className="size-5" />
 					</Button>
 				</div>
-				<div className="pt-4">
-					<Input
+				<div className="mt-2.5 mb-3 flex h-11 items-center gap-2.5 rounded-full bg-secondary ps-4 pe-1.5 text-muted-foreground has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-ring">
+					<Search aria-hidden="true" className="size-4.5 shrink-0" />
+					<input
 						aria-label="搜索会话、用户或群聊"
 						type="search"
-						clearable
-						clearLabel="清空搜索"
-						leading={<Search />}
+						autoComplete="off"
 						onChange={(event) => onSearch(event.target.value)}
 						placeholder="搜索会话或联系人"
 						value={search}
+						className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground max-md:text-base [&::-webkit-search-cancel-button]:hidden"
 					/>
+					{search && (
+						<Button
+							iconOnly
+							aria-label="清空搜索"
+							className="size-8 rounded-full"
+							onClick={() => onSearch("")}
+							variant="ghost"
+						>
+							<X {...iconProps(16)} />
+						</Button>
+					)}
 				</div>
-				<div className="pt-2">
-					<Segmented
-						aria-label="会话类型"
-						block
-						value={filter}
-						onValueChange={setFilter}
-						segments={[
-							{ value: "all", label: "全部" },
-							{ value: "channel", label: "频道" },
-							{ value: "room", label: "群聊" },
-							{ value: "direct", label: "私信" },
-						]}
-					/>
-				</div>
+				<WaterSegments
+					label="会话类型"
+					value={filter}
+					onValueChange={setFilter}
+					segments={FILTERS}
+				/>
 			</header>
 			<NewConversationForm open={showNew} onCreated={onCreated} onClose={onToggleNew} />
 
-			<ScrollArea
-				aria-label="会话列表内容"
-				className="min-h-0 flex-1 [--v-scroll-area-padding:0.25rem_0.5rem_0.75rem] [--v-scroll-area-surface:var(--card)]"
-			>
-				{search.trim() ? (
-					<SearchResults
-						contactsEnabled={contactsEnabled}
-						conversations={conversations}
-						deferredSearch={deferredSearch}
-						currentUserID={currentUserID}
-						onCreated={onCreated}
-						onSelect={onSelect}
-						selectedID={selectedID}
-					/>
-				) : filter === "channel" ? (
-					<ChannelDirectory
-						joined={filteredConversations}
-						currentUserID={currentUserID}
-						selectedID={selectedID}
-						previewID={previewChannelID}
-						onSelect={onSelect}
-						onPreview={(id) => onPreviewChannel?.(id)}
-					/>
-				) : loading ? (
-					<ConversationSkeleton />
-				) : conversations.length === 0 ? (
-					<ConversationEmpty onCreate={onToggleNew} />
-				) : filteredConversations.length === 0 ? (
-					<Empty
-						variant="plain"
-						title={filter === "room" ? "还没有群聊" : "还没有私信"}
-						description="切换到全部查看已有会话，或新建会话。"
-						action={
-							<Button variant="outline" size="sm" onClick={onToggleNew}>
-								新建会话
-							</Button>
-						}
-					/>
-				) : (
-					<ListHighlight>
-						<div className="space-y-0.5">
-							{filteredConversations.map((conversation) => (
-								<ConversationRow
-									active={conversation.id === selectedID}
-									conversation={conversation}
-									currentUserID={currentUserID}
-									key={conversation.id}
-									onSelect={onSelect}
-								/>
-							))}
-						</div>
-					</ListHighlight>
-				)}
-			</ScrollArea>
+			<div ref={rowsRef} className="relative min-h-0 flex-1">
+				{/* 选中行一直延伸到右边缘，露出湖面；边缘渐隐会把那一块盖住，所以关掉 */}
+				<ScrollArea
+					aria-label="会话列表内容"
+					className="h-full [--v-scroll-area-padding:0.25rem_0_0.5rem] [--v-scroll-area-surface:transparent]"
+				>
+					{search.trim() ? (
+						<SearchResults
+							contactsEnabled={contactsEnabled}
+							conversations={conversations}
+							deferredSearch={deferredSearch}
+							currentUserID={currentUserID}
+							onCreated={onCreated}
+							onSelect={onSelect}
+							selectedID={selectedID}
+						/>
+					) : filter === "channel" ? (
+						<ChannelDirectory
+							joined={filteredConversations}
+							currentUserID={currentUserID}
+							selectedID={selectedID}
+							previewID={previewChannelID}
+							onSelect={onSelect}
+							onPreview={(id) => onPreviewChannel?.(id)}
+						/>
+					) : loading ? (
+						<ConversationSkeleton />
+					) : conversations.length === 0 ? (
+						<ConversationEmpty onCreate={onToggleNew} />
+					) : filteredConversations.length === 0 ? (
+						<Empty
+							variant="plain"
+							title={EMPTY_TITLES[filter]}
+							description={
+								filter === "unread"
+									? "有新消息时会出现在这里。"
+									: "切换到全部查看已有会话，或新建会话。"
+							}
+							action={
+								<Button variant="outline" size="sm" onClick={onToggleNew}>
+									新建会话
+								</Button>
+							}
+						/>
+					) : (
+						filteredConversations.map((conversation) => (
+							<ConversationRow
+								active={conversation.id === selectedID}
+								conversation={conversation}
+								currentUserID={currentUserID}
+								key={conversation.id}
+								onSelect={onSelect}
+							/>
+						))
+					)}
+				</ScrollArea>
+			</div>
 			<div
 				role="group"
 				aria-label="聊天设置"
-				className="flex shrink-0 items-center gap-2 border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:py-5"
+				className="relative flex shrink-0 items-center gap-0.5 px-4 pt-1.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
 			>
-				<span className="mr-auto text-xs text-muted-foreground">隐私与外观</span>
+				<ChatAvatar user={currentUser} className="size-8.5 text-sm" linked={false} />
+				<span className="mx-2 min-w-0 flex-1 truncate text-[15px] font-semibold">
+					{currentUser.display_name || currentUser.username}
+				</span>
 				<Button
 					iconOnly
-					size="sm"
 					variant="ghost"
+					className="size-9 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
 					aria-label={soundMuted ? "开启新消息提示音" : "关闭新消息提示音"}
 					aria-pressed={!soundMuted}
 					title={soundMuted ? "已静音提示音，点击开启" : "新消息提示音已开启，点击关闭"}
@@ -208,14 +255,11 @@ export function ConversationIndex({
 						if (!nextMuted) unlockChatSound();
 					}}
 				>
-					{soundMuted ? (
-						<VolumeX {...iconProps(16, "text-muted-foreground")} />
-					) : (
-						<Volume2 {...iconProps(16)} />
-					)}
+					{soundMuted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
 				</Button>
 				<FederationAddressButton />
 				<PresenceVisibilityButton />
+				<ScenePicker userID={currentUserID} />
 				<ChatAppearanceButton active={appearanceOpen} onClick={onOpenAppearance} />
 			</div>
 		</div>
@@ -269,19 +313,15 @@ function SearchResults({
 			<div className="space-y-4">
 				<SearchResultSection label="已有会话" count={conversations.length}>
 					{conversations.length > 0 ? (
-						<ListHighlight>
-							<div className="space-y-1">
-								{conversations.map((conversation) => (
-									<ConversationRow
-										active={conversation.id === selectedID}
-										conversation={conversation}
-										currentUserID={currentUserID}
-										key={conversation.id}
-										onSelect={onSelect}
-									/>
-								))}
-							</div>
-						</ListHighlight>
+						conversations.map((conversation) => (
+							<ConversationRow
+								active={conversation.id === selectedID}
+								conversation={conversation}
+								currentUserID={currentUserID}
+								key={conversation.id}
+								onSelect={onSelect}
+							/>
+						))
 					) : (
 						<Empty variant="compact" title="没有匹配的会话" />
 					)}
@@ -293,7 +333,7 @@ function SearchResults({
 						<div className="space-y-1">
 							{contacts.map((user) => (
 								<div
-									className="group flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-secondary"
+									className="group flex items-center gap-3 px-5 py-3"
 									key={user.id}
 								>
 									<ChatAvatar user={user} className="size-12 shrink-0" />
@@ -339,13 +379,22 @@ function SearchResultSection({
 }) {
 	return (
 		<section>
-			<div className="mb-2 flex items-center justify-between px-2 text-xs text-muted-foreground">
+			<div className="mb-2 flex items-center justify-between px-5 text-xs text-muted-foreground">
 				<span>{label}</span>
 				<span className="tabular-nums">{count}</span>
 			</div>
 			{children}
 		</section>
 	);
+}
+
+/** 草稿里的提及换成昵称，表情代码原样去掉；只有表情时也要有字可看。 */
+function draftPreview(draft: string, members: ChatConversation["members"]): string {
+	if (!draft) return "";
+	const mentions = Object.fromEntries(
+		(members ?? []).map(({ user }) => [`@(${user.username}:${user.id})`, user]),
+	);
+	return stripPlaceholdersForPreview(draft, mentions).trim() || "[表情]";
 }
 
 export interface ConversationRowProps {
@@ -373,6 +422,25 @@ export const ConversationRow = memo(function ConversationRow({
 	const lastTime = conversation.last_message?.created_at ?? conversation.updated_at;
 	const label = conversationLabel(conversation, currentUserID);
 	const hasUnreadMention = (conversation.unread_mention_count ?? 0) > 0;
+	const muted = conversation.members?.some(
+		(member) => member.user.id === currentUserID && member.is_muted,
+	);
+	const peer =
+		conversation.kind === "direct"
+			? conversation.members?.find((member) => member.user.id === avatarUser.id)
+			: undefined;
+	const online = useChatPresenceStore(
+		(state) =>
+			peer !== undefined &&
+			!peer.user.is_bot &&
+			resolveOnline(state.overrides, peer.user.id, peer.online),
+	);
+	const typing = useChatTypingStore((state) =>
+		Object.keys(state.typing[conversation.id] ?? {}).some((id) => id !== currentUserID),
+	);
+	const unsent = useChatDraftSummary(conversation.id);
+	// 正在看的会话草稿就在输入框里，不用再提示
+	const draft = active ? "" : draftPreview(unsent, conversation.members);
 	const prefetch = () => {
 		if (!active && qc) {
 			prefetchChatConversation(qc, conversation.id);
@@ -380,97 +448,103 @@ export const ConversationRow = memo(function ConversationRow({
 	};
 
 	return (
-		<ListHighlightItem selected={active}>
-			<button
-				data-conversation-id={conversation.id}
-				aria-current={active ? "true" : undefined}
-				aria-label={`${label}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}`}
-				className={cn(
-					"group relative flex min-h-19 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left",
-					active
-						? "font-medium text-foreground"
-						: "text-foreground/90 hover:text-foreground",
+		<button
+			data-conversation-id={conversation.id}
+			aria-current={active ? "true" : undefined}
+			aria-label={`${label}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}`}
+			className="flex h-19 w-full min-w-0 items-center gap-3 rounded-3xl ps-5 pe-5 text-left text-foreground focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
+			onPointerEnter={prefetch}
+			onPointerDown={prefetch}
+			onFocus={prefetch}
+			onClick={() => {
+				onClick?.();
+				onSelect?.(conversation.id);
+			}}
+			type="button"
+		>
+			<span className="relative shrink-0">
+				{conversation.kind === "channel" ? (
+					<Avatar size={48} icon={<Hash className="size-5" />} alt="" />
+				) : conversation.kind === "room" ? (
+					<RoomAvatar members={conversation.members} size={48} />
+				) : (
+					<ChatAvatar user={avatarUser} className="size-12.5 text-lg" linked={false} />
 				)}
-				onPointerEnter={prefetch}
-				onPointerDown={prefetch}
-				onFocus={prefetch}
-				onClick={() => {
-					onClick?.();
-					onSelect?.(conversation.id);
-				}}
-				type="button"
-			>
-				<div className="shrink-0">
-					{conversation.kind === "channel" ? (
-						<Avatar size={48} icon={<Hash className="size-5" />} alt="" />
-					) : conversation.kind === "room" ? (
-						<RoomAvatar members={conversation.members} size={48} />
-					) : (
-						<ChatAvatar user={avatarUser} className="size-12 text-lg" linked={false} />
+				{online && (
+					<span
+						aria-hidden="true"
+						className="absolute -right-px -bottom-px size-3.5 rounded-full border-3 border-card bg-(--lake-online)"
+					/>
+				)}
+			</span>
+			<span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
+				<span className="flex items-center gap-1.5">
+					<strong className="min-w-0 truncate text-base font-semibold">{label}</strong>
+					{conversation.kind === "direct" && avatarUser.is_bot && (
+						<span className="shrink-0 rounded-full bg-selected px-1.75 text-xs/4.5 font-medium text-muted-foreground">
+							灵伴
+						</span>
 					)}
-				</div>
-				<span className="min-w-0 flex-1">
-					<span className="flex items-center justify-between gap-2">
-						<span className="flex min-w-0 items-center gap-1.5">
-							<strong className="min-w-0 truncate text-[15px] font-semibold text-foreground">
-								{label}
-							</strong>
-							{conversation.kind === "direct" && avatarUser.is_bot && (
-								<span className="shrink-0 rounded-full bg-secondary px-1.5 py-px text-[10px] leading-4 text-muted-foreground">
-									灵伴
-								</span>
-							)}
-						</span>
-						<time className="shrink-0 text-xs leading-5 text-muted-foreground">
-							{lastTime ? formatRelativeTime(lastTime) : ""}
-						</time>
-					</span>
-					<span className="mt-0.5 flex items-center justify-between gap-2">
-						<span className="truncate text-sm leading-5 text-muted-foreground">
-							{hasUnreadMention && (
-								<span className="mr-1 font-medium text-destructive">[有人@我]</span>
-							)}
-							{conversation.last_message ? (
-								<>
-									{isGroupKind(conversation.kind) &&
-										conversation.last_message.type !== "system" &&
-										`${conversation.last_message.sender.id === currentUserID ? "你" : conversation.last_message.sender.display_name}：`}
-									{messagePreview(conversation.last_message)}
-								</>
-							) : (
-								"还没有消息，打个招呼吧"
-							)}
-						</span>
-						<span className="flex shrink-0 items-center gap-1">
-							{hasUnreadMention && (
-								<span
-									aria-hidden="true"
-									className="flex size-5 items-center justify-center rounded-full bg-destructive/15 text-xs font-semibold leading-none text-destructive"
-								>
-									@
-								</span>
-							)}
-							{conversation.unread_count > 0 && (
-								<span
-									aria-hidden="true"
-									className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium leading-none text-primary-foreground tabular-nums"
-								>
-									{conversation.unread_count > 99
-										? "99+"
-										: conversation.unread_count}
-								</span>
-							)}
-						</span>
-					</span>
+					{muted && (
+						<BellOff
+							{...iconProps(14, "shrink-0 text-muted-foreground")}
+							aria-hidden="true"
+						/>
+					)}
+					<time className="ms-auto shrink-0 text-[13px] text-muted-foreground">
+						{lastTime ? formatRelativeTime(lastTime) : ""}
+					</time>
 				</span>
-			</button>
-		</ListHighlightItem>
+				<span className="flex items-center gap-1.5">
+					<span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+						{typing ? (
+							<span className="font-medium text-primary">正在输入…</span>
+						) : draft ? (
+							<>
+								<span className="text-destructive">草稿：</span>
+								{draft}
+							</>
+						) : conversation.last_message ? (
+							<>
+								{isGroupKind(conversation.kind) &&
+									conversation.last_message.type !== "system" &&
+									`${conversation.last_message.sender.id === currentUserID ? "你" : conversation.last_message.sender.display_name}：`}
+								{messagePreview(conversation.last_message)}
+							</>
+						) : (
+							"还没有消息，打个招呼吧"
+						)}
+					</span>
+					{hasUnreadMention && (
+						<span
+							aria-hidden="true"
+							className="grid size-5.5 shrink-0 place-items-center rounded-full bg-destructive text-[13px] font-semibold text-destructive-foreground"
+						>
+							@
+						</span>
+					)}
+					{conversation.unread_count > 0 && (
+						<span
+							aria-hidden="true"
+							className={cn(
+								"grid h-5.5 min-w-5.5 shrink-0 place-items-center rounded-full px-1.75 text-[13px] font-semibold tabular-nums",
+								muted
+									? "bg-selected text-muted-foreground"
+									: "bg-destructive text-destructive-foreground",
+							)}
+						>
+							{conversation.unread_count > 99 ? "99+" : conversation.unread_count}
+						</span>
+					)}
+				</span>
+			</span>
+		</button>
 	);
 });
 
 export function ConversationSkeleton() {
 	return (
-		<div className="space-y-2 px-1 py-1">
+		<div className="space-y-2 px-3 py-1">
 			{Array.from({ length: 5 }, (_, index) => (
 				<div className="flex items-center gap-3 p-2" key={index}>
 					<div className="size-12 animate-pulse rounded-full bg-secondary/80" />
@@ -492,7 +566,7 @@ export function ConversationEmpty({ onCreate }: { onCreate: () => void }) {
 			description="发起一次私聊或创建群聊即可建立连接。"
 			action={
 				<Button onClick={onCreate} size="sm" variant="outline">
-					<Plus {...iconProps(14)} />
+					<PenLine {...iconProps(14)} />
 					新建会话
 				</Button>
 			}

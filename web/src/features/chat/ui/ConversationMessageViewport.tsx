@@ -7,7 +7,6 @@ import { MessageEmpty, MessageSkeleton } from "./chat-states";
 
 interface ConversationMessageViewportProps {
 	scroll: ConversationScrollState;
-	backgroundClassName: string;
 	empty: boolean;
 	loading: {
 		pending: boolean;
@@ -22,7 +21,6 @@ interface ConversationMessageViewportProps {
 /** 输入区不参与历史滚动，键盘和指针向上浏览时暂停追随新消息。 */
 export function ConversationMessageViewport({
 	scroll,
-	backgroundClassName,
 	empty,
 	loading,
 	children,
@@ -79,13 +77,11 @@ export function ConversationMessageViewport({
 						scroll.pauseFollow();
 					}
 				}}
-				className={cn(
-					"min-h-0 flex-1 [--v-scroll-area-padding:1.25rem_var(--chat-gutter)_0]",
-					backgroundClassName,
-				)}
-				viewportClassName="flex flex-col justify-end-safe [overflow-anchor:none]"
+				className="min-h-0 flex-1 [--v-scroll-area-padding:1.25rem_var(--chat-gutter)_0] [--v-scroll-area-surface:transparent]"
+				// 背景是不动的一张图，消息滚到上下边缘时自己淡出
+				viewportClassName="flex flex-col justify-end-safe mask-t-from-[calc(100%-1.5rem)] mask-b-from-[calc(100%-1rem)] [overflow-anchor:none]"
 			>
-				<div className="w-full shrink-0 space-y-3 pb-4">
+				<div className="mx-auto w-full max-w-205 shrink-0 space-y-3 pb-4">
 					{!empty && loading.hasNextPage && (
 						<div
 							ref={scroll.topSentinelRef}

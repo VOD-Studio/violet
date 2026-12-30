@@ -31,7 +31,6 @@ import { useChatLiveReplies } from "../model/chat-live-replies";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
-import { useChatBackground } from "./appearance/useChatBackground";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
 import { ConversationHeader } from "./ConversationHeader";
 import { ConversationMessageSearch } from "./ConversationMessageSearch";
@@ -345,7 +344,6 @@ export function ConversationPanel({
 		[conversation, members, messages],
 	);
 	const emoteMap = useEmojiEmoteMap();
-	const background = useChatBackground(currentUserID);
 	const [dropTarget, setDropTarget] = useState<HTMLElement | null>(null);
 	const [searchOpen, setSearchOpen] = useState(false);
 
@@ -419,11 +417,10 @@ export function ConversationPanel({
 					}
 				/>
 
-				<div className="relative flex min-h-0 flex-1 overflow-hidden bg-card">
+				<div className="relative flex min-h-0 flex-1 overflow-hidden">
 					<section className="flex min-h-0 min-w-0 flex-1 flex-col">
 						<ConversationMessageViewport
 							scroll={scroll}
-							backgroundClassName={background}
 							empty={messages.length === 0}
 							loading={{
 								pending: messagesLoading,
@@ -445,21 +442,21 @@ export function ConversationPanel({
 						{conversation.federation?.read_only ? (
 							<p
 								role="status"
-								className="flex min-h-15 shrink-0 items-center border-t border-border bg-card px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
+								className="flex min-h-15 shrink-0 items-center px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
 							>
 								此联邦会话已归档，可以查看历史。
 							</p>
 						) : conversation.archived_at ? (
 							<p
 								role="status"
-								className="flex min-h-15 shrink-0 items-center border-t border-border bg-card px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
+								className="flex min-h-15 shrink-0 items-center px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
 							>
 								这个频道已归档，可以查看历史，不能再发言。
 							</p>
 						) : silenced ? (
 							<p
 								role="status"
-								className="flex min-h-15 shrink-0 items-center gap-2 border-t border-border bg-card px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
+								className="flex min-h-15 shrink-0 items-center gap-2 px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
 							>
 								<VolumeX {...iconProps(16, "shrink-0 text-destructive")} />
 								<span>

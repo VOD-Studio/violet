@@ -66,6 +66,8 @@ const reply = (route: Route, data: unknown, paged = false) =>
 /** 会话里另外要有的消息，以及它们引用的站内文件。 */
 export interface ChatHarnessOptions {
 	newer?: readonly Record<string, unknown>[];
+	/** 列表里除 `c1` 之外的会话，字段不全时沿用 `c1` 的。 */
+	others?: readonly (Record<string, unknown> & { id: string })[];
 	/** `ready` 完成之前不回应，用来停在加载中的样子。 */
 	files?: Record<string, { contentType: string; body: Buffer; ready?: Promise<void> }>;
 }
@@ -78,7 +80,10 @@ export { peer as chatPeer };
  *
  * @remarks SSR 使用既有 contract_admin 身份，浏览器 API 全部在本页拦截。
  */
-export async function prepareChat(page: Page, { newer = [], files = {} }: ChatHarnessOptions = {}) {
+export async function prepareChat(
+	page: Page,
+	{ newer = [], others = [], files = {} }: ChatHarnessOptions = {},
+) {
 	await page
 		.context()
 		.addCookies([{ name: "contract_admin", value: "1", url: "http://127.0.0.1:4173" }]);
@@ -122,7 +127,12 @@ export async function prepareChat(page: Page, { newer = [], files = {} }: ChatHa
 		}
 		if (!path.startsWith("/api/")) return route.continue();
 		if (path === "/api/v1/auth/me") return reply(route, { ...self, permissions: ["*"] });
-		if (path === "/api/v1/chat/conversations") return reply(route, [conversation], true);
+		if (path === "/api/v1/chat/conversations")
+			return reply(
+				route,
+				[conversation, ...others.map((other) => ({ ...conversation, ...other }))],
+				true,
+			);
 		if (path === "/api/v1/chat/conversations/c1") return reply(route, conversation);
 		if (path.endsWith("/members")) return reply(route, members);
 		if (path.endsWith("/messages"))
