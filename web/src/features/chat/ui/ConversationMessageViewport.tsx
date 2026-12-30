@@ -1,7 +1,7 @@
 import { Button, Empty, ScrollArea, Spinner } from "@violet/ui";
 import { cn } from "cn";
 import { ArrowDown, ArrowUp, AtSign } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useRef } from "react";
 import type { ConversationScrollState } from "../hooks/useConversationScroll";
 import { MessageEmpty, MessageSkeleton } from "./chat-states";
 import { LAKE_TINT_ROOT } from "./lake/lake-tint";
@@ -17,6 +17,31 @@ interface ConversationMessageViewportProps {
 		fetchingNext: boolean;
 	};
 	children: ReactNode;
+}
+
+/** 焦点在消息记录或某条消息上时，上下键在消息之间走；从记录进入时先到看得见的最后一条。 */
+function moveBetweenMessages(event: KeyboardEvent<HTMLDivElement>) {
+	if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+	if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+	const list = event.currentTarget;
+	const { target } = event;
+	if (target !== list && !(target instanceof HTMLElement && target.matches("article"))) return;
+	const messages = [...list.querySelectorAll<HTMLElement>("article")];
+	const step = event.key === "ArrowUp" ? -1 : 1;
+	const next =
+		target === list
+			? messages
+					.filter(
+						(message) =>
+							message.getBoundingClientRect().top <
+							list.getBoundingClientRect().bottom,
+					)
+					.at(-1)
+			: messages[messages.indexOf(target as HTMLElement) + step];
+	if (!next) return;
+	event.preventDefault();
+	next.focus({ preventScroll: true });
+	next.scrollIntoView?.({ block: "nearest" });
 }
 
 /** 输入区不参与历史滚动，键盘和指针向上浏览时暂停追随新消息。 */
@@ -70,7 +95,8 @@ export function ConversationMessageViewport({
 				}}
 				onKeyDownCapture={(event) => {
 					if (
-						event.target === event.currentTarget &&
+						event.target instanceof HTMLElement &&
+						(event.target === event.currentTarget || event.target.matches("article")) &&
 						(event.key === "ArrowUp" ||
 							event.key === "PageUp" ||
 							event.key === "Home" ||
@@ -79,6 +105,7 @@ export function ConversationMessageViewport({
 						scroll.pauseFollow();
 					}
 				}}
+				onKeyDown={moveBetweenMessages}
 				className="min-h-0 flex-1 [--v-scroll-area-padding:1.25rem_var(--chat-gutter)_0] [--v-scroll-area-surface:transparent]"
 				// 背景会动，不能盖一条同色的渐变，消息滚到上下边缘时自己淡出
 				viewportClassName="flex flex-col justify-end-safe mask-t-from-[calc(100%-1.5rem)] mask-b-from-[calc(100%-1rem)] [overflow-anchor:none]"

@@ -2,21 +2,19 @@ import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
-import { TriangleAlert } from "lucide-react";
-import { motion } from "motion/react";
+import { Reply, TriangleAlert } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import {
-	type MouseEvent,
+	type KeyboardEvent,
 	memo,
-	type PointerEvent,
-	type TouchEvent,
 	useCallback,
-	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
+import { useMessageGestures } from "../hooks/use-message-gestures";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
@@ -33,27 +31,23 @@ import type {
 } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
 import { BotReplyMessage } from "./BotReplyMessage";
-import { BubbleShell, BubbleTimestamp } from "./bubble-shell";
+import { BubbleShell } from "./bubble-shell";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
 import { ChatStandaloneMedia } from "./ChatStandaloneMedia";
 import { ChatVoice } from "./ChatVoice";
 import { FederationCard } from "./FederationCard";
 import { FederationPollCard } from "./FederationPoll";
-import { MessageActions } from "./MessageActions";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
 import { MessageEditComposer } from "./MessageEditComposer";
+import { MessageMenu } from "./MessageMenu";
 import { MessageReactions } from "./MessageReactions";
 import { MessageReaderMarks } from "./MessageReaders";
 import { MessageReplyPreview } from "./MessageReplyPreview";
+import { MessageToolbar } from "./MessageToolbar";
 import { MusicShareCard } from "./MusicShareCard";
 import { TweetShareCard } from "./TweetShareCard";
 import { UserSiteBadges } from "./UserSiteBadges";
-
-const ACTION_VISIBILITY =
-	"pointer-events-none opacity-0 transition-opacity duration-150 group-hover/message:pointer-events-auto group-hover/message:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-aria-expanded:pointer-events-auto has-aria-expanded:opacity-100";
-
-const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 
 /** 正文与引用在气泡里，发送状态、读者头像和回应在气泡外。 */
 export interface MessageBubbleProps {
@@ -192,110 +186,41 @@ export const MessageBubble = memo(function MessageBubble({
 			? imageBubbleContent(message)
 			: (message.content ?? "");
 	const linkPreview = useMemo(() => parseChatLinks(body), [body]);
-	const [actionsOpen, setActionsOpen] = useState(false);
+	const [menuOpen, setMenuOpen] = useState(false);
+	const [menuOnReactions, setMenuOnReactions] = useState(false);
 	const [readersOpen, setReadersOpen] = useState(false);
 	const actionTrigger = useRef<HTMLButtonElement>(null);
-	/** 手指按在消息上期间保留；open 可重复调用。 */
-	const longPress = useRef<{ x: number; y: number; timer: number; open: () => void } | null>(
-		null,
-	);
-	const openedByTouch = useRef(false);
-	const suppressNextClickRef = useRef(false);
-	const suppressClickTimer = useRef<number | null>(null);
-	const clearLongPress = () => {
-		window.clearTimeout(longPress.current?.timer);
-		longPress.current = null;
+	const menuOpener = useRef<HTMLElement | null>(null);
+	const openMenu = (reactions = false) => {
+		const focused = document.activeElement;
+		menuOpener.current =
+			focused === articleRef.current ? articleRef.current : actionTrigger.current;
+		setMenuOnReactions(reactions);
+		setMenuOpen(true);
 	};
-	const cancelLongPressOnMove = (event: PointerEvent) => {
-		const origin = longPress.current;
-		if (!origin) {
-			return;
-		}
-		if (
-			Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >
-			LONG_PRESS_MOVE_TOLERANCE_PX
-		) {
-			clearLongPress();
-		}
-	};
-	const startLongPress = (event: PointerEvent) => {
-		if (event.pointerType !== "touch" || editing || sending || message.is_deleted) {
-			return;
-		}
-		let startedOnMedia = false;
-		if (event.target instanceof Element) {
-			const interactive = event.target.closest(
-				"button, a, input, textarea, [contenteditable]",
-			);
-			// 独立图片/贴纸本身用 button 包裹，语音气泡几乎铺满按钮，放行其上的触屏长按以便唤起消息菜单与添加回应；
-			// 其余按钮/链接保持原交互，语音进度条要留给拖动。
-			if (interactive) {
-				if (
-					interactive.matches("input") ||
-					!interactive.closest("[data-chat-standalone-media], [data-chat-voice-bubble]")
-				) {
-					return;
-				}
-				startedOnMedia = true;
-			}
-		}
-		clearLongPress();
-		openedByTouch.current = false;
-		const open = () => {
-			window.clearTimeout(longPress.current?.timer);
-			openedByTouch.current = true;
-			if (startedOnMedia) {
-				suppressNextClickRef.current = true;
-				if (suppressClickTimer.current !== null) {
-					window.clearTimeout(suppressClickTimer.current);
-				}
-				suppressClickTimer.current = window.setTimeout(() => {
-					suppressNextClickRef.current = false;
-					suppressClickTimer.current = null;
-				}, 400);
-			}
-			setActionsOpen(true);
-		};
-		longPress.current = {
-			x: event.clientX,
-			y: event.clientY,
-			timer: window.setTimeout(open, 500),
-			open,
-		};
-	};
-	/** Android 的长按时长可以短于 500ms，系统菜单先到时会取消手势，所以在这里拦下并直接打开消息菜单。 */
-	const handleTouchContextMenu = (event: MouseEvent) => {
-		if (!longPress.current) return;
-		event.preventDefault();
-		longPress.current.open();
-	};
-	/** 没有识别出长按的浏览器会在松手时补一次点击，落在菜单外就把刚打开的菜单关掉。 */
-	const keepMenuOnRelease = (event: TouchEvent) => {
-		if (!openedByTouch.current) return;
-		openedByTouch.current = false;
+	const operable = !sending && !message.is_deleted && !editing;
+	const gestures = useMessageGestures({
+		articleRef,
+		disabled: !operable,
+		onOpenMenu: () => openMenu(),
+		onReply: handleReply,
+	});
+	const canReact = operable && !readOnly && Boolean(currentUserID);
+	/** 焦点停在消息上时：回车开菜单，R 回复，E 回应。 */
+	const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+		if (event.target !== event.currentTarget || !operable) return;
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		const key = event.key.toLowerCase();
+		if (key === "enter") openMenu();
+		else if (key === "r" && handleReply) handleReply();
+		else if (key === "e" && canReact) openMenu(true);
+		else return;
 		event.preventDefault();
 	};
-	const handleLongPressClickCapture = (event: MouseEvent) => {
-		if (!suppressNextClickRef.current) return;
-		suppressNextClickRef.current = false;
-		if (suppressClickTimer.current !== null) {
-			window.clearTimeout(suppressClickTimer.current);
-			suppressClickTimer.current = null;
-		}
-		event.preventDefault();
-		event.stopPropagation();
+	const closeMenu = (restoreFocus: boolean) => {
+		setMenuOpen(false);
+		if (restoreFocus) menuOpener.current?.focus({ preventScroll: true });
 	};
-	const openReactionPicker = () => {
-		suppressNextClickRef.current = false;
-		articleRef.current?.querySelector<HTMLButtonElement>(".v-reaction__add")?.click();
-	};
-	useEffect(
-		() => () => {
-			window.clearTimeout(longPress.current?.timer);
-			window.clearTimeout(suppressClickTimer.current ?? undefined);
-		},
-		[],
-	);
 
 	if (message.type === "system") {
 		return (
@@ -488,7 +413,7 @@ export const MessageBubble = memo(function MessageBubble({
 		Boolean(standaloneMedia) ||
 		Boolean(message.bot_reply);
 	const articleClassName = cn(
-		"group/message relative col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
+		"group/message relative touch-pan-y outline-none focus-visible:[&_[data-chat-message-body]]:outline-2 focus-visible:[&_[data-chat-message-body]]:outline-offset-3 focus-visible:[&_[data-chat-message-body]]:outline-ring [&_[data-chat-message-body]]:rounded-[18px] col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
 		// 触屏长按留给消息菜单。编辑时要能选字，Safari 会把祖先的 user-select: none 用到输入框上。
 		!editing && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
 		!showSender &&
@@ -502,12 +427,15 @@ export const MessageBubble = memo(function MessageBubble({
 	const articleBody = (
 		<>
 			<div
-				className={cn("row-start-1 flex min-w-0 items-end gap-2.5", mine && "justify-end")}
+				className={cn(
+					"relative row-start-1 flex min-w-0 items-end gap-2.5",
+					mine && "justify-end",
+				)}
 			>
 				{!mine && <div className="size-9 shrink-0" />}
 				<div
 					className={cn(
-						"relative flex min-w-0 flex-col has-[.v-code-block]:w-full has-[kizuna-card]:w-full",
+						"relative flex min-w-0 shrink-0 flex-col has-[.v-code-block]:w-full has-[kizuna-card]:w-full",
 						mine
 							? "max-w-[78%] items-end"
 							: "max-w-[calc((100%-2.875rem)*0.78)] items-start",
@@ -583,63 +511,25 @@ export const MessageBubble = memo(function MessageBubble({
 					</div>
 				)}
 				{!editing && !message.is_deleted && (
-					<div
-						data-chat-message-actions
-						className={cn(
-							"relative flex w-17 shrink-0 items-center gap-1 pointer-coarse:w-0 pointer-coarse:gap-0 pointer-coarse:overflow-hidden pointer-coarse:has-focus-visible:w-17 pointer-coarse:has-focus-visible:gap-1 pointer-coarse:has-focus-visible:overflow-visible pointer-coarse:has-aria-expanded:overflow-visible",
-							// 菜单以里面的按钮定位，按钮被完全裁掉时菜单不显示；打开时只取消裁切，不占宽度，气泡不会变窄。
-							actionsOpen && "pointer-coarse:overflow-visible",
-							mine
-								? "order-first flex-row-reverse pointer-coarse:-mr-2 pointer-coarse:has-focus-visible:mr-0"
-								: "pointer-coarse:-ml-2 pointer-coarse:has-focus-visible:ml-0",
-						)}
+					<MessageToolbar
+						mine={mine}
+						time={message.created_at}
+						disabled={Boolean(sending)}
+						menuOpen={menuOpen}
+						menuButtonRef={actionTrigger}
+						onOpenMenu={() => openMenu()}
+						onOpenReactions={canReact ? () => openMenu(true) : undefined}
+						onReply={handleReply}
+					/>
+				)}
+				{handleReply && (
+					<span
+						aria-hidden="true"
+						className="pointer-events-none absolute right-2 bottom-2 hidden size-8 place-items-center rounded-full bg-primary text-primary-foreground opacity-(--swipe) group-data-swiping/message:grid"
+						style={{ scale: "calc(0.4 + 0.6 * var(--swipe, 0))" }}
 					>
-						<div
-							className={cn(
-								ACTION_VISIBILITY,
-								actionsOpen &&
-									"pointer-fine:pointer-events-auto pointer-fine:opacity-100",
-							)}
-						>
-							{!sending && (
-								<BubbleTimestamp
-									className={cn(
-										"absolute bottom-full whitespace-nowrap pointer-coarse:hidden",
-										mine ? "right-2" : "left-2",
-									)}
-									time={message.created_at}
-								/>
-							)}
-							<MessageActions
-								message={message}
-								triggerRef={actionTrigger}
-								readStatus={
-									mine && !sending
-										? isGroupKind(conversationKind)
-											? "group"
-											: "direct"
-										: undefined
-								}
-								onShowReaders={
-									mine && isGroupKind(conversationKind) && !sending
-										? () => setReadersOpen(true)
-										: undefined
-								}
-								open={actionsOpen}
-								onOpenChange={setActionsOpen}
-								disabled={Boolean(sending)}
-								onEdit={canEdit ? () => setEditing(true) : undefined}
-								onReply={handleReply}
-								onAddReaction={
-									!readOnly && !sending && currentUserID
-										? openReactionPicker
-										: undefined
-								}
-								onDelete={handleDelete}
-							/>
-						</div>
-						{!hasReactions && <div className={ACTION_VISIBILITY}>{reactions}</div>}
-					</div>
+						<Reply {...iconProps(18)} />
+					</span>
 				)}
 			</div>
 			<div
@@ -655,6 +545,30 @@ export const MessageBubble = memo(function MessageBubble({
 			>
 				{!editing && hasReactions && <div className="min-w-0 max-w-full">{reactions}</div>}
 			</div>
+			<AnimatePresence>
+				{menuOpen && operable && (
+					<MessageMenu
+						message={message}
+						articleRef={articleRef}
+						currentUserID={currentUserID}
+						mine={mine}
+						focusReactions={menuOnReactions}
+						canReact={canReact}
+						readStatus={
+							mine ? (isGroupKind(conversationKind) ? "group" : "direct") : undefined
+						}
+						onShowReaders={
+							mine && isGroupKind(conversationKind)
+								? () => setReadersOpen(true)
+								: undefined
+						}
+						onReply={handleReply}
+						onEdit={canEdit ? () => setEditing(true) : undefined}
+						onDelete={handleDelete}
+						onClose={closeMenu}
+					/>
+				)}
+			</AnimatePresence>
 		</>
 	);
 
@@ -668,14 +582,9 @@ export const MessageBubble = memo(function MessageBubble({
 				initial={{ opacity: 0 }}
 				animate={{ opacity: 1 }}
 				transition={{ duration: 0.15 }}
-				onClickCapture={handleLongPressClickCapture}
-				onContextMenu={handleTouchContextMenu}
-				onPointerDown={startLongPress}
-				onPointerMove={cancelLongPressOnMove}
-				onPointerLeave={clearLongPress}
-				onPointerCancel={clearLongPress}
-				onPointerUp={clearLongPress}
-				onTouchEnd={keepMenuOnRelease}
+				{...gestures}
+				onKeyDown={handleKeyDown}
+				tabIndex={-1}
 				className={articleClassName}
 			>
 				{articleBody}
@@ -689,14 +598,9 @@ export const MessageBubble = memo(function MessageBubble({
 			data-testid={`chat-message-${message.id}`}
 			data-chat-standalone={isStandaloneBlock || undefined}
 			data-chat-hung={hasReactions || undefined}
-			onClickCapture={handleLongPressClickCapture}
-			onContextMenu={handleTouchContextMenu}
-			onPointerDown={startLongPress}
-			onPointerMove={cancelLongPressOnMove}
-			onPointerLeave={clearLongPress}
-			onPointerCancel={clearLongPress}
-			onPointerUp={clearLongPress}
-			onTouchEnd={keepMenuOnRelease}
+			{...gestures}
+			onKeyDown={handleKeyDown}
+			tabIndex={-1}
 			className={articleClassName}
 		>
 			{articleBody}

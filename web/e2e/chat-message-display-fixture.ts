@@ -166,6 +166,11 @@ export async function prepareMessageDisplay(
 			return route.fulfill({ json: { data: null } });
 		}
 		if (route.request().method() !== "GET") return route.fallback();
+		const single = /\/messages\/([^/]+)\/reactions$/.exec(path)?.[1];
+		if (single) {
+			const target = scenarioMessages.find((entry) => entry.id === single);
+			return route.fulfill({ json: { data: target?.reactions ?? [] } });
+		}
 		return route.fulfill({
 			json: {
 				data: [...scenarioMessages].reverse(),

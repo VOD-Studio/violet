@@ -111,6 +111,7 @@ export function useConversationScroll({
 	// 记录上一次已观察到的服务端消息集合与切后台时的最后一条消息 ID
 	const knownMessageIDsRef = useRef<Set<string>>(new Set());
 	const initializedConvRef = useRef<string | null>(null);
+	const tailIDRef = useRef<string | undefined>(undefined);
 	const hiddenAnchorIDRef = useRef<string | null>(null);
 	const resumeGraceTimerRef = useRef<number | null>(null);
 	const wasSyncingRef = useRef(false);
@@ -284,6 +285,8 @@ export function useConversationScroll({
 
 	// 检测会话首次加载的未读边界，以及运行期间新到达消息（尤其是后台标签页期间）
 	useLayoutEffect(() => {
+		const tailChanged = tailIDRef.current !== lastMessage?.id;
+		tailIDRef.current = lastMessage?.id;
 		if (!conversationID || messages.length === 0) {
 			return;
 		}
@@ -391,7 +394,13 @@ export function useConversationScroll({
 			return;
 		}
 
-		if (lastMessage?.id && followLatestRef.current && document.visibilityState === "visible") {
+		// 回应、编辑只改已有消息，高度变化由 useAppearanceScrollFollow 补偿，这里再滚会多跳一下
+		if (
+			tailChanged &&
+			lastMessage?.id &&
+			followLatestRef.current &&
+			document.visibilityState === "visible"
+		) {
 			scrollToBottom(false);
 		}
 	}, [
