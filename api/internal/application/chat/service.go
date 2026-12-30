@@ -1323,43 +1323,28 @@ func (s *Service) MarkRead(ctx context.Context, userID, conversationID, messageI
 	readAt := new(time.Time)
 	*readAt = s.now()
 	position := domainchat.ReconstructReadPosition(conversationID, userID, last, readAt)
-	advanced, err := s.repo.SaveReadPosition(ctx, position)
+	var recipients []domainshared.ID
+	var payload map[string]any
+	if last != nil {
+		members, err := s.repo.ListMembers(ctx, conversationID, false)
+		if err != nil {
+			return 0, err
+		}
+		recipients = withoutID(memberIDs(members), userID)
+		payload = map[string]any{
+			"conversation_id": conversationID.String(),
+			"user_id":         userID.String(),
+			"last_message_id": last.String(),
+			"last_message_at": lastMessageAt.Format(time.RFC3339Nano),
+			"read_at":         readAt.Format(time.RFC3339Nano),
+		}
+	}
+	_, events, err := s.repo.SaveReadPosition(ctx, position, recipients, payload)
 	if err != nil {
 		return 0, err
 	}
-	if advanced {
-		if err := s.broadcastReadAdvanced(ctx, conversationID, userID, position, lastMessageAt); err != nil {
-			return 0, err
-		}
-	}
-	return s.repo.CountUnread(ctx, conversationID, userID)
-}
-
-// broadcastReadAdvanced 在水位推进时向其他有效成员广播 read.advanced 事件。
-func (s *Service) broadcastReadAdvanced(ctx context.Context, conversationID, userID domainshared.ID, current *domainchat.ReadPosition, lastMessageAt time.Time) error {
-	last := current.LastMessageID()
-	if last == nil {
-		return nil
-	}
-	members, err := s.repo.ListMembers(ctx, conversationID, false)
-	if err != nil {
-		return err
-	}
-	payload := map[string]any{
-		"conversation_id": conversationID.String(),
-		"user_id":         userID.String(),
-		"last_message_id": last.String(),
-		"last_message_at": lastMessageAt.Format(time.RFC3339Nano),
-	}
-	if current.ReadAt() != nil {
-		payload["read_at"] = current.ReadAt().Format(time.RFC3339Nano)
-	}
-	events, err := s.repo.SaveEvent(ctx, withoutID(memberIDs(members), userID), domainchat.EventReadPositionAdvanced, payload)
-	if err != nil {
-		return err
-	}
 	s.notifyEvents(ctx, events)
-	return nil
+	return s.repo.CountUnread(ctx, conversationID, userID)
 }
 
 // UnreadCount 返回当前用户全部未读数。
@@ -1506,8 +1491,18 @@ func (s *Service) DeleteMessage(ctx context.Context, adminID, conversationID, me
 	if err := message.Delete(adminID, s.now()); err != nil {
 		return err
 	}
-	if err := s.repo.DeleteMessage(ctx, message); err != nil {
+	members, err := s.repo.ListMembers(ctx, conversationID, false)
+	if err != nil {
 		return err
+	}
+	events, err := s.repo.DeleteMessage(ctx, message, memberIDs(members))
+	if err != nil {
+		return err
+	}
+	// 删除已经生效，先通知成员，后面的清理失败不影响送达。
+	s.notifyEvents(ctx, events)
+	if s.observer != nil {
+		s.observer.MessageRemoved(conversationID, messageID)
 	}
 	if s.reactions != nil {
 		if err := s.reactions.RemoveByMessage(ctx, message.ID()); err != nil {
@@ -1520,18 +1515,6 @@ func (s *Service) DeleteMessage(ctx context.Context, adminID, conversationID, me
 		for _, mediaID := range message.MediaIDs() {
 			_ = s.files.UpdateRefCount(ctx, mediaID, -1)
 		}
-	}
-	members, err := s.repo.ListMembers(ctx, conversationID, false)
-	if err != nil {
-		return err
-	}
-	events, err := s.repo.SaveEvent(ctx, memberIDs(members), domainchat.EventMessageDeleted, map[string]any{"conversation_id": conversationID.String(), "message_id": messageID.String()})
-	if err != nil {
-		return err
-	}
-	s.notifyEvents(ctx, events)
-	if s.observer != nil {
-		s.observer.MessageRemoved(conversationID, messageID)
 	}
 	return nil
 }
@@ -1593,6 +1576,11 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	if message.EditedAt() == nil {
 		return s.messageDTOWithReadState(ctx, message, in.UserID)
 	}
+	members, err := s.repo.ListMembers(ctx, in.ConversationID, false)
+	if err != nil {
+		return MessageDTO{}, err
+	}
+	var events []domainchat.Event
 	if s.mediaRefs != nil {
 		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
 			OwnerType:  domainupload.RefOwnerChatMessage,
@@ -1604,7 +1592,7 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 		}, domainupload.ReferenceTarget{FileIDs: message.MediaIDs()}, "聊天消息更换图片"); err != nil {
 			return MessageDTO{}, err
 		}
-		if err := s.repo.UpdateMessage(ctx, message); err != nil {
+		if events, err = s.repo.UpdateMessage(ctx, message, memberIDs(members)); err != nil {
 			_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
 				OwnerType:  domainupload.RefOwnerChatMessage,
 				OwnerID:    message.ID().String(),
@@ -1625,7 +1613,7 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 				return MessageDTO{}, err
 			}
 		}
-		if err := s.repo.UpdateMessage(ctx, message); err != nil {
+		if events, err = s.repo.UpdateMessage(ctx, message, memberIDs(members)); err != nil {
 			for _, mediaID := range added {
 				_ = s.files.UpdateRefCount(ctx, mediaID, -1)
 			}
@@ -1634,14 +1622,6 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 		for _, mediaID := range diffMediaIDs(previousMedia, message.MediaIDs()) {
 			_ = s.files.UpdateRefCount(ctx, mediaID, -1)
 		}
-	}
-	members, err := s.repo.ListMembers(ctx, in.ConversationID, false)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	events, err := s.repo.SaveEvent(ctx, memberIDs(members), domainchat.EventMessageUpdated, map[string]any{"conversation_id": in.ConversationID.String(), "message_id": in.MessageID.String()})
-	if err != nil {
-		return MessageDTO{}, err
 	}
 	if message.Type() == domainchat.MessageText && s.notifier != nil {
 		for _, event := range events {
