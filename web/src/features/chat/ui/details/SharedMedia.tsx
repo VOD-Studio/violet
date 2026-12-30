@@ -1,11 +1,11 @@
 import { Play } from "lucide-react";
+import { useMessageSearch } from "../../api/message-tools";
 import type { ChatMedia } from "../../model/types";
 import type { ChatMediaLightboxesHandle } from "../ChatMediaLightboxes";
-import type { SharedHistory } from "./DetailsPanel";
 import { OlderButton } from "./OlderButton";
 
 export interface SharedMediaProps {
-	history: SharedHistory;
+	conversationID: string;
 	onImages: ChatMediaLightboxesHandle["openImages"];
 	onVideo: ChatMediaLightboxesHandle["openVideo"];
 }
@@ -13,8 +13,9 @@ export interface SharedMediaProps {
 const isVideo = (media: ChatMedia) => media.mime_type.startsWith("video/");
 
 /** 会话里发过的图片和视频，新的在前。 */
-export function SharedMedia({ history, onImages, onVideo }: SharedMediaProps) {
-	const items = history.messages
+export function SharedMedia({ conversationID, onImages, onVideo }: SharedMediaProps) {
+	const found = useMessageSearch(conversationID, { kind: "media" });
+	const items = found.messages
 		.filter((message) => !message.is_deleted)
 		.flatMap((message) =>
 			message.type === "voice" || message.type === "file"
@@ -22,8 +23,7 @@ export function SharedMedia({ history, onImages, onVideo }: SharedMediaProps) {
 				: (message.media ?? [])
 						.filter((media) => !media.emoji_size)
 						.map((media) => ({ key: `${message.id}:${media.id}`, media })),
-		)
-		.reverse();
+		);
 	const images = items.map(({ media }) => media).filter((media) => !isVideo(media));
 	return (
 		<>
@@ -73,11 +73,7 @@ export function SharedMedia({ history, onImages, onVideo }: SharedMediaProps) {
 					})}
 				</div>
 			)}
-			<OlderButton
-				history={history}
-				empty={items.length === 0}
-				emptyText="还没有图片和视频"
-			/>
+			<OlderButton found={found} empty={items.length === 0} emptyText="还没有图片和视频" />
 		</>
 	);
 }

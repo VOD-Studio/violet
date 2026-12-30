@@ -24,6 +24,11 @@ const api = vi.hoisted(() => {
 	};
 });
 
+const fetchPage = vi.hoisted(() => vi.fn());
+vi.mock("@shared/api/request", async (original) => ({
+	...(await original<typeof import("@shared/api/request")>()),
+	apiGetPaged: fetchPage,
+}));
 vi.mock("../../api/queries", () => ({
 	useChatConversations: () => ({ data: { data: [] } }),
 	useSetBotSpeaking: () => api.speaking,
@@ -90,9 +95,7 @@ const federated = (role: "owner" | "mirror"): ChatConversation => ({
 interface Options {
 	conversation?: ChatConversation;
 	me?: string;
-	messages?: ChatMessage[];
 	canManageChannel?: boolean;
-	hasOlder?: boolean;
 }
 const spies = {
 	onClose: vi.fn(),
@@ -100,7 +103,6 @@ const spies = {
 	onMention: vi.fn(),
 	onImages: vi.fn(),
 	onVideo: vi.fn(),
-	onLoadOlder: vi.fn(),
 };
 const show = (members: ChatMember[], options: Options = {}) =>
 	render(
@@ -110,12 +112,6 @@ const show = (members: ChatMember[], options: Options = {}) =>
 				currentUserID={options.me ?? "阿青"}
 				members={members}
 				canManageChannel={options.canManageChannel}
-				history={{
-					messages: options.messages ?? [],
-					hasOlder: options.hasOlder ?? false,
-					loading: false,
-					onLoadOlder: spies.onLoadOlder,
-				}}
 				onClose={spies.onClose}
 				onOpenConversation={spies.onOpenConversation}
 				onMention={spies.onMention}
@@ -291,7 +287,7 @@ const message = (id: string, extra: Partial<ChatMessage>): ChatMessage =>
 		...extra,
 	}) as ChatMessage;
 
-it("图片页收集图片和视频，新的在前，表情和已删除的不算", () => {
+it("图片页收集图片和视频，已删除的不算", async () => {
 	const media = (id: string, mime_type: string, extra = {}) => ({
 		id,
 		url: `/${id}`,
@@ -302,33 +298,36 @@ it("图片页收集图片和视频，新的在前，表情和已删除的不算"
 	const first = media("a", "image/png", { alt: "湖" });
 	const last = media("b", "image/png", { alt: "山" });
 	const clip = media("v", "video/mp4");
-	show([owner], {
-		messages: [
-			message("1", { type: "image", media: [first] }),
-			message("2", { type: "video", media: [clip] }),
+	fetchPage.mockResolvedValue({
+		data: [
 			message("3", { type: "image", media: [last] }),
+			message("2", { type: "video", media: [clip] }),
+			message("1", { type: "image", media: [first] }),
 			message("4", {
 				type: "image",
 				media: [media("s", "image/png", { emoji_size: "sticker", alt: "贴纸" })],
 			}),
 			message("5", { type: "image", media: [media("d", "image/png")], is_deleted: true }),
 		],
+		pagination: { next_cursor: null },
 	});
+	show([owner]);
 	fireEvent.click(screen.getByRole("radio", { name: "图片" }));
 	expect(screen.queryByRole("button", { name: "贴纸" })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "湖" }));
+	fireEvent.click(await screen.findByRole("button", { name: "湖" }));
+	expect(fetchPage.mock.calls[0][1].params.kind).toBe("media");
 	expect(spies.onImages.mock.calls[0].slice(0, 2)).toEqual([[last, first], 1]);
 	fireEvent.click(screen.getByRole("button", { name: "播放视频" }));
 	expect(spies.onVideo.mock.calls[0][0]).toBe(clip);
 });
 
-it("最近的消息里没有文件时可以再往前找", () => {
-	show([owner], { hasOlder: true });
-	fireEvent.click(screen.getByRole("radio", { name: "文件" }));
-	fireEvent.click(screen.getByRole("button", { name: "再往前找" }));
-	expect(spies.onLoadOlder).toHaveBeenCalled();
-	cleanup();
+it("找到的都不能显示时再往前找，一个都没有时说明", async () => {
+	fetchPage
+		.mockResolvedValueOnce({ data: [], pagination: { next_cursor: "older" } })
+		.mockResolvedValueOnce({ data: [], pagination: { next_cursor: null } });
 	show([owner]);
 	fireEvent.click(screen.getByRole("radio", { name: "文件" }));
-	expect(screen.getByText("还没有文件和链接")).toBeTruthy();
+	fireEvent.click(await screen.findByRole("button", { name: "再往前找" }));
+	expect(await screen.findByText("还没有文件和链接")).toBeTruthy();
+	expect(fetchPage.mock.lastCall?.[1].params).toMatchObject({ kind: "file", cursor: "older" });
 });

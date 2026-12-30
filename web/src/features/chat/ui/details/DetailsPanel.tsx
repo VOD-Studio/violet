@@ -7,7 +7,7 @@ import { useChatConversations, useSetChatMuted, useSetConversationPinned } from 
 import { useRecentPeople } from "../../hooks/use-recent-people";
 import { conversationLabel } from "../../lib/conversation";
 import { ownRights } from "../../lib/member-rights";
-import type { ChatConversation, ChatMember, ChatMessage, ChatUser } from "../../model/types";
+import type { ChatConversation, ChatMember, ChatUser } from "../../model/types";
 import type { ChatMediaLightboxesHandle } from "../ChatMediaLightboxes";
 import { ConversationAvatar } from "../ConversationAvatar";
 import { GatherPanel } from "../gather/GatherPanel";
@@ -17,19 +17,10 @@ import { RoomSettings } from "./RoomSettings";
 import { SharedFiles } from "./SharedFiles";
 import { SharedMedia } from "./SharedMedia";
 
-/** 图片和文件从对话里已经取到的消息中找，更早的由调用方加载。 */
-export interface SharedHistory {
-	messages: readonly ChatMessage[];
-	hasOlder: boolean;
-	loading: boolean;
-	onLoadOlder: () => void;
-}
-
 export interface DetailsPanelProps {
 	conversation: ChatConversation;
 	currentUserID: string;
 	members: readonly ChatMember[];
-	history: SharedHistory;
 	/** 持有 chat:manage，可以在频道里禁言。 */
 	canManageChannel?: boolean;
 	onClose: () => void;
@@ -47,7 +38,6 @@ export function DetailsPanel({
 	conversation,
 	currentUserID,
 	members,
-	history,
 	canManageChannel = false,
 	onClose,
 	onOpenConversation,
@@ -134,9 +124,13 @@ export function DetailsPanel({
 							onLeft={onClose}
 						/>
 					) : shown === "media" ? (
-						<SharedMedia history={history} onImages={onImages} onVideo={onVideo} />
+						<SharedMedia
+							conversationID={conversation.id}
+							onImages={onImages}
+							onVideo={onVideo}
+						/>
 					) : shown === "files" ? (
-						<SharedFiles history={history} />
+						<SharedFiles conversationID={conversation.id} />
 					) : (
 						<RoomSettings key={conversation.title} conversation={conversation} />
 					)}

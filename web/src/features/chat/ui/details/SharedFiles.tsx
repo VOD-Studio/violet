@@ -1,12 +1,12 @@
 import { formatFileSize } from "@shared/ui/file-preview/utils/mime-utils";
 import type { ReactNode } from "react";
+import { useMessageSearch } from "../../api/message-tools";
 import { type ChatLink, parseChatLinks } from "../../lib/chat-links";
 import { formatRelativeTime } from "../../lib/conversation";
 import type { ChatMessage } from "../../model/types";
 import { FilePage } from "../FilePage";
 import { LinkIcon, LinkImage } from "../LinkRow";
 import { LinkSummary } from "../LinkSummary";
-import type { SharedHistory } from "./DetailsPanel";
 import { OlderButton } from "./OlderButton";
 
 const ROW =
@@ -19,8 +19,9 @@ const CARDS: ReadonlySet<ChatLink["kind"]> = new Set([
 ]);
 
 /** 会话里发过的文件和链接，新的在前。 */
-export function SharedFiles({ history }: { history: SharedHistory }) {
-	const rows = history.messages
+export function SharedFiles({ conversationID }: { conversationID: string }) {
+	const found = useMessageSearch(conversationID, { kind: "file" });
+	const rows = found.messages
 		.filter((message) => !message.is_deleted)
 		.flatMap((message): ReactNode[] => {
 			if (message.type === "file") {
@@ -70,12 +71,11 @@ export function SharedFiles({ history }: { history: SharedHistory }) {
 					)}
 				</LinkSummary>
 			));
-		})
-		.reverse();
+		});
 	return (
 		<>
 			{rows}
-			<OlderButton history={history} empty={rows.length === 0} emptyText="还没有文件和链接" />
+			<OlderButton found={found} empty={rows.length === 0} emptyText="还没有文件和链接" />
 		</>
 	);
 }

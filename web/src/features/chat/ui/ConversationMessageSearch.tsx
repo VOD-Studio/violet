@@ -1,65 +1,46 @@
-import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
+import { useDebouncedValue } from "@shared/hooks/use-debounced-value";
 import { iconProps, WaterButton } from "@violet/ui";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMessageSearch } from "../api/message-tools";
 import { highlightMatches } from "../lib/search-highlight";
-import type { ChatMessage } from "../model/types";
 import { WaterDots } from "./lake/WaterDots";
 
-/** 文件消息连同文件名一起匹配。 */
-function searchText(message: ChatMessage) {
-	return [
-		message.type === "file" ? message.media?.[0]?.name : undefined,
-		stripPlaceholdersForPreview(message.content ?? "", message.mentions),
-	]
-		.filter(Boolean)
-		.join(" ")
-		.toLocaleLowerCase();
-}
-
-/** 只在已加载的消息里找，更早的由调用方加载。 */
 export interface ConversationMessageSearchProps {
-	messages: ChatMessage[];
-	hasNextPage: boolean;
-	loading: boolean;
-	onLoadMore: () => void;
-	/** 跳到这条消息。 */
+	conversationID: string;
+	/** 已经显示出来多少条，往前翻出更早的消息后重新描色。 */
+	loadedCount: number;
+	/** 跳到这条消息，没显示出来的由调用方往前加载。 */
 	onSelect: (id: string) => void;
 	onClose: () => void;
 }
 
-/** 从搜索按钮展开的小条：边输边跳到最近的一条，上下翻，翻到头再往前加载。 */
+/** 从搜索按钮展开的小条：在全部历史里找，边输边跳到最近的一条，上下翻。 */
 export function ConversationMessageSearch({
-	messages,
-	hasNextPage,
-	loading,
-	onLoadMore,
+	conversationID,
+	loadedCount,
 	onSelect,
 	onClose,
 }: ConversationMessageSearchProps) {
 	const [query, setQuery] = useState("");
 	const [currentID, setCurrentID] = useState<string | null>(null);
-	/** 正在等更早的消息，加载完接着往前跳。 */
+	/** 正在取更早的结果，取到后接着往前跳。 */
 	const reaching = useRef(false);
 	const input = useRef<HTMLInputElement>(null);
 	const still = useReducedMotion();
 	useLayoutEffect(() => input.current?.focus({ preventScroll: true }), []);
 
-	const term = query.trim().toLocaleLowerCase();
+	const typed = query.trim();
+	const term = useDebouncedValue(typed, 250);
+	const found = useMessageSearch(conversationID, { q: term });
+	const { hasNextPage, isFetchingNextPage, isError } = found;
 	/** 从新到旧。 */
 	const matches = useMemo(
-		() =>
-			term
-				? messages
-						.filter(
-							(message) => !message.is_deleted && searchText(message).includes(term),
-						)
-						.map((message) => message.id)
-						.reverse()
-				: [],
-		[messages, term],
+		() => found.messages.filter(({ is_deleted }) => !is_deleted).map(({ id }) => id),
+		[found.messages],
 	);
+	const waiting = typed !== term || (term !== "" && found.isPending);
 	const index = currentID ? matches.indexOf(currentID) : -1;
 
 	const go = (id: string | undefined) => {
@@ -68,10 +49,11 @@ export function ConversationMessageSearch({
 		onSelect(id);
 	};
 	const older = () => {
-		if (index + 1 < matches.length) go(matches[index + 1]);
-		else if (term && hasNextPage) {
+		if (isError) void found.refetch();
+		else if (index + 1 < matches.length) go(matches[index + 1]);
+		else if (hasNextPage) {
 			reaching.current = true;
-			onLoadMore();
+			void found.fetchNextPage();
 		} else go(matches[0]);
 	};
 	const newer = () => go(matches[index > 0 ? index - 1 : matches.length - 1]);
@@ -82,21 +64,27 @@ export function ConversationMessageSearch({
 
 	const goRef = useRef(go);
 	goRef.current = go;
+	// 换了关键字，结果一到就回到最近的一条
+	const settledTerm = waiting || isError ? null : term;
 	const latest = useRef({ matches, index });
 	latest.current = { matches, index };
-	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在换了关键字时回到最近的一条
 	useEffect(() => {
+		if (settledTerm === null) return;
 		setCurrentID(null);
 		goRef.current(latest.current.matches[0]);
-	}, [term]);
+	}, [settledTerm]);
 	useEffect(() => {
-		if (loading || !reaching.current) return;
+		if (isFetchingNextPage || !reaching.current) return;
 		const next = matches[latest.current.index + 1];
 		if (!next) return;
 		reaching.current = false;
 		goRef.current(next);
-	}, [matches, loading]);
-	useEffect(() => highlightMatches(term, matches), [term, matches]);
+	}, [matches, isFetchingNextPage]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 往前翻出命中的消息后要再描一遍
+	useEffect(
+		() => highlightMatches(term.toLocaleLowerCase(), matches),
+		[term, matches, loadedCount],
+	);
 
 	const handleKeyDown = (event: KeyboardEvent) => {
 		if (event.key === "Escape") onClose();
@@ -107,13 +95,14 @@ export function ConversationMessageSearch({
 		event.preventDefault();
 		event.stopPropagation();
 	};
-	const status = !term
+	const status = !typed
 		? ""
-		: matches.length === 0
-			? hasNextPage
-				? "这一段没有"
-				: "没有"
-			: `${Math.max(0, index) + 1} / ${matches.length}${hasNextPage ? "+" : ""}`;
+		: isError
+			? "没查到"
+			: matches.length === 0
+				? "没有"
+				: `${Math.max(0, index) + 1} / ${matches.length}${hasNextPage ? "+" : ""}`;
+	const idle = waiting || isError || matches.length === 0;
 
 	return (
 		<motion.search
@@ -130,6 +119,7 @@ export function ConversationMessageSearch({
 				type="text"
 				aria-label="搜索这个会话"
 				placeholder="搜索这个会话"
+				maxLength={100}
 				value={query}
 				onChange={(event) => search(event.target.value)}
 				onKeyDown={handleKeyDown}
@@ -139,16 +129,16 @@ export function ConversationMessageSearch({
 				role="status"
 				className="flex shrink-0 items-center px-1 text-[13px] tabular-nums text-muted-foreground"
 			>
-				{loading && reaching.current ? <WaterDots /> : status}
+				{!isError && (waiting || isFetchingNextPage) ? <WaterDots /> : status}
 			</span>
 			<SearchButton
-				label={matches.length === 0 && hasNextPage ? "往前找" : "上一条"}
-				disabled={!term || loading || (matches.length === 0 && !hasNextPage)}
+				label={isError ? "再查一次" : "上一条"}
+				disabled={!isError && (idle || isFetchingNextPage)}
 				onClick={older}
 			>
 				<ChevronUp {...iconProps(20)} />
 			</SearchButton>
-			<SearchButton label="下一条" disabled={matches.length === 0} onClick={newer}>
+			<SearchButton label="下一条" disabled={idle} onClick={newer}>
 				<ChevronDown {...iconProps(20)} />
 			</SearchButton>
 			<SearchButton label="关闭消息搜索" onClick={onClose}>

@@ -1,10 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
 import { chatFileError, MAX_CHAT_FILE_BYTES } from "../../lib/chat-file";
 import { resolveStandaloneChatMedia } from "../../lib/chat-media-layout";
 import type { ChatMessage } from "../../model/types";
 import { ChatFile } from "../ChatFile";
-import { ConversationMessageSearch } from "../ConversationMessageSearch";
 import { MessageReplyPreview } from "../MessageReplyPreview";
 
 afterEach(cleanup);
@@ -65,23 +64,6 @@ it("引用没有说明的文件时显示文件名", () => {
 		/>,
 	);
 	expect(screen.getByText("季度报告.pdf")).toBeTruthy();
-});
-
-it("可以按文件名搜到文件消息，跳过已删除的", () => {
-	const onSelect = vi.fn();
-	render(
-		<ConversationMessageSearch
-			messages={[message, { ...message, id: "deleted", is_deleted: true }]}
-			hasNextPage={false}
-			loading={false}
-			onLoadMore={() => {}}
-			onSelect={onSelect}
-			onClose={() => {}}
-		/>,
-	);
-	fireEvent.change(screen.getByLabelText("搜索这个会话"), { target: { value: "报告.PDF" } });
-	expect(onSelect).toHaveBeenCalledExactlyOnceWith(message.id);
-	expect(screen.getByRole("status").textContent).toBe("1 / 1");
 });
 
 it("发送前检查类型和大小", () => {

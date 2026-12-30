@@ -1,23 +1,36 @@
 import { WaterButton } from "@violet/ui";
-import { ListNote } from "../ListStates";
-import type { SharedHistory } from "./DetailsPanel";
+import type { MessageSearchResult } from "../../api/message-tools";
+import { ListBones, ListNote } from "../ListStates";
 
-/** 图片和文件下面的「再往前找」；一个都没找到时改说一句话。 */
-export function OlderButton({
-	history,
-	empty,
-	emptyText,
-}: {
-	history: SharedHistory;
+export interface OlderButtonProps {
+	found: MessageSearchResult;
+	/** 找到的里面一个能显示的都没有。 */
 	empty: boolean;
 	emptyText: string;
-}) {
-	const button = history.hasOlder && (
+}
+
+/** 图片和文件下面的「再往前找」；还在读、没读到和一个都没有时各说一句话。 */
+export function OlderButton({ found, empty, emptyText }: OlderButtonProps) {
+	const { hasNextPage, isFetchingNextPage, isPending, isError } = found;
+	if (isPending) return <ListBones small count={4} />;
+	if (isError && empty) {
+		return (
+			<ListNote
+				title="没读到"
+				action={
+					<WaterButton size="sm" variant="soft" onClick={() => void found.refetch()}>
+						再试一次
+					</WaterButton>
+				}
+			/>
+		);
+	}
+	const button = hasNextPage && (
 		<WaterButton
 			size="sm"
 			variant="soft"
-			loading={history.loading}
-			onClick={history.onLoadOlder}
+			loading={isFetchingNextPage}
+			onClick={() => void found.fetchNextPage()}
 		>
 			再往前找
 		</WaterButton>
@@ -25,7 +38,7 @@ export function OlderButton({
 	if (empty) {
 		return (
 			<ListNote
-				title={history.hasOlder ? "最近的消息里没有" : emptyText}
+				title={hasNextPage ? "最近的消息里没有" : emptyText}
 				action={button || undefined}
 			/>
 		);

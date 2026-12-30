@@ -421,10 +421,8 @@ export function ConversationPanel({
 							onToggleSearch={() => setSearchOpen((open) => !open)}
 							searchContent={
 								<ConversationMessageSearch
-									messages={messages}
-									hasNextPage={hasNextPage}
-									loading={isFetchingNextPage}
-									onLoadMore={() => void fetchNextPage()}
+									conversationID={conversation.id}
+									loadedCount={messages.length}
 									onSelect={scroll.jumpTo}
 									onClose={() => setSearchOpen(false)}
 								/>
@@ -543,12 +541,6 @@ export function ConversationPanel({
 									conversation={conversation}
 									currentUserID={currentUserID}
 									members={members}
-									history={{
-										messages: serverMessages,
-										hasOlder: hasNextPage,
-										loading: isFetchingNextPage,
-										onLoadOlder: () => void fetchNextPage(),
-									}}
 									canManageChannel={canManage}
 									onClose={onToggleDetails}
 									onOpenConversation={onOpenConversation}

@@ -521,6 +521,12 @@ export const useChatStream = () => {
 							void queryClient.invalidateQueries({ queryKey: messagesKey });
 						}
 
+						if (incoming.type !== "text" || incoming.content?.includes("://")) {
+							void queryClient.invalidateQueries({
+								queryKey: chatKeys.collections(conversationID),
+							});
+						}
+
 						let foundInList = false;
 						let isNewForUnread = true;
 						const bumpConversation = (item: ChatConversation): ChatConversation => {

@@ -1,5 +1,6 @@
-import { apiDelete, apiGet, apiPost, apiPut } from "@shared/api/request";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiDelete, apiGet, apiGetPaged, apiPost, apiPut } from "@shared/api/request";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { toast } from "sonner";
 import { compareMessageOrder } from "../model/message-cache";
 import type { ChatMessage, MessagePin } from "../model/types";
@@ -83,3 +84,32 @@ export const useSetMessagesPinned = () => {
 			qc.invalidateQueries({ queryKey: chatKeys.pins(conversationID) }),
 	});
 };
+
+/** 按正文或文件名里的字找，或者只要图片和视频、文件和带链接的消息。 */
+export type MessageSearchFilter = { q: string } | { kind: "media" | "file" };
+
+/** 在会话的全部历史里找消息，新的在前；没写字时不请求。 */
+export function useMessageSearch(conversationID: string, filter: MessageSearchFilter) {
+	const query = useInfiniteQuery({
+		meta: chatQueryMeta,
+		queryKey:
+			"kind" in filter
+				? chatKeys.collections(conversationID, filter.kind)
+				: chatKeys.search(conversationID, filter.q),
+		queryFn: ({ pageParam, signal }) =>
+			apiGetPaged<ChatMessage>(`/chat/conversations/${conversationID}/messages`, {
+				params: { ...filter, cursor: pageParam || undefined, limit: 50 },
+				signal,
+			}),
+		initialPageParam: "",
+		getNextPageParam: ({ pagination }) => pagination.next_cursor ?? undefined,
+		enabled: "kind" in filter || filter.q !== "",
+	});
+	const messages = useMemo(
+		() => query.data?.pages.flatMap(({ data }) => data) ?? [],
+		[query.data],
+	);
+	return { ...query, messages };
+}
+
+export type MessageSearchResult = ReturnType<typeof useMessageSearch>;
