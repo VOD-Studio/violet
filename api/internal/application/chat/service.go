@@ -1895,113 +1895,14 @@ func (s *Service) listMessageReactions(ctx context.Context, messages []*domainch
 	return s.reactions.ListByMessages(ctx, ids, viewerUserID)
 }
 
-func (s *Service) messageDTOWithReactions(ctx context.Context, message *domainchat.Message, reactions []domainchatreaction.AggregatedReaction, viewerUserID domainshared.ID, views ...map[string]apptweet.TweetDTO) (MessageDTO, error) {
-	sender, err := s.users.FindByID(ctx, message.SenderID())
+// messageDTOWithReactions 组装单条消息，与列表页共用同一套预取和水合。
+func (s *Service) messageDTOWithReactions(ctx context.Context, message *domainchat.Message, reactions []domainchatreaction.AggregatedReaction, viewerUserID domainshared.ID) (MessageDTO, error) {
+	conversationID := message.ConversationID()
+	cache, err := s.preloadMessageBatch(ctx, []*domainchat.Message{message}, viewerUserID, &conversationID, nil)
 	if err != nil {
 		return MessageDTO{}, err
 	}
-	dto := MessageDTO{
-		ID:             message.ID().String(),
-		ConversationID: message.ConversationID().String(),
-		Sender:         userToDTO(sender),
-		Type:           string(message.Type()),
-		Reactions:      messageReactionDTOs(reactions),
-		CreatedAt:      message.CreatedAt().Format(time.RFC3339Nano),
-	}
-	if message.SenderID().Equal(viewerUserID) {
-		dto.ClientMessageID = message.IdempotencyKey()
-	}
-	if message.DeletedAt() != nil {
-		dto.IsDeleted = true
-		deletedAt := message.DeletedAt().Format(time.RFC3339Nano)
-		dto.DeletedAt = &deletedAt
-		dto.Reactions = []MessageReactionDTO{}
-		return dto, nil
-	}
-	if reply := message.BotReply(); reply != nil {
-		botReply := &BotReplyDTO{
-			Status: string(reply.StatusAt(s.now())), Revision: reply.Revision(), UpdatedAt: reply.UpdatedAt().Format(time.RFC3339Nano),
-			ToolCalls: botToolCallDTOs(reply.ToolCalls()),
-		}
-		if s.botRepo != nil {
-			bot, err := s.botRepo.FindByUserID(ctx, message.SenderID())
-			if err != nil && !errors.Is(err, domainchat.ErrBotNotFound) {
-				return MessageDTO{}, err
-			}
-			if err == nil {
-				if bot.ShowThinking() {
-					botReply.Thinking = reply.Thinking()
-				}
-				botReply.ThinkingDefaultExpanded = bot.ThinkingDefaultExpanded()
-			}
-		}
-		dto.BotReply = botReply
-	}
-	if message.EditedAt() != nil {
-		editedAt := message.EditedAt().Format(time.RFC3339Nano)
-		dto.EditedAt = &editedAt
-	}
-	if message.Type() == domainchat.MessageSystem {
-		dto.Content = message.Content()
-	}
-	if message.HasTextContent() {
-		dto.Content = message.Content()
-		dto.CustomEmote, err = s.resolveCustomEmote(ctx, dto.Content, viewerUserID)
-		if err != nil {
-			return MessageDTO{}, err
-		}
-		dto.Mentions, err = s.resolveMentions(ctx, dto.Content)
-		if err != nil {
-			return MessageDTO{}, err
-		}
-	}
-	if message.SharedTweetID() != nil {
-		dto.SharedTweet, err = s.sharedTweetDTO(ctx, *message.SharedTweetID(), views...)
-		if err != nil {
-			return MessageDTO{}, err
-		}
-	}
-	if song := message.MusicShare(); song != nil {
-		dto.MusicShare = &MusicShareDTO{TrackID: song.TrackID, Title: song.Title, Artists: song.Artists, DurationMS: song.DurationMS, CoverURL: song.CoverURL}
-	}
-	for _, mediaID := range message.MediaIDs() {
-		media, err := s.mediaDTO(ctx, message, mediaID)
-		if err != nil {
-			return MessageDTO{}, err
-		}
-		dto.Media = append(dto.Media, *media)
-	}
-	if sender.FederationID() != "" && s.federationMedia != nil {
-		media, err := s.federatedMediaDTOs(ctx, message)
-		if err != nil {
-			return MessageDTO{}, err
-		}
-		if len(media) > 0 {
-			dto.Type, dto.Media = string(federatedMediaMessageType(media)), media
-		}
-	}
-	dto.Poll, err = s.messageFederationPoll(ctx, message)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	dto.Card, err = s.messageFederationCard(ctx, message)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	if message.ReplyToID() != nil {
-		target, err := s.repo.FindMessage(ctx, message.ConversationID(), *message.ReplyToID())
-		if err != nil {
-			if !errors.Is(err, domainchat.ErrMessageNotFound) {
-				return MessageDTO{}, err
-			}
-		} else {
-			dto.ReplyTo, err = s.messageReferenceDTO(ctx, target)
-			if err != nil {
-				return MessageDTO{}, err
-			}
-		}
-	}
-	return dto, nil
+	return s.hydrateMessageDTO(ctx, cache, message, reactions, viewerUserID)
 }
 
 // customEmojiBodyPattern 匹配正文中的 [xxx] 占位符（含方括号）。
@@ -2122,40 +2023,6 @@ func messageReactionDTOs(reactions []domainchatreaction.AggregatedReaction) []Me
 	return result
 }
 
-func (s *Service) messageReferenceDTO(ctx context.Context, message *domainchat.Message) (*MessageReferenceDTO, error) {
-	sender, err := s.users.FindByID(ctx, message.SenderID())
-	if err != nil {
-		return nil, err
-	}
-	dto := &MessageReferenceDTO{ID: message.ID().String(), Sender: userToDTO(sender), Type: string(message.Type())}
-	if message.DeletedAt() != nil {
-		dto.IsDeleted = true
-		return dto, nil
-	}
-	if message.HasTextContent() {
-		mentions, err := s.resolveMentions(ctx, message.Content())
-		if err != nil {
-			return nil, err
-		}
-		dto.Content = truncatePreview(humanizeMentionTokens(stripChatEmojiTokens(stripChatImageTokens(message.Content())), mentions), 120)
-	}
-	if ids := message.MediaIDs(); len(ids) > 0 {
-		dto.Media, err = s.mediaDTO(ctx, message, ids[0])
-		if err != nil {
-			return nil, err
-		}
-	} else if sender.FederationID() != "" && s.federationMedia != nil {
-		media, err := s.federatedMediaDTOs(ctx, message)
-		if err != nil {
-			return nil, err
-		}
-		if len(media) > 0 {
-			dto.Type, dto.Media = string(federatedMediaMessageType(media)), &media[0]
-		}
-	}
-	return dto, nil
-}
-
 func (s *Service) mediaDTO(ctx context.Context, message *domainchat.Message, mediaID domainshared.ID) (*MediaDTO, error) {
 	file, err := s.files.FindByID(ctx, mediaID)
 	if err != nil {
@@ -2180,24 +2047,11 @@ func localMediaDTO(message *domainchat.Message, file *domainupload.File) *MediaD
 	return dto
 }
 
-func (s *Service) sharedTweetDTO(ctx context.Context, tweetID domainshared.ID, views ...map[string]apptweet.TweetDTO) (*SharedTweetDTO, error) {
+func (s *Service) sharedTweetDTO(ctx context.Context, tweetID domainshared.ID, views map[string]apptweet.TweetDTO) (*SharedTweetDTO, error) {
 	if s.tweetReader != nil {
-		var view apptweet.TweetDTO
-		var err error
-		if len(views) > 0 {
-			var ok bool
-			view, ok = views[0][tweetID.String()]
-			if !ok {
-				return &SharedTweetDTO{ID: tweetID.String(), IsDeleted: true}, nil
-			}
-		} else {
-			view, err = s.tweetReader.GetByID(ctx, tweetID.String())
-			if errors.Is(err, domaintweet.ErrNotFound) || domainshared.IsDomainError(err, domainshared.CodeNotFound) {
-				return &SharedTweetDTO{ID: tweetID.String(), IsDeleted: true}, nil
-			}
-			if err != nil {
-				return nil, err
-			}
+		view, ok := views[tweetID.String()]
+		if !ok {
+			return &SharedTweetDTO{ID: tweetID.String(), IsDeleted: true}, nil
 		}
 		return &SharedTweetDTO{ID: view.ID, Author: &UserDTO{ID: view.Author.ID, Username: view.Author.Username, AvatarURL: view.Author.AvatarURL}, Content: view.Content, Images: view.Images, CreatedAt: view.CreatedAt, QuoteOf: view.QuoteOf, ExternalTweet: view.ExternalTweet, QuotedTweet: view.QuotedTweet}, nil
 	}
