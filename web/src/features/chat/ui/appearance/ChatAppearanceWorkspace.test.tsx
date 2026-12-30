@@ -92,7 +92,7 @@ describe("聊天外观工作区", () => {
 		);
 		await waitFor(() => expect(document.activeElement).toBe(opener));
 		fireEvent.click(opener);
-		expect(screen.getByRole("radio", { name: "落墨", checked: true })).toBeTruthy();
+		expect(screen.getByRole("radio", { name: "湖面", checked: true })).toBeTruthy();
 		expect(screen.getByRole("radio", { name: "墨色", checked: false })).toBeTruthy();
 	});
 

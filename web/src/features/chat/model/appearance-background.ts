@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 
 /** 背景只影响当前浏览器,以登录账号隔离。 */
 export const CHAT_BACKGROUNDS = [
+	{ id: "lake", name: "湖面" },
 	{ id: "ink", name: "落墨" },
 	{ id: "light", name: "水底的光" },
 	{ id: "drops", name: "水珠" },
@@ -11,7 +12,7 @@ export const CHAT_BACKGROUNDS = [
 
 export type ChatBackground = (typeof CHAT_BACKGROUNDS)[number]["id"];
 
-export const DEFAULT_CHAT_BACKGROUND: ChatBackground = "ink";
+export const DEFAULT_CHAT_BACKGROUND: ChatBackground = "lake";
 
 /** 旧版保存过的背景换成最接近的一种。 */
 const LEGACY_BACKGROUNDS: Record<string, ChatBackground> = {
