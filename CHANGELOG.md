@@ -7,6 +7,14 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.57](https://github.com/VOD-Studio/violet/compare/v2.34.56...v2.34.57) (2026-12-30)
+
+
+### 修复
+
+* **deploy:** 标明 Kizuna 0.4.1 镜像版本以发布新版边车 ([47c7d8d](https://github.com/VOD-Studio/violet/commit/47c7d8d518bd785c56ccb72a4e8ab69ca0a5d5b7))
+* **deploy:** 标明 Kizuna 0.4.1 镜像版本以发布新版边车 ([12e81bf](https://github.com/VOD-Studio/violet/commit/12e81bfa03f4b1e549facc8f1914b7543ece7f07))
+
 ## [2.34.56](https://github.com/VOD-Studio/violet/compare/v2.34.55...v2.34.56) (2026-12-29)
 
 
