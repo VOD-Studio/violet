@@ -7,6 +7,32 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.1](https://github.com/VOD-Studio/violet/compare/v2.34.57...v3.0.0-beta.1) (2026-12-30)
+
+
+### 新增
+
+* **聊天:** 按湖面设计重做聊天主界面，深色和浅色各有一套配色 ([#1145](https://github.com/VOD-Studio/violet/pull/1145))
+* **聊天:** 对话背景默认是缓缓流动的湖面，也可以换成落墨、水底的光、水珠或素面，切换会话时水线从选中的那一行荡开 ([#1145](https://github.com/VOD-Studio/violet/pull/1145))
+* **聊天:** 会话列表可以只看未读，并显示没发出的草稿和录音 ([#1145](https://github.com/VOD-Studio/violet/pull/1145))
+* **聊天:** 重做消息气泡，连续消息相连，时间和发送状态移到气泡外 ([#1148](https://github.com/VOD-Studio/violet/pull/1148))
+* **聊天:** 读者头像停在读到的最后一条消息旁，点开可看名单 ([#1148](https://github.com/VOD-Studio/violet/pull/1148))
+* **聊天:** 回复、回应和更多按钮固定在气泡旁，右键和长按打开同一个菜单，消息不再移位 ([#1149](https://github.com/VOD-Studio/violet/pull/1149))
+* **聊天:** 触屏左滑回复，键盘可以逐条选择消息、回复和回应 ([#1149](https://github.com/VOD-Studio/violet/pull/1149))
+* **聊天:** 重做输入栏和录音条，录音可以暂停、试听和接着录 ([#1150](https://github.com/VOD-Studio/violet/pull/1150))
+* **聊天:** 切换会话时录音留在原会话，回来可以继续录或发送 ([#1150](https://github.com/VOD-Studio/violet/pull/1150))
+* **聊天:** 被限时禁言时在输入栏位置写明原因，最后一天内逐秒倒数 ([#1150](https://github.com/VOD-Studio/violet/pull/1150))
+* **聊天:** 一条消息里有三个或更多链接时叠成一摞，可以左右翻看或铺开成列表 ([#1151](https://github.com/VOD-Studio/violet/pull/1151))
+* **聊天:** 灵伴的过程和正文放进同一个气泡，写完后过程收成一行，点开可看每一步 ([#1153](https://github.com/VOD-Studio/violet/pull/1153))
+* **看图:** 旋转后按新方向适配屏幕，上下拖动可关闭，新增还原、旋转和镜像快捷键 ([#1152](https://github.com/VOD-Studio/violet/pull/1152))
+
+
+### 修复
+
+* **聊天:** 退出登录后不再留下上一个账号的会话和消息缓存 ([#1145](https://github.com/VOD-Studio/violet/pull/1145))
+* **聊天:** 网络较慢或消息很多时，不再漏掉编辑、删除和已读更新 ([#1147](https://github.com/VOD-Studio/violet/pull/1147))
+* **聊天:** 回应更新时对话不再重复滚到底部 ([#1148](https://github.com/VOD-Studio/violet/pull/1148))
+
 ## [2.34.57](https://github.com/VOD-Studio/violet/compare/v2.34.56...v2.34.57) (2026-12-30)
 
 
