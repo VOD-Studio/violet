@@ -156,7 +156,7 @@ func registerChatPaths(t *openapi3.T) {
 		"custom_emote": &openapi3.SchemaRef{Ref: "#/components/schemas/CustomEmojiRefMap"},
 	})
 	registerSchema(t, "ChatCreateConversationRequest", openapi3.Schemas{
-		"kind":            reqStr("direct 或 room"),
+		"kind":            reqStr("direct、room 或 saved；saved 打开自己的收藏，没有时建立"),
 		"title":           optStr("房间名称"),
 		"participant_ids": strArray("其他参与者 ID"),
 	}, "kind")
@@ -233,7 +233,7 @@ func registerChatPaths(t *openapi3.T) {
 	})
 	get(t, "/chat/conversations/{conversationId}/messages", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "消息历史", Description: "带 q 或 kind 时在全部历史里找，不含已删除的和系统消息。", Security: secure,
-		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), queryStrParam("q", "正文、配文或文件名里要有的字，至多 100 字"), queryStrParam("kind", "只要这一类：media 图片和视频，file 文件"), queryStrParam("cursor", "消息游标"), limitParam(50)}, Responses: responses(200, dataArrayResponse("ChatMessageDTO", "消息历史", 200, true)),
+		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), queryStrParam("q", "正文、配文或文件名里要有的字，至多 100 字"), queryStrParam("kind", "只要这一类：media 图片和视频，file 文件和带链接的消息"), queryStrParam("cursor", "消息游标"), limitParam(50)}, Responses: responses(200, dataArrayResponse("ChatMessageDTO", "消息历史", 200, true)),
 	})
 	post(t, "/chat/conversations/{conversationId}/messages", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "发送消息", Security: secure,

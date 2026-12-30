@@ -571,6 +571,12 @@ func (s *Service) CreateConversation(ctx context.Context, in CreateConversationI
 		if len(participants) == 0 {
 			return ConversationDTO{}, domainshared.BadRequest("房间至少需要一名其他成员")
 		}
+	case domainchat.ConversationSaved:
+		saved, err := s.SavedConversation(ctx, in.UserID)
+		if err != nil {
+			return ConversationDTO{}, err
+		}
+		return s.conversationDTO(ctx, saved, in.UserID, true)
 	default:
 		return ConversationDTO{}, domainshared.BadRequest("非法会话类型")
 	}

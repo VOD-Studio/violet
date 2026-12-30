@@ -24,7 +24,8 @@ func (r *ChatRepository) SearchMessages(ctx context.Context, query domainchat.Me
 	case domainchat.MessageKindMedia:
 		q = q.Where("message_type IN ? AND NOT sticker", []string{string(domainchat.MessageImage), string(domainchat.MessageVideo)})
 	case domainchat.MessageKindFile:
-		q = q.Where("message_type = ?", string(domainchat.MessageFile))
+		q = q.Where("message_type = ? OR (message_type <> ? AND (content LIKE '%http://%' OR content LIKE '%https://%'))",
+			string(domainchat.MessageFile), string(domainchat.MessageMusicShare))
 	}
 	if query.Text != "" {
 		pattern := "%" + likeEscaper.Replace(query.Text) + "%"

@@ -29,7 +29,7 @@ type MessageKind string
 const (
 	// MessageKindMedia 图片和视频，不含贴纸。
 	MessageKindMedia MessageKind = "media"
-	// MessageKindFile 文件。
+	// MessageKindFile 文件，以及正文里带链接的消息。
 	MessageKindFile MessageKind = "file"
 )
 
