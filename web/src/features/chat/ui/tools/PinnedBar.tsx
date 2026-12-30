@@ -1,9 +1,8 @@
-import { formatRelativeTime } from "@shared/lib/date";
 import { iconProps, Popover, PopoverTrigger, ScrollArea, WaterButton } from "@violet/ui";
 import { Pin, X } from "lucide-react";
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { messagePreview } from "../../lib/conversation";
+import { formatRelativeTime, messagePreview } from "../../lib/conversation";
 import type { ChatMessage, ChatUser, MessagePin } from "../../model/types";
 import { ChatAvatar } from "../ChatAvatar";
 import { LakePopover } from "../lake/LakePopover";
@@ -89,7 +88,7 @@ export function PinnedBar({ pins, scrollRef, nodeOf, onJump, onUnpin }: PinnedBa
 		<div
 			ref={scope}
 			data-pin-target=""
-			className="flex shrink-0 items-center rounded-full transition-[background-color] md:h-11.5 md:shrink md:basis-107.5 md:bg-[color-mix(in_srgb,var(--lake-bubble)_72%,transparent)] md:hover:bg-(--lake-bubble)"
+			className="flex shrink-0 items-center rounded-full transition-[background-color] md:h-11.5 md:w-full md:shrink md:bg-[color-mix(in_srgb,var(--lake-bubble)_72%,transparent)] md:hover:bg-(--lake-bubble)"
 		>
 			<button
 				type="button"

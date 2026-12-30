@@ -494,12 +494,6 @@ export const ConversationRow = memo(function ConversationRow({
 			mark={
 				<>
 					{conversation.kind === "direct" && avatarUser.is_bot && <BotTag />}
-					{conversation.is_pinned && (
-						<Pin
-							{...iconProps(14, "shrink-0 text-muted-foreground")}
-							aria-hidden="true"
-						/>
-					)}
 					{muted && (
 						<BellOff
 							{...iconProps(14, "shrink-0 text-muted-foreground")}
@@ -532,6 +526,12 @@ export const ConversationRow = memo(function ConversationRow({
 			}
 			badge={
 				<>
+					{conversation.is_pinned && conversation.unread_count === 0 && (
+						<Pin
+							{...iconProps(14, "shrink-0 text-muted-foreground")}
+							aria-hidden="true"
+						/>
+					)}
 					{hasUnreadMention && (
 						<span
 							aria-hidden="true"

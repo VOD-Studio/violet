@@ -1,12 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-	Checkbox,
-	ScrollArea,
-	WaterButton,
-	WaterDialog,
-	WaterInput,
-	WaterSearch,
-} from "@violet/ui";
+import { ScrollArea, WaterButton, WaterDialog, WaterInput, WaterSearch } from "@violet/ui";
 import { cn } from "cn";
 import { X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -37,11 +30,13 @@ type Target = { key: string; name: string; blocked?: string } & (
 export interface ForwardDialogProps {
 	message: ChatMessage;
 	currentUserID: string;
+	/** 从看图里打开：贴着右边，不挡住图片中间。 */
+	beside?: boolean;
 	onClose: () => void;
 }
 
 /** 选一个或几个会话，把消息发过去，可以附一句话。 */
-export function ForwardDialog({ message, currentUserID, onClose }: ForwardDialogProps) {
+export function ForwardDialog({ message, currentUserID, beside, onClose }: ForwardDialogProps) {
 	const formID = useId();
 	const sourceID = useId();
 	const [key] = useState(() => crypto.randomUUID());
@@ -110,12 +105,16 @@ export function ForwardDialog({ message, currentUserID, onClose }: ForwardDialog
 
 	return (
 		<WaterDialog
-			className="chat-lake z-(--layer-float) h-[min(600px,calc(100%-2.5rem))] max-md:mb-0 max-md:h-[78%] max-md:w-full max-md:rounded-b-none max-md:data-[state=open]:animate-in max-md:data-[state=open]:duration-300 max-md:data-[state=open]:slide-in-from-bottom"
+			className={cn(
+				"chat-lake z-(--layer-float) h-[min(600px,calc(100%-2.5rem))] max-md:mb-0 max-md:h-[78%] max-md:w-full max-md:rounded-b-none max-md:data-[state=open]:animate-in max-md:data-[state=open]:duration-300 max-md:data-[state=open]:slide-in-from-bottom",
+				beside &&
+					"md:me-0 md:h-full md:max-h-none md:w-95 md:rounded-r-none md:data-[state=open]:animate-in md:data-[state=open]:duration-300 md:data-[state=open]:slide-in-from-right",
+			)}
 			open
 			onOpenChange={(open) => !open && onClose()}
 			title="转发给"
 		>
-			<div className="-mx-2 flex h-full min-h-0 flex-col">
+			<div className="-mx-3 flex h-full min-h-0 flex-col">
 				<PickedChips picked={picked} currentUserID={currentUserID} onRemove={toggle} />
 				<WaterSearch
 					className="mx-1.5 my-2 shrink-0"
@@ -157,13 +156,16 @@ export function ForwardDialog({ message, currentUserID, onClose }: ForwardDialog
 						</div>
 						<label
 							htmlFor={sourceID}
-							className="flex shrink-0 cursor-pointer items-center gap-1.75 text-[13px]"
+							className="flex shrink-0 cursor-pointer items-center gap-1.75 rounded-full has-focus-visible:outline-2 has-focus-visible:outline-ring text-[13px]"
 						>
-							<Checkbox
+							<input
 								id={sourceID}
+								type="checkbox"
 								checked={withSource}
-								onCheckedChange={(checked) => setWithSource(checked === true)}
+								onChange={(event) => setWithSource(event.target.checked)}
+								className="sr-only"
 							/>
+							<PickMark checked={withSource} />
 							带上来源
 						</label>
 					</div>

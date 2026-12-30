@@ -44,7 +44,7 @@ import { DetailsPanel } from "./details/DetailsPanel";
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { MessageReadersProvider } from "./MessageReaders";
-import { ForwardDialog } from "./tools/ForwardDialog";
+import { ForwardDialog, type ForwardDialogProps } from "./tools/ForwardDialog";
 import { PinnedBar } from "./tools/PinnedBar";
 import { isMemberSilenced } from "./UserSiteBadges";
 
@@ -286,7 +286,10 @@ export function ConversationPanel({
 		},
 		[conversation.id, currentUserID],
 	);
-	const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
+	const [forwarding, setForwarding] = useState<Pick<
+		ForwardDialogProps,
+		"message" | "beside"
+	> | null>(null);
 	const collect = useCollectMessage().mutate;
 	const saved = conversation.kind === "saved";
 	const panelRef = useRef<HTMLDivElement | null>(null);
@@ -323,7 +326,7 @@ export function ConversationPanel({
 	});
 	const actions = useMemo<MessageActions>(
 		() => ({
-			forward: setForwarding,
+			forward: (message, beside) => setForwarding({ message, beside }),
 			collect: saved ? undefined : (message) => collect(message),
 			togglePin,
 			pinnedIDs,
@@ -580,7 +583,7 @@ export function ConversationPanel({
 						<ChatMediaLightboxes ref={lightboxesRef} messageOf={messageOfMedia} />
 						{forwarding && (
 							<ForwardDialog
-								message={forwarding}
+								{...forwarding}
 								currentUserID={currentUserID}
 								onClose={() => setForwarding(null)}
 							/>

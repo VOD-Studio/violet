@@ -3,6 +3,7 @@ import { useReactionChoices } from "@features/emojis/ui/EmojiReactions";
 import { formatDateTime, formatTime } from "@shared/lib/date";
 import { cn } from "cn";
 import {
+	Bookmark,
 	Copy,
 	Forward,
 	type LucideIcon,
@@ -11,7 +12,6 @@ import {
 	PinOff,
 	Reply,
 	Smile,
-	Star,
 	Trash2,
 	Undo2,
 } from "lucide-react";
@@ -454,7 +454,7 @@ export function MessageMenu({
 					)}
 					{actions?.collect && canForward(message) && (
 						<MenuItem
-							icon={Star}
+							icon={Bookmark}
 							onSelect={() => run(() => actions.collect?.(message))}
 						>
 							收藏

@@ -92,7 +92,13 @@ export function ConversationHeader({
 					onClick={onToggleDetails}
 				/>
 			</div>
-			{pinned}
+			<div
+				className="flex justify-end transition-opacity data-searching:pointer-events-none data-searching:opacity-0 md:min-w-0 md:shrink md:basis-107.5"
+				data-searching={searchOpen || undefined}
+				inert={searchOpen}
+			>
+				{pinned}
+			</div>
 			<WaterButton
 				ref={searchButton}
 				iconOnly

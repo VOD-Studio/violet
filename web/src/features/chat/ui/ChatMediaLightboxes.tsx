@@ -73,7 +73,7 @@ export function ChatMediaLightboxes({ ref, messageOf }: ChatMediaLightboxesProps
 	const shown = imagePreview.open && messageOf?.(imagePreview.images[imagePreview.currentIndex]);
 	const forward =
 		actions && shown && canForward(shown)
-			? { label: "转发", icon: Forward, onSelect: () => actions.forward(shown) }
+			? { label: "转发", icon: Forward, onSelect: () => actions.forward(shown, true) }
 			: undefined;
 
 	return (
