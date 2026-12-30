@@ -330,6 +330,8 @@ confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/forwar
 write    POST   /chat/conversations/{conversationId}/messages/{messageId}/collect
 confirm  PUT    /chat/conversations/{conversationId}/messages/{messageId}/vote
 confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/close-poll
+none     POST   /chat/conversations/{conversationId}/messages/{messageId}/stop  # 只能本人点
+none     POST   /chat/conversations/{conversationId}/messages/{messageId}/approvals/{approvalId}  # 只能本人点，否则它可以同意自己
 write    PATCH  /chat/conversations/{conversationId}/mute
 write    PATCH  /chat/conversations/{conversationId}/pin
 confirm  GET    /chat/conversations/{conversationId}/pins

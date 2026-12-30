@@ -590,7 +590,7 @@ func (r *ChatRepository) UpdateBotReply(ctx context.Context, message *domainchat
 				message.ID().UUID(), message.ConversationID().UUID(), reply.Revision(),
 				[]string{string(domainchat.BotReplyPending), string(domainchat.BotReplyThinking), string(domainchat.BotReplyStreaming)}).
 			Updates(map[string]any{
-				"content": message.Content(), "bot_status": string(reply.Status()), "bot_tool_calls": botToolCallsToJSON(reply.ToolCalls()),
+				"content": message.Content(), "bot_status": string(reply.Status()), "bot_tool_calls": botToolCallsToJSON(reply.ToolCalls()), "bot_details": botDetailsToJSON(reply.Details()),
 				"bot_revision": reply.Revision(), "bot_updated_at": reply.UpdatedAt(), "updated_at": message.UpdatedAt,
 			})
 		if result.Error == nil && result.RowsAffected == 0 {
@@ -1038,12 +1038,12 @@ func messageToPO(m *domainchat.Message) *model.ChatMessage {
 		ID: m.ID().UUID(), ConversationID: m.ConversationID().UUID(), SenderID: m.SenderID().UUID(),
 		MessageType: string(m.Type()), Content: m.Content(), Sticker: m.IsSticker(), SharedTweetID: sharedTweetID, ReplyToID: replyToID, ForwardedFrom: forwardedFrom, IdempotencyKey: m.IdempotencyKey(),
 		DeletedAt: m.DeletedAt(), DeletedBy: deletedBy, EditedAt: m.EditedAt(), CreatedAt: m.CreatedAt(), UpdatedAt: m.UpdatedAt,
-		BotToolCalls: datatypes.JSON([]byte("[]")),
+		BotToolCalls: datatypes.JSON([]byte("[]")), BotDetails: datatypes.JSON([]byte("{}")),
 	}
 	if reply := m.BotReply(); reply != nil {
 		status, updatedAt := string(reply.Status()), reply.UpdatedAt()
 		po.BotStatus, po.BotUpdatedAt, po.BotRevision = &status, &updatedAt, reply.Revision()
-		po.BotToolCalls = botToolCallsToJSON(reply.ToolCalls())
+		po.BotToolCalls, po.BotDetails = botToolCallsToJSON(reply.ToolCalls()), botDetailsToJSON(reply.Details())
 	}
 	if song := m.MusicShare(); song != nil {
 		po.MusicShare = &model.ChatMusicShare{TrackID: song.TrackID, Title: song.Title, Artists: song.Artists, DurationMS: song.DurationMS, CoverURL: song.CoverURL}
@@ -1077,7 +1077,7 @@ func messageToDomain(po model.ChatMessage, mediaIDs []domainshared.ID) *domainch
 	}
 	var botReply *domainchat.BotReply
 	if po.BotStatus != nil && po.BotUpdatedAt != nil {
-		botReply = domainchat.ReconstructBotReply(domainchat.BotReplyStatus(*po.BotStatus), po.BotThinking, botToolCallsFromJSON(po.BotToolCalls), po.BotRevision, *po.BotUpdatedAt)
+		botReply = domainchat.ReconstructBotReply(domainchat.BotReplyStatus(*po.BotStatus), po.BotThinking, botToolCallsFromJSON(po.BotToolCalls), botDetailsFromJSON(po.BotDetails), po.BotRevision, *po.BotUpdatedAt)
 	}
 	var musicShare *domainchat.MusicShare
 	if song := po.MusicShare; song != nil {
@@ -1100,6 +1100,24 @@ func botToolCallsToJSON(calls []domainchat.BotToolCall) datatypes.JSON {
 		return datatypes.JSON([]byte("[]"))
 	}
 	return datatypes.JSON(encoded)
+}
+
+// botDetailsToJSON 序列化回复的其余内容。
+func botDetailsToJSON(details domainchat.BotReplyDetails) datatypes.JSON {
+	raw, err := json.Marshal(details)
+	if err != nil {
+		return datatypes.JSON([]byte("{}"))
+	}
+	return datatypes.JSON(raw)
+}
+
+// botDetailsFromJSON 反序列化回复的其余内容；数据损坏时当作没有，不阻断消息读取。
+func botDetailsFromJSON(raw datatypes.JSON) domainchat.BotReplyDetails {
+	var details domainchat.BotReplyDetails
+	if json.Unmarshal(raw, &details) != nil {
+		return domainchat.BotReplyDetails{}
+	}
+	return details
 }
 
 // botToolCallsFromJSON 反序列化工具调用快照；数据损坏时降级为空列表，不阻断消息读取。

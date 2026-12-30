@@ -30,14 +30,14 @@ func TestChatRepositoryRollsBackWhenEventFails(t *testing.T) {
 	require.NoError(t, err)
 	reply, err := domainchat.NewBotReplyMessage(conversationID, sender, "tx-2", now, nil)
 	require.NoError(t, err)
-	require.NoError(t, reply.AdvanceBotReply("一半", nil, domainchat.BotReplyStreaming, now))
+	require.NoError(t, reply.AdvanceBotReply(domainchat.BotReplyUpdate{Content: "一半", Status: domainchat.BotReplyStreaming}, now))
 	_, err = repo.SaveMessage(ctx, reply, recipients, nil)
 	require.NoError(t, err)
 
 	last := message.ID()
 	position := domainchat.ReconstructReadPosition(conversationID, peer, &last, &now)
 	require.NoError(t, message.Edit("改过", nil, now.Add(time.Second)))
-	require.NoError(t, reply.AdvanceBotReply("写完", nil, domainchat.BotReplyCompleted, now.Add(time.Second)))
+	require.NoError(t, reply.AdvanceBotReply(domainchat.BotReplyUpdate{Content: "写完", Status: domainchat.BotReplyCompleted}, now.Add(time.Second)))
 
 	require.NoError(t, db.Migrator().RenameTable("chat_events", "chat_events_off"))
 	_, err = repo.UpdateMessage(ctx, message, recipients)

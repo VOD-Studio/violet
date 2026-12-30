@@ -352,7 +352,7 @@ func TestChatFederationSidecarBotMember(t *testing.T) {
 	rooms := NewChatRepository(b)
 	reply, err := chat.NewBotReplyMessage(mirror, bot, "bot-draft", time.Now(), nil)
 	require.NoError(t, err)
-	require.NoError(t, reply.AdvanceBotReply("可以，", nil, chat.BotReplyStreaming, time.Now()))
+	require.NoError(t, reply.AdvanceBotReply(chat.BotReplyUpdate{Content: "可以，", Status: chat.BotReplyStreaming}, time.Now()))
 	_, err = rooms.SaveMessage(ctx, reply, []shared.ID{guest}, nil)
 	require.NoError(t, err)
 	draft := appchat.FederationEphemeral{RoomID: mirror.String(), UserID: bot.String(), Kind: v1.EphemeralKindDraft, Active: true, TTLMS: 60000, TxnID: reply.ID().String(), Rev: 1, Body: "可以，"}
@@ -363,7 +363,7 @@ func TestChatFederationSidecarBotMember(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("草稿没有到达对方")
 	}
-	require.NoError(t, reply.AdvanceBotReply("可以，它耐阴", nil, chat.BotReplyCompleted, time.Now()))
+	require.NoError(t, reply.AdvanceBotReply(chat.BotReplyUpdate{Content: "可以，它耐阴", Status: chat.BotReplyCompleted}, time.Now()))
 	_, err = rooms.UpdateBotReply(ctx, reply, nil)
 	require.NoError(t, err)
 	arrived := func(text string) (record v1.MessageRecord) {

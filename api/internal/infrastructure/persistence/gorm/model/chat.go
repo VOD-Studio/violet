@@ -74,6 +74,7 @@ type ChatMessage struct {
 	BotStatus      *string         `gorm:"column:bot_status" json:"bot_status,omitempty"`
 	BotThinking    string          `gorm:"column:bot_thinking" json:"-"`
 	BotToolCalls   datatypes.JSON  `gorm:"column:bot_tool_calls;type:jsonb;not null;default:'[]'" json:"-"`
+	BotDetails     datatypes.JSON  `gorm:"column:bot_details;type:jsonb;not null;default:'{}'" json:"-"`
 	BotRevision    int64           `gorm:"column:bot_revision" json:"bot_revision"`
 	BotUpdatedAt   *time.Time      `gorm:"column:bot_updated_at" json:"bot_updated_at,omitempty"`
 	CreatedAt      time.Time       `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`

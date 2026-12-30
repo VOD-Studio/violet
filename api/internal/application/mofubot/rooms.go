@@ -174,6 +174,7 @@ var (
 	_ appchat.MessageObserver          = (*Rooms)(nil)
 	_ appchat.MemberModerationObserver = (*Rooms)(nil)
 	_ appchat.MessageReactionObserver  = (*Rooms)(nil)
+	_ appchat.BotReplyControl          = (*Rooms)(nil)
 )
 
 func (r *Rooms) run(ctx context.Context) {
@@ -770,7 +771,9 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 	}
 	streaming := out.Process != nil && (out.Process.State == "working" || out.Process.State == "writing")
 	if out.Process != nil {
-		post = func(msg appchat.SendMessageInput) error { return r.Chat.SaveBotReply(ctx, botReply(msg, *out.Process)) }
+		post = func(msg appchat.SendMessageInput) error {
+			return r.Chat.SaveBotReply(ctx, botReply(msg, out.ID, *out.Process))
+		}
 	}
 	formatMention := func(u *domainuser.User) string {
 		return "@(" + u.Username().String() + ":" + u.GetID().String() + ")"
@@ -982,7 +985,7 @@ func (r *Rooms) sendFile(ctx context.Context, bot *domainchat.Bot, in appchat.Se
 }
 
 // botReply 把还在写的发言换成站内的格式。
-func botReply(in appchat.SendMessageInput, p Process) appchat.BotReplyInput {
+func botReply(in appchat.SendMessageInput, id string, p Process) appchat.BotReplyInput {
 	status := domainchat.BotReplyFailed
 	switch p.State {
 	case "working":
@@ -994,7 +997,7 @@ func botReply(in appchat.SendMessageInput, p Process) appchat.BotReplyInput {
 	}
 	steps := make([]domainchat.BotToolCall, len(p.Steps))
 	for i, s := range p.Steps {
-		step := domainchat.BotToolCall{ID: s.ID, Name: s.Title, Icon: s.Icon, Detail: s.Detail, Text: s.Text, Sources: s.Sources, DurationMS: s.MS}
+		step := domainchat.BotToolCall{ID: s.ID, Name: s.Title, Icon: s.Icon, Detail: s.Detail, Text: s.Text, Sources: s.Sources, DurationMS: s.MS, Output: s.Output, Omitted: s.Omitted, Files: s.Files}
 		if s.Kind == domainchat.BotStepThink {
 			step.Kind, step.Name = domainchat.BotStepThink, "思考"
 		}
@@ -1003,12 +1006,33 @@ func botReply(in appchat.SendMessageInput, p Process) appchat.BotReplyInput {
 			status, _ := stepStatus(t.Status)
 			step.Tasks = append(step.Tasks, domainchat.BotStepTask{Title: t.Title, Status: status, Note: t.Note, DurationMS: t.MS})
 		}
+		for _, item := range s.Plan {
+			var status domainchat.BotToolCallStatus
+			if item.Status != "" {
+				status, _ = stepStatus(item.Status)
+			}
+			step.Plan = append(step.Plan, domainchat.BotPlanItem{Title: item.Title, Status: status})
+		}
 		steps[i] = step
 	}
 	return appchat.BotReplyInput{
 		UserID: in.UserID, ConversationID: in.ConversationID, ReplyToID: in.ReplyToID, IdempotencyKey: in.IdempotencyKey,
 		Content: in.Content, Steps: steps, Status: status,
+		Details: domainchat.BotReplyDetails{
+			Reference: id, Model: p.Model, Tokens: p.Tokens, DurationMS: p.MS, StoppedByUser: p.StoppedByUser, Problem: p.Problem,
+			Choices: p.Choices, Approval: p.Approval, Picks: p.Picks,
+		},
 	}
+}
+
+// StopReply 见 appchat.BotReplyControl。
+func (r *Rooms) StopReply(ctx context.Context, conversationID shared.ID, reference string) error {
+	return r.client.StopChat(ctx, conversationID.String(), reference)
+}
+
+// DecideApproval 见 appchat.BotReplyControl。
+func (r *Rooms) DecideApproval(ctx context.Context, conversationID, userID shared.ID, approvalID string, decision appchat.BotDecision) error {
+	return r.client.DecideChat(ctx, approvalID, ChatDecision{RoomID: conversationID.String(), UserID: userID.String(), Decision: decision})
 }
 
 // stepStatus 返回步骤的阶段，没有成功时附带原因。

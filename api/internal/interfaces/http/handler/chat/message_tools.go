@@ -95,6 +95,30 @@ func (h *Handler) CollectMessage(w http.ResponseWriter, r *http.Request) {
 	response.RespondCreated(w, message)
 }
 
+// StopBotReply 让灵伴停下正在写的回复。
+func (h *Handler) StopBotReply(w http.ResponseWriter, r *http.Request) {
+	to, err := parseTarget(r)
+	if err == nil {
+		err = h.svc.StopBotReply(r.Context(), to.userID, to.conversationID, to.messageID, h.canManageChat(r))
+	}
+	respondDone(w, r, err)
+}
+
+// DecideBotApproval 决定灵伴正在等的一件事。
+func (h *Handler) DecideBotApproval(w http.ResponseWriter, r *http.Request) {
+	to, err := parseTarget(r)
+	var req struct {
+		Decision appchat.BotDecision `json:"decision"`
+	}
+	if err == nil {
+		err = decodeJSON(r, &req)
+	}
+	if err == nil {
+		err = h.svc.DecideBotApproval(r.Context(), to.userID, to.conversationID, to.messageID, chi.URLParam(r, "approvalId"), req.Decision)
+	}
+	respondDone(w, r, err)
+}
+
 // ListPins 列出会话的置顶消息。
 func (h *Handler) ListPins(w http.ResponseWriter, r *http.Request) {
 	to, err := parseTarget(r)

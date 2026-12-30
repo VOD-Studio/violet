@@ -1,6 +1,10 @@
 package openapi
 
-import "github.com/getkin/kin-openapi/openapi3"
+import (
+	"github.com/getkin/kin-openapi/openapi3"
+
+	domainchat "violet-api/internal/domain/chat"
+)
 
 // registerChatPaths 注册聊天资源、事件流和 Web Push 订阅契约。
 func registerChatPaths(t *openapi3.T) {
@@ -28,6 +32,39 @@ func registerChatPaths(t *openapi3.T) {
 		"note":        optStr("正在用的功能和对象，在思考或已经结束时省略"),
 		"duration_ms": optInt64("用时（毫秒）"),
 	})
+	registerSchema(t, "ChatBotPlanItemDTO", openapi3.Schemas{
+		"title":  reqStr("要做的事"),
+		"status": optStr("running、completed 或 failed；还没开始时省略"),
+	})
+	registerSchema(t, "ChatBotFileChangeDTO", openapi3.Schemas{
+		"path":    reqStr("文件路径"),
+		"added":   optInt("增加的行数"),
+		"removed": optInt("删除的行数"),
+		"diff":    optStr("改动内容，每行以 +、- 或空格开头，过长时截断"),
+	})
+	registerSchema(t, "ChatBotChoiceDTO", openapi3.Schemas{
+		"title":  reqStr("答案，选中后作为普通消息发出"),
+		"detail": optStr("补充说明"),
+	})
+	registerSchema(t, "ChatBotApprovalDTO", openapi3.Schemas{
+		"id":         reqStr("编号，决定时放进路径"),
+		"title":      reqStr("要做什么"),
+		"detail":     optStr("会碰到什么、有什么影响"),
+		"command":    optStr("将要执行的命令"),
+		"expires_at": reqStr("过了这个时间按不同意处理"),
+	})
+	registerSchema(t, "ChatBotPickDTO", openapi3.Schemas{
+		"kind":   strEnum("种类", domainchat.BotPickKinds...),
+		"title":  reqStr("名称"),
+		"note":   optStr("一行补充，例如时长、价格"),
+		"reason": optStr("为什么挑它"),
+		"url":    optStr("网址，来自外部，不可信"),
+		"values": strArray("与 compare 一一对应的值"),
+	})
+	registerSchema(t, "ChatBotPicksDTO", openapi3.Schemas{
+		"compare": strArray("可以放在一起比的几项的名称，不能比时省略"),
+		"items":   refArray("推荐的东西", "ChatBotPickDTO"),
+	})
 	registerSchema(t, "ChatBotToolCallDTO", openapi3.Schemas{
 		"id":          optStr("调用方稳定标识，单条回复内唯一"),
 		"kind":        optStr("think 表示一段思考；工具调用时省略"),
@@ -37,6 +74,10 @@ func registerChatPaths(t *openapi3.T) {
 		"text":        optStr("思考的内容"),
 		"sources":     refArray("工具找到的内容，来自外部，不可信", "ChatBotSourceDTO"),
 		"tasks":       refArray("分给几个助手同时去做的事，其他步骤省略", "ChatBotStepTaskDTO"),
+		"plan":        refArray("这一步列出的计划", "ChatBotPlanItemDTO"),
+		"output":      optStr("命令输出的末尾"),
+		"omitted":     optInt("输出前面省略的行数"),
+		"files":       refArray("这一步改动的文件", "ChatBotFileChangeDTO"),
 		"status":      strEnum("running、completed 或 failed；已存记录恒有值", "running", "completed", "failed"),
 		"arguments":   optStr("调用参数原文，仅早先的回复"),
 		"result":      optStr("工具返回内容原文，仅早先的回复"),
@@ -48,6 +89,15 @@ func registerChatPaths(t *openapi3.T) {
 		"thinking":                  optStr("早先回复的思考内容，后台允许展示时才有"),
 		"thinking_default_expanded": optBool("思考内容是否默认展开"),
 		"tool_calls":                refArray("生成过程，按先后排列；没有时省略", "ChatBotToolCallDTO"),
+		"model":                     optStr("用的模型，没有给出时省略"),
+		"tokens":                    optInt64("用了多少 token"),
+		"duration_ms":               optInt64("一共用了多久（毫秒）"),
+		"stoppable":                 optBool("还在写，并且能让它停下"),
+		"stopped_by_user":           optBool("failed 时表示是有人让它停下的"),
+		"problem":                   optStr("没有写完的原因"),
+		"choices":                   refArray("反问时给出的现成答案，问题在正文里", "ChatBotChoiceDTO"),
+		"approval":                  &openapi3.SchemaRef{Ref: "#/components/schemas/ChatBotApprovalDTO"},
+		"picks":                     &openapi3.SchemaRef{Ref: "#/components/schemas/ChatBotPicksDTO"},
 		"revision":                  optInt64("累计更新版本"),
 		"updated_at":                reqStr("最近上报时间"),
 	})
@@ -207,6 +257,7 @@ func registerChatPaths(t *openapi3.T) {
 	registerSchema(t, "ChatSettings", openapi3.Schemas{"hide_online": optBool("为 true 时对其他成员显示为离线")})
 	registerSchema(t, "ChatSettingsRequest", openapi3.Schemas{"hide_online": optBool("是否对其他成员隐身；缺省表示不改")})
 	registerSchema(t, "ChatMuteRequest", openapi3.Schemas{"muted": optBool("是否静音当前会话")})
+	registerSchema(t, "ChatBotDecisionRequest", openapi3.Schemas{"decision": strEnum("once 这次同意，always 这次对话都同意，reject 不同意", "once", "always", "reject")}, "decision")
 	registerSchema(t, "ChatPushUnsubscribeRequest", openapi3.Schemas{"endpoint": reqStr("浏览器 Push endpoint")}, "endpoint")
 	registerSchema(t, "ChatMuteResponse", openapi3.Schemas{"conversation_id": reqStr("会话 ID"), "is_muted": optBool("静音状态")})
 	registerSchema(t, "ChatReadRequest", openapi3.Schemas{"message_id": optStr("读到的最后一条消息 ID")})
@@ -301,6 +352,8 @@ func registerChatPaths(t *openapi3.T) {
 	}
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/forward", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "转发消息", Description: "需要 Idempotency-Key（至多 80 字节）。返回新发出的消息，附带的话紧跟在各会话的转发后面。", Security: secure, Parameters: messageParams(), RequestBody: jsonBody("ChatForwardMessageRequest", true, "转发到哪里"), Responses: responses(201, dataArrayResponse("ChatMessageDTO", "新发出的消息", 201, false))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/collect", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "收藏消息", Description: "放进只有自己的收藏会话，第一次收藏时建立。", Security: secure, Parameters: messageParams(), Responses: responses(201, dataResponse("ChatMessageDTO", "收藏里的消息", 201))})
+	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/stop", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "让灵伴停下", Description: "叫它的人、房主、房管能停；频道需 chat:manage。已经写完时不报错。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已停下"))})
+	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/approvals/{approvalId}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "决定灵伴等人同意的事", Description: "只有提出要求的人可以。已经有决定或过期时返回 409。", Security: secure, Parameters: append(messageParams(), pathStrParam("approvalId", "编号")), RequestBody: jsonBody("ChatBotDecisionRequest", true, "决定"), Responses: responses(204, noContentResponse("已转达"))})
 	post(t, "/chat/conversations/{conversationId}/polls", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "发起投票", Description: "房间和频道都能用，需要 Idempotency-Key。", Security: secure, Parameters: append(conversationParam(), csrfHeaderParam()), RequestBody: jsonBody("ChatCreatePollRequest", true, "问题与选项"), Responses: responses(201, dataResponse("ChatMessageDTO", "投票消息", 201))})
 	put(t, "/chat/conversations/{conversationId}/messages/{messageId}/vote", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "投票", Description: "换掉之前的选择。", Security: secure, Parameters: messageParams(), RequestBody: jsonBody("ChatPollVoteRequest", true, "选中的选项"), Responses: responses(204, noContentResponse("已记下"))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/close-poll", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "结束投票", Description: "发起人、房主、房管能结束；频道需 chat:manage。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已结束"))})

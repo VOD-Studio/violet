@@ -607,7 +607,8 @@ func TestRoomsSend(t *testing.T) {
 		}},
 	}}
 	require.NoError(t, rooms.send(t.Context(), draft))
-	draft.Process.State = "done"
+	draft.Process.State, draft.Process.Model, draft.Process.Tokens = "done", "某模型", 1200
+	draft.Process.Steps[0].Plan = []PlanItem{{Title: "查光照", Status: "ok"}, {Title: "写总结"}}
 	site.refuse = errors.New("被 @ 的人不在会话中")
 	require.NoError(t, rooms.send(t.Context(), draft))
 	site.refuse = shared.Conflict("已经删除")
@@ -619,6 +620,8 @@ func TestRoomsSend(t *testing.T) {
 	assert.Equal(t, first.IdempotencyKey, last.IdempotencyKey)
 	assert.Equal(t, domainchat.BotReplyCompleted, last.Status)
 	assert.Equal(t, "@小爱 你好 ", last.Content)
+	assert.Equal(t, domainchat.BotReplyDetails{Reference: "out_6", Model: "某模型", Tokens: 1200}, last.Details)
+	assert.Equal(t, []domainchat.BotPlanItem{{Title: "查光照", Status: domainchat.BotToolCallCompleted}, {Title: "写总结"}}, last.Steps[0].Plan)
 	assert.Equal(t, []domainchat.BotToolCall{
 		{ID: "t", Kind: domainchat.BotStepThink, Name: "思考", Text: "先查一下", Status: domainchat.BotToolCallCompleted, DurationMS: 1200},
 		{ID: "c", Name: "联网检索", Icon: "web", Detail: "虎尾兰", Status: domainchat.BotToolCallFailed, Error: "已取消"},

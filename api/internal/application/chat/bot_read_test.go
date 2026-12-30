@@ -139,7 +139,7 @@ func TestHistoricalBotReplyKeepsThinkingPolicy(t *testing.T) {
 		{ID: "think_1", Kind: domainchat.BotStepThink, Name: "思考", Text: "想一想", Status: domainchat.BotToolCallCompleted},
 		{ID: "call_1", Name: "web_search", Status: domainchat.BotToolCallRunning},
 	}
-	reply := domainchat.ReconstructBotReply(domainchat.BotReplyFailed, "先查一下", calls, 3, now)
+	reply := domainchat.ReconstructBotReply(domainchat.BotReplyFailed, "先查一下", calls, domainchat.BotReplyDetails{}, 3, now)
 	message := domainchat.ReconstructMessage(domainshared.NewID(), conversationID, botUserID, domainchat.MessageText, "第一段",
 		nil, nil, nil, "old-reply", nil, nil, nil, reply, nil, now, now)
 	repo.listed = []*domainchat.Message{message}

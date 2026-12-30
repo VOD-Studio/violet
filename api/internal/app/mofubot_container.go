@@ -93,6 +93,7 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 	chat.ChatService.WithMessageObserver(rooms)
 	chat.ChatService.WithChannelBots(rooms.ChannelBots)
 	chat.ChatService.WithLocalBotCommands(rooms.Commands)
+	chat.ChatService.WithBotReplyControl(rooms)
 	bus.Subscribe("", rooms.HandleEvent)
 }
 

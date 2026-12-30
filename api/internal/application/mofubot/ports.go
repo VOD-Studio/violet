@@ -138,6 +138,10 @@ type Client interface {
 	ChatPolicy(ctx context.Context) (ChatPolicy, error)
 	// ChatCommands 列出一个聊天室里现在能用的命令。
 	ChatCommands(ctx context.Context, in CommandsRequest) ([]appchat.BotCommand, error)
+	// StopChat 让它停下正在写的发言，已经不在写时返回 appchat.ErrBotReplyGone。
+	StopChat(ctx context.Context, roomID, chatID string) error
+	// DecideChat 转达对一件等人同意的事的决定，已经过期时返回 appchat.ErrBotReplyGone。
+	DecideChat(ctx context.Context, approvalID string, in ChatDecision) error
 	Finish(ctx context.Context, callID string, result Result) error
 	// FinishSong 提供有人点的歌的原曲，没有时说明原因。
 	FinishSong(ctx context.Context, id string, result SongResult) error
@@ -377,11 +381,31 @@ type Reaction struct {
 	Remove    bool   `json:"remove,omitempty"`
 }
 
+// ChatDecision 是提出要求的人对一件事的决定。
+type ChatDecision struct {
+	RoomID   string              `json:"room_id"`
+	UserID   string              `json:"user_id"`
+	Decision appchat.BotDecision `json:"decision"`
+}
+
 // Process 是一条发言写到哪一步了。
 type Process struct {
 	// State 是 working、writing、done 或 stopped，后两种之后不再更新。
 	State string `json:"state"`
 	Steps []Step `json:"steps"`
+	// Model 与 Tokens 是用的模型和用量，结束时才有。
+	Model  string `json:"model"`
+	Tokens int64  `json:"tokens"`
+	// MS 一共用了多少毫秒。
+	MS int64 `json:"ms"`
+	// StoppedByUser 与 Problem 说明为什么是 stopped。
+	StoppedByUser bool   `json:"stopped_by_user"`
+	Problem       string `json:"problem"`
+	// Choices 是反问时给出的现成答案，对方选中时作为普通消息发出。
+	Choices []domainchat.BotChoice `json:"choices"`
+	// Approval 是正在等提出要求的人同意的一件事。
+	Approval *domainchat.BotApproval `json:"approval"`
+	Picks    *domainchat.BotPicks    `json:"picks"`
 }
 
 // Step 是写发言时的一段思考，或使用的一项功能。
@@ -396,6 +420,17 @@ type Step struct {
 	Sources []domainchat.BotSource `json:"sources"`
 	Tasks   []StepTask             `json:"tasks"`
 	MS      int64                  `json:"ms"`
+	Plan    []PlanItem             `json:"plan"`
+	// Output 是命令输出的末尾，Omitted 是前面省略的行数。
+	Output  string                     `json:"output"`
+	Omitted int                        `json:"omitted"`
+	Files   []domainchat.BotFileChange `json:"files"`
+}
+
+// PlanItem 是计划里的一项，Status 为空表示还没开始，其余取值与 Step 相同。
+type PlanItem struct {
+	Title  string `json:"title"`
+	Status string `json:"status"`
 }
 
 // StepTask 是一步里分头去做的一件事。

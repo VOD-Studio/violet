@@ -14,7 +14,7 @@ import (
 func TestBotReplyReconstructsToolCalls(t *testing.T) {
 	now := time.Date(2026, 9, 23, 0, 0, 0, 0, time.UTC)
 	calls := []chat.BotToolCall{{ID: "call_1", Name: "web_search", Status: chat.BotToolCallCompleted, Arguments: `{"q":"x"}`, Result: "ok", DurationMS: 9}}
-	reply := chat.ReconstructBotReply(chat.BotReplyCompleted, "思考", calls, 7, now)
+	reply := chat.ReconstructBotReply(chat.BotReplyCompleted, "思考", calls, chat.BotReplyDetails{}, 7, now)
 	message := chat.ReconstructMessage(shared.NewID(), shared.NewID(), shared.NewID(), chat.MessageText, "正文", nil, nil, nil, "idem", nil, nil, nil, reply, nil, now, now)
 	require.Equal(t, chat.BotReplyCompleted, message.BotReply().Status())
 	require.Equal(t, "思考", message.BotReply().Thinking())
@@ -32,7 +32,7 @@ func TestAdvanceBotReply(t *testing.T) {
 		{ID: "t", Kind: chat.BotStepThink, Name: "思考", Text: strings.Repeat("想", 9000) + "\x00", Status: chat.BotToolCallCompleted},
 		{ID: "c", Name: "联网检索", Detail: "虎尾兰\x00", Status: chat.BotToolCallRunning, Sources: []chat.BotSource{{Title: "养护", URL: "https://a.example"}, {Title: "坏的", URL: "javascript:alert(1)"}}, Tasks: []chat.BotStepTask{{Title: strings.Repeat("查", 300), DurationMS: -1}}},
 	}
-	if err := message.AdvanceBotReply("  ", steps, chat.BotReplyStreaming, now); err != nil {
+	if err := message.AdvanceBotReply(chat.BotReplyUpdate{Content: "  ", Steps: steps, Status: chat.BotReplyStreaming}, now); err != nil {
 		t.Fatal(err)
 	}
 	reply := message.BotReply()
@@ -49,13 +49,13 @@ func TestAdvanceBotReply(t *testing.T) {
 	if reply.StatusAt(now.Add(time.Hour)) != chat.BotReplyFailed || reply.StatusAt(now) != chat.BotReplyThinking {
 		t.Error("很久没有更新的回复应视为中断")
 	}
-	if err := message.AdvanceBotReply("", nil, chat.BotReplyCompleted, now); err == nil {
+	if err := message.AdvanceBotReply(chat.BotReplyUpdate{Content: "", Status: chat.BotReplyCompleted}, now); err == nil {
 		t.Error("没有正文也没有步骤时不能完成")
 	}
-	if err := message.AdvanceBotReply("", steps, chat.BotReplyCompleted, now); err != nil {
+	if err := message.AdvanceBotReply(chat.BotReplyUpdate{Content: "", Steps: steps, Status: chat.BotReplyCompleted}, now); err != nil {
 		t.Errorf("只留下步骤也算完成: %v", err)
 	}
-	if err := message.AdvanceBotReply("又写", nil, chat.BotReplyStreaming, now); !shared.IsDomainError(err, shared.CodeConflict) {
+	if err := message.AdvanceBotReply(chat.BotReplyUpdate{Content: "又写", Status: chat.BotReplyStreaming}, now); !shared.IsDomainError(err, shared.CodeConflict) {
 		t.Errorf("结束后不能再更新: %v", err)
 	}
 }

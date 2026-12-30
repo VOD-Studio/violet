@@ -417,9 +417,14 @@ func (s *Service) hydrateMessageDTO(
 		return dto, nil
 	}
 	if reply := message.BotReply(); reply != nil {
+		details := reply.Details()
 		botReply := &BotReplyDTO{
 			Status: string(reply.StatusAt(s.now())), Revision: reply.Revision(), UpdatedAt: reply.UpdatedAt().Format(time.RFC3339Nano),
 			ToolCalls: botToolCallDTOs(reply.ToolCalls()),
+			Model:     details.Model, Tokens: details.Tokens, DurationMS: details.DurationMS,
+			Stoppable:     !reply.Settled() && details.Reference != "" && s.botReplyControl != nil,
+			StoppedByUser: details.StoppedByUser, Problem: details.Problem,
+			Choices: details.Choices, Approval: details.Approval, Picks: details.Picks,
 		}
 		if s.botRepo != nil {
 			bot, err := s.botFromCache(ctx, cache, message.SenderID())

@@ -53,6 +53,7 @@ type Service struct {
 	botRepo                 domainchat.BotRepository
 	channelBotOptions       func(context.Context) ([]BotRef, error)
 	localBotCommands        LocalBotCommands
+	botReplyControl         BotReplyControl
 	federatedBotCommands    FederatedBotCommands
 	botCommandsMu           sync.Mutex
 	botCommandsCache        map[botCommandsKey]*botCommandsEntry
@@ -278,6 +279,13 @@ type BotToolCallDTO struct {
 	Sources []domainchat.BotSource `json:"sources,omitempty"`
 	// Tasks 分给几个助手同时去做的事。
 	Tasks []domainchat.BotStepTask `json:"tasks,omitempty"`
+	// Plan 是这一步列出的计划。
+	Plan []domainchat.BotPlanItem `json:"plan,omitempty"`
+	// Output 是命令输出的末尾，Omitted 是前面省略的行数。
+	Output  string `json:"output,omitempty"`
+	Omitted int    `json:"omitted,omitempty"`
+	// Files 是这一步改动的文件。
+	Files []domainchat.BotFileChange `json:"files,omitempty"`
 	// Status running、completed 或 failed；已存记录恒有值。
 	Status string `json:"status"`
 	// Arguments 调用参数原文。
@@ -297,8 +305,25 @@ type BotReplyDTO struct {
 	ThinkingDefaultExpanded bool   `json:"thinking_default_expanded"`
 	// ToolCalls 工具调用累计快照；为空时省略。
 	ToolCalls []BotToolCallDTO `json:"tool_calls,omitempty"`
-	Revision  int64            `json:"revision"`
-	UpdatedAt string           `json:"updated_at"`
+	// Model 与 Tokens 是用的模型和用量，MofuBot 没有给出时省略。
+	Model  string `json:"model,omitempty"`
+	Tokens int64  `json:"tokens,omitempty"`
+	// DurationMS 一共用了多久，没有给出时省略。
+	DurationMS int64 `json:"duration_ms,omitempty"`
+	// Stoppable 表示还在写，并且写它的服务接受停下。
+	Stoppable bool `json:"stoppable,omitempty"`
+	// StoppedByUser 表示是有人让它停下的。
+	StoppedByUser bool `json:"stopped_by_user,omitempty"`
+	// Problem 没有写完的原因。
+	Problem string `json:"problem,omitempty"`
+	// Choices 是反问时给出的现成答案。
+	Choices []domainchat.BotChoice `json:"choices,omitempty"`
+	// Approval 是正在等提出要求的人同意的一件事。
+	Approval *domainchat.BotApproval `json:"approval,omitempty"`
+	// Picks 是推荐的几样东西。
+	Picks     *domainchat.BotPicks `json:"picks,omitempty"`
+	Revision  int64                `json:"revision"`
+	UpdatedAt string               `json:"updated_at"`
 }
 
 // MediaDTO 图片媒体读模型。
@@ -2040,7 +2065,7 @@ func botToolCallDTOs(calls []domainchat.BotToolCall) []BotToolCallDTO {
 	out := make([]BotToolCallDTO, 0, len(calls))
 	for _, call := range calls {
 		out = append(out, BotToolCallDTO{
-			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Tasks: call.Tasks, Status: string(call.Status),
+			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Tasks: call.Tasks, Plan: call.Plan, Output: call.Output, Omitted: call.Omitted, Files: call.Files, Status: string(call.Status),
 			Arguments: call.Arguments, Result: call.Result, Error: call.Error, DurationMS: call.DurationMS,
 		})
 	}

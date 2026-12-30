@@ -82,6 +82,13 @@ type BotToolCall struct {
 	Sources []BotSource `json:"sources,omitempty"`
 	// Tasks 分给几个助手同时去做的事，其他步骤没有。
 	Tasks []BotStepTask `json:"tasks,omitempty"`
+	// Plan 是这一步列出的计划，之后随进度更新。
+	Plan []BotPlanItem `json:"plan,omitempty"`
+	// Output 是命令输出的末尾，Omitted 是前面省略的行数。
+	Output  string `json:"output,omitempty"`
+	Omitted int    `json:"omitted,omitempty"`
+	// Files 是这一步改动的文件。
+	Files []BotFileChange `json:"files,omitempty"`
 	// Status 执行阶段；空值按 completed 处理。
 	Status BotToolCallStatus `json:"status,omitempty"`
 	// Arguments 调用参数的原始文本，只有早先外部程序的回复才有。
@@ -102,6 +109,8 @@ type BotReply struct {
 	thinking string
 	// toolCalls 生成过程的累计快照，按先后排列。
 	toolCalls []BotToolCall
+	// details 其余内容，见 BotReplyDetails。
+	details BotReplyDetails
 	// revision 每次更新加一，前端据此丢弃过期的内容。
 	revision int64
 	// updatedAt 最近一次成功上报时间。
@@ -109,8 +118,8 @@ type BotReply struct {
 }
 
 // ReconstructBotReply 从已保存快照恢复生成信息。
-func ReconstructBotReply(status BotReplyStatus, thinking string, toolCalls []BotToolCall, revision int64, updatedAt time.Time) *BotReply {
-	return &BotReply{status: status, thinking: thinking, toolCalls: append([]BotToolCall(nil), toolCalls...), revision: revision, updatedAt: updatedAt}
+func ReconstructBotReply(status BotReplyStatus, thinking string, toolCalls []BotToolCall, details BotReplyDetails, revision int64, updatedAt time.Time) *BotReply {
+	return &BotReply{status: status, thinking: thinking, toolCalls: append([]BotToolCall(nil), toolCalls...), details: details, revision: revision, updatedAt: updatedAt}
 }
 
 // NewBotReplyMessage 创建一条正在生成的回复，首次内容由 AdvanceBotReply 写入。
@@ -129,21 +138,29 @@ func NewBotReplyMessage(conversationID, senderID shared.ID, idempotencyKey strin
 	return m, nil
 }
 
+// BotReplyUpdate 是一条回复到目前为止的完整内容。
+type BotReplyUpdate struct {
+	Content string
+	Steps   []BotToolCall
+	Status  BotReplyStatus
+	Details BotReplyDetails
+}
+
 // AdvanceBotReply 用到目前为止的完整内容替换上一次的，结束后不能再更新。
 //
 // 完成时正文可以为空，例如只画了一张图，这时必须带有步骤。
-func (m *Message) AdvanceBotReply(content string, steps []BotToolCall, status BotReplyStatus, now time.Time) error {
+func (m *Message) AdvanceBotReply(in BotReplyUpdate, now time.Time) error {
 	if m.botReply == nil || m.deletedAt != nil {
 		return shared.Conflict("这条消息不能继续生成")
 	}
 	if m.botReply.Settled() {
 		return shared.Conflict("回复已经结束")
 	}
-	content = strings.TrimSpace(content)
+	content, status := strings.TrimSpace(in.Content), in.Status
 	if len([]rune(content)) > MaxMessageContentLength {
 		return shared.BadRequest("回复内容过长")
 	}
-	steps = clipBotSteps(steps)
+	steps := clipBotSteps(in.Steps)
 	switch status {
 	case BotReplyPending, BotReplyThinking, BotReplyFailed:
 	case BotReplyStreaming:
@@ -158,7 +175,9 @@ func (m *Message) AdvanceBotReply(content string, steps []BotToolCall, status Bo
 		return shared.BadRequest("回复状态无效")
 	}
 	m.content = content
-	m.botReply = &BotReply{status: status, toolCalls: steps, revision: m.botReply.revision + 1, updatedAt: now}
+	next := &BotReply{status: status, toolCalls: steps, revision: m.botReply.revision + 1, updatedAt: now}
+	next.details = in.Details.clip(next.Settled())
+	m.botReply = next
 	m.UpdatedAt = now
 	return nil
 }
@@ -172,11 +191,13 @@ func clipBotSteps(steps []BotToolCall) []BotToolCall {
 		s.Text, s.DurationMS = clipRunes(s.Text, maxBotStepText), max(s.DurationMS, 0)
 		var sources []BotSource
 		for _, source := range s.Sources {
-			if len(sources) < maxBotStepSources && len(source.URL) <= 2000 && (strings.HasPrefix(source.URL, "https://") || strings.HasPrefix(source.URL, "http://")) {
+			if len(sources) < maxBotStepSources && webAddress(source.URL) {
 				sources = append(sources, BotSource{Title: clipRunes(source.Title, maxBotStepLabel), URL: source.URL})
 			}
 		}
 		s.Sources = sources
+		s.Plan, s.Files = clipBotPlan(s.Plan), clipBotFiles(s.Files)
+		s.Output, s.Omitted = clipRunes(s.Output, maxBotStepText), max(s.Omitted, 0)
 		s.Tasks = slices.Clone(s.Tasks[:min(len(s.Tasks), maxBotStepTasks)])
 		for j := range s.Tasks {
 			t := &s.Tasks[j]
@@ -224,6 +245,9 @@ func (r *BotReply) Thinking() string { return r.thinking }
 func (r *BotReply) ToolCalls() []BotToolCall {
 	return append([]BotToolCall(nil), r.toolCalls...)
 }
+
+// Details 返回正文和过程以外的内容。
+func (r *BotReply) Details() BotReplyDetails { return r.details }
 
 // Revision 返回更新版本。
 func (r *BotReply) Revision() int64 { return r.revision }
