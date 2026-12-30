@@ -2,7 +2,7 @@
 
 ## 日常发布
 
-1. 功能与修复 PR 合入 `release/2.0`，release-please 根据 Conventional Commits 更新一个 release PR。普通 PR 用 merge commit，release PR 用 squash merge。
+1. 功能与修复 PR 合入 `release/3.0`，release-please 根据 Conventional Commits 更新一个 release PR。普通 PR 用 merge commit，release PR 用 squash merge。
 2. 主干每次 push 先运行完整 `CI`，包括全部后端/前端单测与双侧镜像构建；仅修改 `CHANGELOG.md` 与 `.release-please-manifest.json` 且递增版本的 `release-please` 发版提交走快速路径，跳过重复单测只构建镜像，由 `Release evidence` 通过 GitHub API 核验其父提交已完成全量主干 CI。`Release evidence` 只有在 `CI Gate` 和镜像任务成功后才能上传验收清单；清单绑定同一 SHA、当前 attempt 和镜像 digest。
 3. `Deploy` 监听主干 CI 成功事件，核对真实运行、全部必需任务和当次清单。manifest 中的版本尚未发布时，在 `release-state` 锁内登记候选，创建 tag、GitHub Release 和 `release-manifest.json` 附件，然后部署原 digest。Deploy 不再重复运行测试或构建镜像。
 4. 在 Actions 的 Deploy summary 查看实际部署版本、提交、双侧镜像和 schema。GitHub Release 表示候选已完成验收，**不表示生产部署成功**。
@@ -61,31 +61,25 @@ python3 -m unittest discover -s scripts/tests -p 'test_ci_*.py' -v
 python3 -m unittest discover -s scripts/tests -p 'test_web_results.py' -v
 ```
 
+### 3.0 的 beta 版本
+
+`release/3.0` 是当前主干，完成前每个发版批次发一个 `3.0.0-beta.N`，合并 release PR 后照常部署到生产。`release/2.0` 停在 2.x 的最后一版，只作归档。
+
+- beta 的 tag 与 GitHub Release 标为预发布，GitHub 的 Latest 仍指向最后一个正式版。站点 `/changelog` 不显示预发布。
+- 编号由 `release-please-config.json` 的 `versioning: prerelease` 递增，不写 `Release-As`。版本先后为 `3.0.0-beta.2` < `3.0.0-beta.10` < `3.0.0`。
+- `Deploy` 由 `workflow_run` 触发，GitHub 只运行默认分支上的定义。默认分支必须是 `release/3.0`，否则 CI 通过后不会部署。
+
+发布正式 3.0.0 时，在一个 PR 里把配置改回 `"versioning": "always-bump-patch"`、`"prerelease": false` 并删除 `prerelease-type`，提交正文末尾写 `Release-As: 3.0.0`。release PR 的更新日志只含最后一个 beta 之后的改动，合并前按下文「Release notes 改写规范」把各 beta 的条目整理进 3.0.0。
+
+beta 也会在生产执行数据库迁移，且不会自动降级。回滚到 2.x 只恢复镜像与配置，迁移仍须保证旧版本能读写。
+
 ### 多个 PR 与补丁版本
 
-release-please 为每个发版批次递增一次补丁号，例如 `2.34.0` 到 `2.34.1`。新增功能仍归入更新日志的「新增」章节。需要指定次版本、主版本或其他目标版本时，在发布批次确定后为整批设置一次 `Release-As`。
+正式版阶段，release-please 为每个发版批次递增一次补丁号，例如 `2.34.0` 到 `2.34.1`。新增功能仍归入更新日志的「新增」章节。需要指定次版本、主版本或其他目标版本时，在发布批次确定后为整批设置一次 `Release-As`。
 
 PR 检查拒绝小于或等于目标分支 manifest 的版本意图；release-please 执行前再次检查最新主干整个未发布批次。若 release PR 先合并、旧 PR 后合并，过期 footer 会让发布流程明确失败，不能静默重用旧版本。修复时移除或更新尚未合并分支中的过期 footer；若已进入主干，需维护者处理该批次历史，普通追加一个新 footer 不会抵消旧 footer。
 
 这不是合并队列。若分支规则允许使用旧的绿色检查，PR 仍可能合入，然后被发布前检查拦住。启用“合并前分支必须更新”可把失败提前到合并前。
-
-### 大版本预发布
-
-3.0 在长期分支 `release/3.0` 上开发，期间 `release/2.0` 照常发布 `2.34.x`，线上不受影响。
-
-1. 3.0 的 PR 以 `release/3.0` 为目标，PR 检查与 `release/2.0` 相同，用 merge commit 合入。
-2. 每次合入后，`Beta` 工作流跑完整 CI，通过后创建 tag 和 GitHub 预发布 `v3.0.0-beta.N`。它不推送镜像、不部署，也不修改 `CHANGELOG.md` 和 `.release-please-manifest.json`；站点更新日志不显示预发布。CI 失败时没有新 beta，修好后随下一次合入产生。
-3. `release/2.0` 发版后及时把它合进 `release/3.0`，尽早处理冲突：
-
-   ```bash
-   git fetch origin release/2.0 release/3.0
-   git switch -c chore/sync-release-2 origin/release/3.0
-   git merge origin/release/2.0
-   ```
-
-4. 全部完成后，开一个从 `release/3.0` 到 `release/2.0` 的 PR。合并提交的正文末尾写 `Release-As: 3.0.0`，release-please 随后创建 3.0.0 的 release PR；合并它才会正式发布和部署。3.0.0 发布后不再产生 beta。
-
-生产只从 `release/2.0` 部署，因此 3.0 的数据库迁移在合回之前不会在线上执行。两条分支都新增迁移时，同步后要核对迁移编号没有重复，并让 3.0 的编号排在线上已执行的之后。
 
 ## 生产事务与归档
 
@@ -223,7 +217,7 @@ gh variable set MOFUBOT_COVER --body on
 ```
 
 ```bash
-gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f component=api
+gh workflow run deploy.yml --ref release/3.0 -f version=<当前版本> -f component=api
 ```
 
 第一次启动后还要下载模型文件，进度见 `docker logs violet-mofubot-cover`。MofuBot 会自动把它加为模型来源“翻唱服务”，在后台“模型”页可以看到；删除后不会再加回来。
@@ -235,7 +229,7 @@ gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f compon
 回滚仅接受服务器已归档的完整发布，恢复双侧镜像和配置；不构建、不拉远程镜像、不执行迁移。所需镜像必须仍在服务器缓存。
 
 ```bash
-gh workflow run deploy.yml --ref release/2.0 -f version=v2.0.1 -f skip_build=true -f component=both
+gh workflow run deploy.yml --ref release/3.0 -f version=v2.0.1 -f skip_build=true -f component=both
 ```
 
 将 `v2.0.1` 换成 `versions/` 下的实际归档名，也可指定首次捕获的 `bootstrap-*`。旧流程留下的 tag 不等于可回滚归档。不要为腾空间清理归档引用的镜像或迁移文件束。
@@ -243,21 +237,21 @@ gh workflow run deploy.yml --ref release/2.0 -f version=v2.0.1 -f skip_build=tru
 主动回滚在服务器写入 `paused.json`，阻止排队的正向部署。恢复时选择已验证版本并显式传 `resume=true`；只有部署与健康检查成功才解除暂停，恢复失败或过期候选不会解除。
 
 ```bash
-gh workflow run deploy.yml --ref release/2.0 -f version=v2.0.2 -f resume=true
+gh workflow run deploy.yml --ref release/3.0 -f version=v2.0.2 -f resume=true
 ```
 
 普通重试已有版本只需 `version`，复用该 Release 的镜像清单：
 
 ```bash
-gh workflow run deploy.yml --ref release/2.0 -f version=v2.0.2
+gh workflow run deploy.yml --ref release/3.0 -f version=v2.0.2
 ```
 
 不填 `version` 和 `revision` 时继续已冻结候选。未发布候选的源码需要修复时，先合入修复并等待该 SHA 的完整主干 CI 成功；自动发布会选择同版本的后代 SHA。需要人工选择时，核对新增提交与 CHANGELOG 后执行：
 
 ```bash
-git fetch origin release/2.0
-gh workflow run deploy.yml --ref release/2.0 \
-  -f version=v2.0.2 -f revision="$(git rev-parse origin/release/2.0)"
+git fetch origin release/3.0
+gh workflow run deploy.yml --ref release/3.0 \
+  -f version=v2.0.2 -f revision="$(git rev-parse origin/release/3.0)"
 ```
 
 这只选择已有完整主干 CI 证据的 SHA；没有对应成功运行、当次清单或镜像 digest 就立即拒绝，不在 Deploy 中隐式补跑。已有正式 tag 的源码和镜像不可改写。完整 Release 的重新部署及服务器归档回滚不依赖临时 CI artifact，也不重跑验收；旧 Release 缺少清单时仍须明确版本并提供其原 SHA 的可信完整 CI 证据。
@@ -287,12 +281,12 @@ Go 检查与漏洞扫描从 `api/go.mod` 读取工具链版本；生产与开发
 
 工作流文件之外还需维护分支规则、tag 规则、production 环境与 runner 权限。此次代码改造不修改这些仓库设置：
 
-- `release/2.0` 必须要求 `Backend (Go)`、`Frontend (React)`、`CI Gate` 通过；更名 required check 时，含新名称的提交推送后立即更新 ruleset，并让其他开放 PR 同步基线，否则它们会一直等待旧名称；建议启用合并前更新分支，避免旧绿色检查绕过新基线。
+- `release/3.0` 必须要求 `Backend (Go)`、`Frontend (React)`、`CI Gate` 通过；更名 required check 时，含新名称的提交推送后立即更新 ruleset，并让其他开放 PR 同步基线，否则它们会一直等待旧名称；建议启用合并前更新分支，避免旧绿色检查绕过新基线。
 - production 应限制允许部署的引用与执行者，并按团队需要设置审批；公开仓库的 self-hosted runner 不应用于不可信 PR 代码。
 - 保护发布 tag，限制创建、修改与删除权限。Actions 固定完整 SHA，由 Dependabot 提供升级 PR。
 - `RELEASE_PLEASE_TOKEN` 用于候选指针、Release 附件、release PR 标签和维护工作流。除仓库内容、PR/Issue 与 Actions 权限外，创建包含工作流变更的 Release 需要 classic PAT 的 `workflow` scope，或 fine-grained PAT 的 Workflows 写权限；不能改用只有 `contents: write` 的 `GITHUB_TOKEN`。
 
-`Deploy` 只接受同仓库 `release/2.0` 的成功 CI 事件，或明确的手动请求。读取 artifact 时同时核对真实 run、workflow、源码 SHA、当前 attempt、每个必需任务和归档 digest，拒绝 PR 证据或跨 SHA 复用。旧 tag 不自动触发发布；手动操作统一指定 `--ref release/2.0`。首次验证观察 CI 清单、候选 SHA、Release 附件、生产归档和公网检查。本地测试不代表生产事务已演练。
+`Deploy` 只接受同仓库 `release/3.0` 的成功 CI 事件，或明确的手动请求。读取 artifact 时同时核对真实 run、workflow、源码 SHA、当前 attempt、每个必需任务和归档 digest，拒绝 PR 证据或跨 SHA 复用。旧 tag 不自动触发发布；手动操作统一指定 `--ref release/3.0`。首次验证观察 CI 清单、候选 SHA、Release 附件、生产归档和公网检查。本地测试不代表生产事务已演练。
 
 ## API 文档同步
 
@@ -302,14 +296,14 @@ Go 检查与漏洞扫描从 `api/go.mod` 读取工具链版本；生产与开发
 
 ## npm 独立包发布
 
-`@violetjs/inkline` 与 `@violetjs/react-tweet` 使用各自 `web/packages/<包>/package.json` 的版本，不跟随站点 release-please。`publish-npm.yml` 仅接受手动触发；默认 dry-run 跟随 `SELF_HOSTED_RUNNER`。正式发布限定 `release/2.0`，构建和签发固定在 GitHub 托管机，以满足 [npm provenance 的要求](https://docs.npmjs.com/generating-provenance-statements/#provenance-limitations)。
+`@violetjs/inkline` 与 `@violetjs/react-tweet` 使用各自 `web/packages/<包>/package.json` 的版本，不跟随站点 release-please。`publish-npm.yml` 仅接受手动触发；默认 dry-run 跟随 `SELF_HOSTED_RUNNER`。正式发布限定 `release/3.0`，构建和签发固定在 GitHub 托管机，以满足 [npm provenance 的要求](https://docs.npmjs.com/generating-provenance-statements/#provenance-limitations)。
 
 ### 首次配置
 
 1. 确认 npm 账号拥有 `@violetjs` 作用域及目标包的发布权限。未验证账号权限前，本地打包通过不代表能发布。
-2. 在 GitHub 创建 `npm` environment，限制发布分支为 `release/2.0`，按需设置 required reviewers。
+2. 在 GitHub 创建 `npm` environment，限制发布分支为 `release/3.0`，按需设置 required reviewers。
 3. 在每个包下次正式发布前，到该包的 npm Settings → [Trusted publishing](https://docs.npmjs.com/trusted-publishers/) 添加 GitHub Actions：组织 `VOD-Studio`、仓库 `violet`、工作流 `publish-npm.yml`、环境 `npm`，允许 `npm publish`。两个包分别绑定，新绑定须在 2 天内首次成功发布，dry-run 不算。无需配置发布 token。
-4. 将发布配置、示例图和文档合入公开的 `release/2.0`。两包 README 的在线图片/API 链接指向该分支；未合入时，新文件不会出现在 npm 页面引用的地址上。
+4. 将发布配置、示例图和文档合入公开的 `release/3.0`。两包 README 的在线图片/API 链接指向该分支；未合入时，新文件不会出现在 npm 页面引用的地址上。
 
 ### 发布前验收
 
@@ -334,14 +328,14 @@ make react-tweet-pack NPM_PACK_DEST=/tmp
 先 dry-run，`version` 必须与所选提交的包版本完全一致：
 
 ```bash
-gh workflow run publish-npm.yml --ref release/2.0 \
+gh workflow run publish-npm.yml --ref release/3.0 \
   -f package=inkline -f version=0.2.0 -f dist_tag=latest -f publish=false
 ```
 
 核对运行中的测试、独立消费结果、tarball 文件清单和目标版本。确认后用同一已审核版本显式发布：
 
 ```bash
-gh workflow run publish-npm.yml --ref release/2.0 \
+gh workflow run publish-npm.yml --ref release/3.0 \
   -f package=inkline -f version=0.2.0 -f dist_tag=latest -f publish=true
 ```
 
@@ -363,4 +357,4 @@ release-please 的 CHANGELOG 粒度 = commit：功能/修复 PR 用 merge commit
 - **删 commit hash 引用**:`([abc1234](commit-url))` 读者不关心,改写时直接删（后端渲染时本也会剥离）。
 - **保留版本标题行** `## [x.y.z](compare-url) (date)`:release-please 按此解析版本段。
 
-已发布版本的补改:release-please 不会重写已发布段落,可直接在 `release/2.0` 上改 CHANGELOG.md 历史段落,并同步 `gh release edit <tag> --notes-file <file>` 更新 GitHub Release body（网站 changelog 数据源是 Releases API,Redis 缓存 ~1h 后自动刷新）。
+已发布版本的补改:release-please 不会重写已发布段落,可直接在 `release/3.0` 上改 CHANGELOG.md 历史段落,并同步 `gh release edit <tag> --notes-file <file>` 更新 GitHub Release body（网站 changelog 数据源是 Releases API,Redis 缓存 ~1h 后自动刷新）。
