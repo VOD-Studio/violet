@@ -1,0 +1,54 @@
+/* 新外观的输入框：一块浅底，聚焦环画在外面。放在同色底上时用类名换底色。 */
+@layer components {
+	.v-water-input {
+		appearance: none;
+		box-sizing: border-box;
+		inline-size: 100%;
+		min-inline-size: 0;
+		block-size: 2.75rem;
+		margin: 0;
+		padding: 0 0.875rem;
+		border: 0;
+		border-radius: 1rem;
+		outline: none;
+		background-color: var(--secondary);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 0.9375rem;
+	}
+
+	.v-water-input--multiline {
+		display: block;
+		block-size: auto;
+		min-block-size: 4.75rem;
+		max-block-size: 12rem;
+		padding-block: 0.625rem;
+		line-height: 1.5;
+		resize: none;
+		field-sizing: content;
+	}
+
+	.v-water-input:focus-visible {
+		outline: 2px solid var(--ring);
+	}
+
+	.v-water-input[aria-invalid="true"] {
+		outline: 2px solid var(--destructive);
+	}
+
+	.v-water-input:disabled {
+		opacity: 0.45;
+	}
+
+	.v-water-input::placeholder {
+		color: var(--muted-foreground);
+		opacity: 1;
+	}
+
+	/* 小于 16px 时 iOS 聚焦会放大页面 */
+	@media (width < 48rem) {
+		.v-water-input {
+			font-size: 1rem;
+		}
+	}
+}
