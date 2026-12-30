@@ -21,5 +21,11 @@ it("一天以内逐秒倒数，读屏听到的文字不变", () => {
 it("更久的禁言只写大致时间", () => {
 	const { container } = render(<SilenceCountdown until="2027-01-05T08:00:00Z" />);
 	expect(container.textContent).toMatch(/天后解除$/);
-	expect(vi.getTimerCount()).toBe(0);
+});
+
+it("一直开着会话，进入最后一天时开始倒数", () => {
+	render(<SilenceCountdown until="2026-12-31T08:01:00Z" />);
+	expect(screen.queryByText(/^\d.*后解除$/)).toBeNull();
+	act(() => vi.advanceTimersByTime(120_000));
+	expect(screen.getByText("23:59:00 后解除")).toBeTruthy();
 });

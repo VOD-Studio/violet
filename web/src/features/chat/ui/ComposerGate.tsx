@@ -47,11 +47,13 @@ export function SilenceCountdown({ until }: { until: string }) {
 	const [now, setNow] = useState(() => Date.now());
 	const remaining = deadline - now;
 	const ticking = remaining > 0 && remaining < DAY;
+	// 一天以上时每分钟看一次，好在进入最后一天时开始倒数
+	const interval = ticking ? 1000 : remaining > 0 ? 60_000 : 0;
 	useEffect(() => {
-		if (!ticking) return;
-		const timer = window.setInterval(() => setNow(Date.now()), 1000);
+		if (!interval) return;
+		const timer = window.setInterval(() => setNow(Date.now()), interval);
 		return () => window.clearInterval(timer);
-	}, [ticking]);
+	}, [interval]);
 	const [summary] = useState(() => `${formatSilenceUntil(until)}解除`);
 	if (!ticking) return summary;
 	return (
