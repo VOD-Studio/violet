@@ -2,7 +2,7 @@
 
 export const MAX_RIPPLES = 7;
 
-const UNIFORMS = `precision highp float;
+export const UNIFORMS = `precision highp float;
 uniform vec2 size;uniform float ratio;uniform float time;uniform vec4 ripples[${MAX_RIPPLES}];uniform vec4 color;`;
 
 /** 三层长涌，加上每一圈往外走的水波。`energy` 是这里正有多少水波经过。 */
