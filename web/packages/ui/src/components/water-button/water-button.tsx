@@ -1,6 +1,12 @@
 import { cn } from "cn";
 import { Slot } from "radix-ui";
-import type { ComponentProps, MouseEvent } from "react";
+import {
+	type ComponentProps,
+	cloneElement,
+	type HTMLAttributes,
+	isValidElement,
+	type MouseEvent,
+} from "react";
 import { type WaterButtonVariantProps, waterButtonVariants } from "./styles";
 
 export interface WaterButtonProps extends ComponentProps<"button"> {
@@ -12,7 +18,7 @@ export interface WaterButtonProps extends ComponentProps<"button"> {
 	iconOnly?: boolean;
 	/** 等待结果：仍可聚焦，点击被忽略。 */
 	loading?: boolean;
-	/** 把外观和属性交给唯一的子元素，用于链接。 */
+	/** 把外观和属性交给唯一的子元素，用于链接。等待或禁用时子元素点不动。 */
 	asChild?: boolean;
 }
 
@@ -25,6 +31,7 @@ export function WaterButton({
 	asChild = false,
 	className,
 	type = "button",
+	disabled = false,
 	children,
 	onClick,
 	...props
@@ -35,9 +42,30 @@ export function WaterButton({
 		className: cn(waterButtonVariants({ variant, size, iconOnly }), className),
 	};
 	if (asChild) {
+		if (!isValidElement<HTMLAttributes<HTMLElement>>(children)) {
+			throw new Error("WaterButton asChild 需要一个 React 元素");
+		}
+		const child = children.props;
+		// 链接没有 disabled，在捕获阶段拦住，子元素自己的点击也不触发
+		const guard = (event: MouseEvent<HTMLElement>) => {
+			if (!loading && !disabled) return false;
+			event.preventDefault();
+			event.stopPropagation();
+			return true;
+		};
 		return (
 			<Slot.Root {...shared} onClick={onClick}>
-				{children}
+				{cloneElement(children, {
+					"aria-busy": loading || child["aria-busy"],
+					"aria-disabled": disabled || child["aria-disabled"],
+					tabIndex: disabled ? -1 : child.tabIndex,
+					onClickCapture: (event) => {
+						if (!guard(event)) child.onClickCapture?.(event);
+					},
+					onAuxClickCapture: (event) => {
+						if (!guard(event)) child.onAuxClickCapture?.(event);
+					},
+				})}
 			</Slot.Root>
 		);
 	}
@@ -45,6 +73,7 @@ export function WaterButton({
 		<button
 			{...shared}
 			type={type}
+			disabled={disabled}
 			aria-busy={loading || undefined}
 			onClick={(event: MouseEvent<HTMLButtonElement>) => {
 				// 提交按钮的默认动作也要拦住，否则等待时还能再提交一次

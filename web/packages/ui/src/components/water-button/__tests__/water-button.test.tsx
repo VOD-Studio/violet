@@ -44,3 +44,20 @@ it("asChild 保留链接本身和它的点击", () => {
 	fireEvent.click(link);
 	expect(onClick).toHaveBeenCalledOnce();
 });
+
+it.each(["loading", "disabled"] as const)("asChild 在 %s 时点不开链接", (state) => {
+	const onClick = vi.fn();
+	const onChildClick = vi.fn();
+	render(
+		<WaterButton asChild {...{ [state]: true }} onClick={onClick}>
+			<a href="https://example.com/" onClick={onChildClick}>
+				下一步
+			</a>
+		</WaterButton>,
+	);
+	const link = screen.getByText("下一步");
+	expect(link.getAttribute(state === "loading" ? "aria-busy" : "aria-disabled")).toBe("true");
+	expect(fireEvent.click(link)).toBe(false);
+	expect(onChildClick).not.toHaveBeenCalled();
+	expect(onClick).not.toHaveBeenCalled();
+});
