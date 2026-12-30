@@ -4,7 +4,7 @@
 import { apiGet, apiGetPaged, apiPost } from "@shared/api/request";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChatChannel, ChatConversation, ChatMessage } from "../model/types";
-import { chatKeys } from "./keys";
+import { chatKeys, chatQueryMeta } from "./keys";
 
 export const fetchChatChannels = () => apiGet<ChatChannel[]>("/chat/channels");
 
@@ -23,6 +23,7 @@ export const CHANNEL_DIRECTORY_REFRESH_MS = 60_000;
 
 export const useChatChannels = (enabled = true) =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.channels(),
 		queryFn: fetchChatChannels,
 		enabled,
@@ -32,6 +33,7 @@ export const useChatChannels = (enabled = true) =>
 
 export const useChannelPreview = (id: string | null) =>
 	useQuery({
+		meta: chatQueryMeta,
 		queryKey: chatKeys.channelPreview(id ?? ""),
 		queryFn: () => fetchChannelPreview(id ?? ""),
 		enabled: Boolean(id),
