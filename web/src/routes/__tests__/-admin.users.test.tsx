@@ -1,13 +1,16 @@
 import type { AdminUserDTO } from "@features/admin-users/model/types";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route } from "../admin.users";
 
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: Record<string, unknown>) => ({ options }),
 	useNavigate: () => vi.fn(),
+	Link: ({ to, search: _, ...props }: ComponentProps<"a"> & { to: string; search?: unknown }) => (
+		<a href={to} {...props} />
+	),
 }));
 
 const { users, mutation, calls } = vi.hoisted(() => {
