@@ -80,6 +80,26 @@ func TestChatMessageToolsIntegration(t *testing.T) {
 		assert.Error(t, svc.LeaveConversation(ctx, owner, id(a.ConversationID)))
 	})
 
+	t.Run("收下一样推荐，重复收下只留一条", func(t *testing.T) {
+		message, err := chat.NewBotReplyMessage(room, friend, "picks", time.Now(), nil)
+		require.NoError(t, err)
+		require.NoError(t, message.AdvanceBotReply(chat.BotReplyUpdate{Content: "挑了一样", Status: chat.BotReplyCompleted, Details: chat.BotReplyDetails{
+			Picks: &chat.BotPicks{Items: []chat.BotPick{{Kind: "page", Title: "露营灯该怎么选", Note: "读 6 分钟", URL: "https://a.example/lamp"}}},
+		}}, time.Now()))
+		_, err = NewChatRepository(db).SaveMessage(ctx, message, nil, nil)
+		require.NoError(t, err)
+		require.NoError(t, svc.CollectBotPick(ctx, owner, room, message.ID(), 0))
+		require.NoError(t, svc.CollectBotPick(ctx, owner, room, message.ID(), 0))
+		saved, err := svc.SavedConversation(ctx, owner)
+		require.NoError(t, err)
+		page, err := svc.SearchMessages(ctx, owner, saved.ID(), "露营灯", "", "", 10)
+		require.NoError(t, err)
+		require.Len(t, page.Items, 1)
+		assert.Equal(t, "露营灯该怎么选\n读 6 分钟\nhttps://a.example/lamp", page.Items[0].Content)
+		assert.Error(t, svc.CollectBotPick(ctx, owner, room, message.ID(), 1))
+		assert.Error(t, svc.CollectBotPick(ctx, stranger, room, message.ID(), 0))
+	})
+
 	t.Run("撤回只归发送者，并取消置顶", func(t *testing.T) {
 		message := say(room, friend, "说错了")
 		messageID := id(message.ID)

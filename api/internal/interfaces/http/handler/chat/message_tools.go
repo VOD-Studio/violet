@@ -2,6 +2,7 @@ package chat
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -93,6 +94,20 @@ func (h *Handler) CollectMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondCreated(w, message)
+}
+
+// CollectBotPick 把推荐里的一样东西放进自己的收藏。
+func (h *Handler) CollectBotPick(w http.ResponseWriter, r *http.Request) {
+	to, err := parseTarget(r)
+	if err == nil {
+		index, parseErr := strconv.Atoi(chi.URLParam(r, "index"))
+		if parseErr != nil {
+			err = domainshared.BadRequest("序号无效")
+		} else {
+			err = h.svc.CollectBotPick(r.Context(), to.userID, to.conversationID, to.messageID, index)
+		}
+	}
+	respondDone(w, r, err)
 }
 
 // StopBotReply 让灵伴停下正在写的回复。

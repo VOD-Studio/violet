@@ -328,6 +328,7 @@ danger   DELETE /chat/conversations/{conversationId}/messages/{messageId}/reacti
 confirm  GET    /chat/conversations/{conversationId}/messages/{messageId}/readers
 confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/forward
 write    POST   /chat/conversations/{conversationId}/messages/{messageId}/collect
+write    POST   /chat/conversations/{conversationId}/messages/{messageId}/picks/{index}/collect
 confirm  PUT    /chat/conversations/{conversationId}/messages/{messageId}/vote
 confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/close-poll
 none     POST   /chat/conversations/{conversationId}/messages/{messageId}/stop  # 只能本人点

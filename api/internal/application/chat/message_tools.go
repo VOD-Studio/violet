@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -160,6 +161,40 @@ func (s *Service) CollectMessage(ctx context.Context, userID, conversationID, me
 		return MessageDTO{}, err
 	}
 	return sent[0], nil
+}
+
+// CollectBotPick 把一次推荐里的第 index 样放进自己的收藏，重复收下只留一条。
+func (s *Service) CollectBotPick(ctx context.Context, userID, conversationID, messageID domainshared.ID, index int) error {
+	if _, err := s.repo.FindByIDForMember(ctx, conversationID, userID); err != nil {
+		return err
+	}
+	message, err := s.repo.FindMessage(ctx, conversationID, messageID)
+	if err != nil {
+		return err
+	}
+	var picks *domainchat.BotPicks
+	if reply := message.BotReply(); reply != nil && message.DeletedAt() == nil {
+		picks = reply.Details().Picks
+	}
+	if picks == nil || index < 0 || index >= len(picks.Items) {
+		return domainshared.NotFound("推荐")
+	}
+	saved, err := s.SavedConversation(ctx, userID)
+	if err != nil {
+		return err
+	}
+	pick := picks.Items[index]
+	text := pick.Title
+	for _, line := range []string{pick.Note, pick.URL} {
+		if line != "" {
+			text += "\n" + line
+		}
+	}
+	_, err = s.SendMessage(ctx, SendMessageInput{
+		UserID: userID, ConversationID: saved.ID(), Type: domainchat.MessageText,
+		Content: text, IdempotencyKey: fmt.Sprintf("pick:%s:%d", messageID, index),
+	})
+	return err
 }
 
 // SavedConversation 返回自己的收藏会话，没有时建一个。
