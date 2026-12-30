@@ -467,3 +467,23 @@ func TestUpdateBotSyncsProfileAndState(t *testing.T) {
 		t.Fatal("无改动的 PATCH 不应触发写")
 	}
 }
+
+func TestUpdateBotThinkingChangesOnlyGivenField(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, _ := newBotService(t)
+	created, err := svc.CreateBot(ctx, CreateBotInput{Name: "Rua", Username: "rua"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created.ShowThinking || created.ThinkingDefaultExpanded {
+		t.Fatalf("新账号应展示思考并默认收起: %+v", created)
+	}
+	id, on, off := domainshared.MustParseID(created.ID), true, false
+	if _, err = svc.UpdateBot(ctx, UpdateBotInput{ID: id, ThinkingDefaultExpanded: &on}); err != nil {
+		t.Fatal(err)
+	}
+	dto, err := svc.UpdateBot(ctx, UpdateBotInput{ID: id, ShowThinking: &off})
+	if err != nil || dto.ShowThinking || !dto.ThinkingDefaultExpanded {
+		t.Fatalf("只改给出的一项: %+v, %v", dto, err)
+	}
+}

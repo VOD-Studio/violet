@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -428,6 +429,8 @@ func (s *Service) hydrateMessageDTO(
 			if err == nil {
 				if bot.ShowThinking() {
 					botReply.Thinking = reply.Thinking()
+				} else {
+					botReply.ToolCalls = slices.DeleteFunc(botReply.ToolCalls, func(c BotToolCallDTO) bool { return c.Kind == domainchat.BotStepThink })
 				}
 				botReply.ThinkingDefaultExpanded = bot.ThinkingDefaultExpanded()
 			}
