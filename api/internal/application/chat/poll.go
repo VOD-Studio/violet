@@ -19,8 +19,8 @@ const maxPollVoters = 3
 // PollDTO 消息里的投票。跨站房间的由持有站点计票，本站的由本站计票。
 type PollDTO struct {
 	FederationPoll
-	// Mine 当前用户选中的选项；跨站房间里查不到，省略。
-	Mine []string `json:"mine,omitempty"`
+	// Mine 当前用户选中的选项，没投时为空数组；跨站房间里查不到，省略。
+	Mine []string `json:"mine,omitzero"`
 	// Voters 各选项最近投票的几个人，键为选项 ID；跨站房间里查不到，省略。
 	Voters map[string][]UserDTO `json:"voters,omitempty"`
 }
@@ -67,7 +67,7 @@ func (s *Service) pollDTO(ctx context.Context, poll *domainchat.Poll, viewerID d
 	dto := &PollDTO{FederationPoll: FederationPoll{
 		PollCreateContent: v1.PollCreateContent{Question: poll.Question, MultiSelect: poll.MultiSelect},
 		TotalVoters:       int64(len(poll.Votes)), Closed: poll.ClosedAt != nil, EndedAt: poll.ClosedAt, Ready: true,
-	}}
+	}, Mine: []string{}}
 	count := make(map[string]int64, len(poll.Options))
 	voters := make(map[string][]domainshared.ID, len(poll.Options))
 	var people []domainshared.ID
