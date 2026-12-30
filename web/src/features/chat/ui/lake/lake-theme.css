@@ -249,3 +249,23 @@
 	pointer-events: none;
 	will-change: transform, opacity;
 }
+
+/* 正往消息上飞的表情，位置由 createTimelineMotion 逐帧写。 */
+[data-chat-reaction-flyer] {
+	position: absolute;
+	top: 0;
+	left: 0;
+	/* 盖过正在收起的消息菜单 */
+	z-index: 50;
+	font-size: 25px;
+	line-height: 1;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+[data-chat-reaction-flyer] > img {
+	display: block;
+	width: 30px;
+	height: 30px;
+	object-fit: contain;
+}

@@ -1,107 +1,159 @@
+import type { Emoji } from "@entities/emoji/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
-import { EmojiReactions } from "@features/emojis/ui/EmojiReactions";
-import { SmilePlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEmojiCatalog } from "@features/emojis/hooks/use-emoji-catalog";
+import { EmojiContent } from "@features/emojis/ui/EmojiContent";
+import {
+	reactionLabel,
+	reactionPeople,
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@violet/ui";
+import { cn } from "cn";
+import { AnimatePresence, usePresence } from "motion/react";
+import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
+import { toast } from "sonner";
 import { useAddChatMessageReaction, useRemoveChatMessageReaction } from "../api/queries";
+import { useChatMotion } from "../hooks/use-chat-motion";
 
-export interface MessageReactionsProps {
+/** 一条消息收到的回应。 */
+export interface MessageBudsProps {
 	conversationId: string;
 	messageId: string;
 	currentUserId: string;
 	reactions: AggregatedReaction[];
-	/** 尚未发送成功的消息保留禁用的添加入口，确认后不产生版面位移。 */
-	disabled?: boolean;
-	/** 已删除的消息没有回应入口。 */
-	deleted?: boolean;
-	/** 只读会话（归档频道、归档的联邦会话）照常显示已有回应，但不能增删。 */
+	/** 只读会话和已删除的消息照常显示，但不能增删。 */
 	readOnly?: boolean;
-	/** 回应条与消息气泡保持同侧对齐。 */
 	mine: boolean;
 }
 
-/**
- * 无已有回应的消息先渲染轻量触发按钮，等到悬停、聚焦或点击时再挂载完整表情目录与变更钩子，
- * 避免切换房间时对 50 条气泡同步初始化全套查询与弹层树。
- */
-export function MessageReactions(props: MessageReactionsProps) {
-	const [activated, setActivated] = useState(props.reactions.length > 0);
-	const [autoOpen, setAutoOpen] = useState(false);
+/** 动效与读屏共用的键，和表情目录里的一致。 */
+const budKey = (reaction: AggregatedReaction) =>
+	reaction.emoji_id > 0
+		? `system:${reaction.emoji_id}`
+		: `remote:${reaction.emoji_name}:${reaction.emoji_url}`;
 
-	if (props.reactions.length === 0 && !activated) {
-		if (props.deleted || props.readOnly || !props.currentUserId) {
-			return null;
-		}
-		return (
-			<div
-				className={`v-reaction ${props.mine ? "justify-end" : "justify-start"} [--v-reaction-surface:var(--lake-bubble,var(--card))]`}
-			>
-				<button
-					type="button"
-					className="v-reaction__add"
-					aria-label="添加回应"
-					aria-disabled={props.disabled || undefined}
-					onPointerEnter={() => {
-						if (!props.disabled) setActivated(true);
-					}}
-					onFocus={() => {
-						if (!props.disabled) setActivated(true);
-					}}
-					onClick={() => {
-						if (props.disabled) return;
-						setAutoOpen(true);
-						setActivated(true);
-					}}
-				>
-					<SmilePlus aria-hidden="true" className="size-3.5" />
-				</button>
-			</div>
-		);
-	}
-
-	return (
-		<ActiveMessageReactions
-			{...props}
-			autoOpen={autoOpen}
-			onAutoOpenHandled={() => setAutoOpen(false)}
-		/>
-	);
-}
-
-function ActiveMessageReactions({
+/** 气泡下沿挂着的回应，和气泡连成一块水；最后一个缩回去之后才让出位置。 */
+export function MessageBuds({
 	conversationId,
 	messageId,
 	currentUserId,
 	reactions,
-	disabled = false,
-	deleted = false,
 	readOnly = false,
 	mine,
-	autoOpen,
-	onAutoOpenHandled,
-}: MessageReactionsProps & { autoOpen: boolean; onAutoOpenHandled: () => void }) {
-	const rootRef = useRef<HTMLDivElement>(null);
+}: MessageBudsProps) {
 	const add = useAddChatMessageReaction(conversationId, messageId);
 	const remove = useRemoveChatMessageReaction(conversationId, messageId);
-
-	useEffect(() => {
-		if (!autoOpen) return;
-		onAutoOpenHandled();
-		rootRef.current?.querySelector<HTMLButtonElement>(".v-reaction__add")?.click();
-	}, [autoOpen, onAutoOpenHandled]);
-
+	const catalog = useEmojiCatalog({ showMyEmojis: false });
+	const motion = useChatMotion();
+	const toggle = (reaction: AggregatedReaction, bud: HTMLElement) => {
+		if (readOnly) return;
+		if (reaction.emoji_id <= 0) {
+			toast.info("来自远端站点的表情暂不支持直接点选");
+			return;
+		}
+		if (reaction.self) {
+			remove.mutate(reaction.emoji_id);
+			return;
+		}
+		const key = budKey(reaction);
+		catalog.select(key);
+		add.mutate(reaction.emoji_id);
+		const article = bud.closest("article");
+		if (article) motion?.react(article, key);
+	};
 	return (
-		<div ref={rootRef} className="contents">
-			<EmojiReactions
-				reactions={reactions}
-				currentUserId={currentUserId}
-				isLoggedIn={Boolean(currentUserId)}
-				onAdd={deleted || readOnly ? undefined : (emojiId) => add.mutate(emojiId)}
-				onRemove={(emojiId) => remove.mutate(emojiId)}
-				allowSelected
-				collapseAfter={6}
-				disabled={disabled || readOnly}
-				className={`${mine ? "justify-end" : "justify-start"} [--v-reaction-surface:var(--lake-bubble,var(--card))]`}
-			/>
-		</div>
+		<TooltipProvider delayDuration={150}>
+			<AnimatePresence initial={false}>
+				{reactions.map((reaction) => (
+					<Bud
+						key={budKey(reaction)}
+						id={budKey(reaction)}
+						reaction={reaction}
+						meta={catalog.directory.byKey.get(budKey(reaction))}
+						currentUserId={currentUserId}
+						readOnly={readOnly}
+						mine={mine}
+						onToggle={(bud) => toggle(reaction, bud)}
+					/>
+				))}
+			</AnimatePresence>
+		</TooltipProvider>
+	);
+}
+
+interface BudProps extends Required<Pick<MessageBudsProps, "currentUserId" | "readOnly" | "mine">> {
+	id: string;
+	reaction: AggregatedReaction;
+	/** 目录里的同一个表情，用来认出颜文字。 */
+	meta: Emoji | undefined;
+	onToggle: (bud: HTMLElement) => void;
+}
+
+function Bud({ id, reaction, meta, currentUserId, readOnly, mine, onToggle }: BudProps) {
+	const ref = useRef<HTMLButtonElement>(null);
+	const [present, remove] = usePresence();
+	const motion = useChatMotion();
+	useEffect(() => {
+		if (present) return;
+		// 在弹簧停下的那一帧里就撤掉，列表才能在画出来之前补好滚动位置
+		if (motion && ref.current) motion.retract(ref.current, () => flushSync(remove));
+		else remove();
+	}, [present, remove, motion]);
+	const item = {
+		id,
+		name: reaction.emoji_name.replace(/^\[|\]$/g, ""),
+		content: null,
+		count: reaction.count,
+		self: reaction.self,
+		recentUsers: reaction.recent_users.map((user) => ({
+			name: user.name,
+			self: user.id === currentUserId,
+		})),
+	};
+	const emoji: Emoji = {
+		...meta,
+		id: reaction.emoji_id,
+		name: reaction.emoji_name,
+		url: reaction.emoji_url,
+		gif_url: reaction.gif_url,
+	};
+	return (
+		<Tooltip open={present ? undefined : false}>
+			<TooltipTrigger asChild>
+				<button
+					ref={ref}
+					type="button"
+					data-chat-bud={id}
+					aria-label={reactionLabel(item)}
+					aria-pressed={reaction.self}
+					aria-disabled={readOnly || undefined}
+					aria-hidden={!present || undefined}
+					inert={!present}
+					onClick={(event) => onToggle(event.currentTarget)}
+					className={cn(
+						"flex h-7.75 origin-top items-center gap-1.5 rounded-full pt-0.5 pr-2.75 pl-2.25 text-sm font-semibold tabular-nums outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+						mine
+							? "bg-(--lake-mine-to) text-(--lake-mine-ink-soft) focus-visible:outline-(--lake-mine-ink) aria-pressed:text-(--lake-mine-ink)"
+							: "bg-(--lake-bubble) text-muted-foreground aria-pressed:text-(--lake-deep)",
+						// 有水形时底色由它一起画
+						"data-lake-bud:bg-transparent",
+					)}
+				>
+					<span
+						aria-hidden="true"
+						className="max-w-32 truncate text-[17px]/none [&_img]:size-4.75 [&_img]:object-contain"
+					>
+						<EmojiContent emoji={emoji} />
+					</span>
+					<span aria-hidden="true">{reaction.count > 99 ? "99+" : reaction.count}</span>
+				</button>
+			</TooltipTrigger>
+			<TooltipContent>
+				{item.name} · {reactionPeople(item)}
+			</TooltipContent>
+		</Tooltip>
 	);
 }

@@ -30,7 +30,7 @@ const trackReactionFrames = async (anchor: Locator, message: Locator, expectedCo
 						Math.abs(element.getBoundingClientRect().top - initialTop),
 					);
 					settledFrames =
-						target.querySelectorAll(".v-reaction__chip").length === expectedCount
+						target.querySelectorAll("[data-chat-bud]").length === expectedCount
 							? settledFrames + 1
 							: 0;
 					if (settledFrames >= 6) return { maximumShift, initialTop, positions };
@@ -44,7 +44,9 @@ const trackReactionFrames = async (anchor: Locator, message: Locator, expectedCo
 /** 让位的弹簧停下；还在动时点击，Playwright 会改换滚动位置重试。 */
 const settled = (list: Locator) =>
 	expect(
-		list.locator("[data-chat-group][style*=translate], article[style*=translate]"),
+		list.locator(
+			"[data-chat-group][style*=translate], article[style*=translate], [data-chat-bud][style*=scale]",
+		),
 	).toHaveCount(0);
 
 for (const width of [1440, 390]) {
@@ -80,7 +82,7 @@ for (const width of [1440, 390]) {
 			}
 			const frames = await trackReactionFrames(anchor, message, 1);
 			await picker.getByRole("button", { name: /鼓掌/ }).click();
-			await expect(message.locator(".v-reaction__chip")).toHaveCount(1);
+			await expect(message.locator("[data-chat-bud]")).toHaveCount(1);
 			const sampled = await frames.evaluate((probe) => probe.result);
 			expect(sampled.maximumShift, JSON.stringify(sampled)).toBeLessThanOrEqual(1);
 			await frames.dispose();
@@ -144,8 +146,8 @@ for (const width of [1440, 390]) {
 			.toBeLessThanOrEqual(1);
 		await settled(list);
 		const removalFrames = await trackReactionFrames(following, reading, 0);
-		await reading.locator(".v-reaction__chip").click();
-		await expect(reading.locator(".v-reaction__chip")).toHaveCount(0);
+		await reading.locator("[data-chat-bud]").click();
+		await expect(reading.locator("[data-chat-bud]")).toHaveCount(0);
 		const removalSampled = await removalFrames.evaluate((probe) => probe.result);
 		expect(removalSampled.maximumShift, JSON.stringify(removalSampled)).toBeLessThanOrEqual(1);
 		await removalFrames.dispose();

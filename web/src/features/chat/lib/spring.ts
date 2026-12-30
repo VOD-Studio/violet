@@ -28,7 +28,8 @@ const running = new Map<SpringTarget, Map<string, Motion>>();
 let frame = 0;
 let last = 0;
 
-const reducedMotion = () =>
+/** 系统要求减少动态效果。 */
+export const prefersReducedMotion = () =>
 	window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 function tick(now: number) {
@@ -77,7 +78,7 @@ export function springTo<Target extends SpringTarget>(
 	to: number,
 	options: SpringOptions,
 ) {
-	if (reducedMotion()) {
+	if (prefersReducedMotion()) {
 		springSet(target, key, to);
 		target.paint();
 		options.onDone?.();

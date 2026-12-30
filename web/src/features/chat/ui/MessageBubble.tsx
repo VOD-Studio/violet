@@ -39,10 +39,10 @@ import { ChatStandaloneMedia } from "./ChatStandaloneMedia";
 import { ChatVoice } from "./ChatVoice";
 import { FederationCard } from "./FederationCard";
 import { FederationPollCard } from "./FederationPoll";
+import { MessageBuds } from "./MessageBuds";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
 import { MessageEditComposer } from "./MessageEditComposer";
 import { MessageMenu } from "./MessageMenu";
-import { MessageReactions } from "./MessageReactions";
 import { MessageReaderMarks } from "./MessageReaders";
 import { MessageReplyPreview } from "./MessageReplyPreview";
 import { MessageToolbar } from "./MessageToolbar";
@@ -231,6 +231,11 @@ export const MessageBubble = memo(function MessageBubble({
 		if (restoreFocus) menuOpener.current?.focus({ preventScroll: true });
 	};
 
+	const hasReactions = Boolean(message.reactions?.length);
+	// 最后一个回应收回时还要留着它；从没有过回应的消息不必挂上整套表情目录
+	const everReacted = useRef(false);
+	everReacted.current ||= hasReactions;
+
 	if (message.type === "system") {
 		return (
 			<div ref={handleNodeRef} className="my-2 flex justify-center">
@@ -323,7 +328,6 @@ export const MessageBubble = memo(function MessageBubble({
 				<AppearanceBadgeStrip badgeIDs={appearance.badge_ids} />
 			</div>
 		) : undefined;
-	const hasReactions = Boolean(message.reactions?.length);
 	const reply = message.reply_to ? (
 		<MessageReplyPreview reference={message.reply_to} onClick={handleReplyTo} />
 	) : undefined;
@@ -455,18 +459,6 @@ export const MessageBubble = memo(function MessageBubble({
 		message.type !== "voice" &&
 		message.type !== "file" &&
 		!isStickerOnly;
-	const reactions = (
-		<MessageReactions
-			conversationId={message.conversation_id}
-			messageId={message.id}
-			currentUserId={currentUserID}
-			disabled={Boolean(sending) || message.is_deleted}
-			deleted={message.is_deleted}
-			readOnly={readOnly}
-			reactions={message.reactions ?? []}
-			mine={mine}
-		/>
-	);
 	/** 没有气泡，和上下的消息不相连。 */
 	const isStandaloneBlock = !nameInBubble && (lakeBubble || !hasBody || Boolean(standaloneMedia));
 	const articleClassName = cn(
@@ -602,15 +594,24 @@ export const MessageBubble = memo(function MessageBubble({
 			<div
 				data-chat-message-footer
 				className={cn(
-					"relative z-1 row-start-2 flex min-w-0",
+					"relative z-1 row-start-2 flex min-w-0 flex-wrap gap-x-1.75 gap-y-1",
 					// 回应挂在气泡下沿，和气泡叠一点
-					hasReactions && !editing && "-mt-1.25 px-3.5",
+					"has-[[data-chat-bud]]:-mt-1.25 has-[[data-chat-bud]]:px-3.5",
 					mine
 						? "max-w-[78%] justify-end justify-self-end"
 						: "ml-11.5 max-w-[calc((100%-2.875rem)*0.78)] justify-start",
 				)}
 			>
-				{!editing && hasReactions && <div className="min-w-0 max-w-full">{reactions}</div>}
+				{!editing && everReacted.current && (
+					<MessageBuds
+						conversationId={message.conversation_id}
+						messageId={message.id}
+						currentUserId={currentUserID}
+						readOnly={readOnly || Boolean(sending) || message.is_deleted}
+						reactions={message.reactions ?? []}
+						mine={mine}
+					/>
+				)}
 			</div>
 			<AnimatePresence>
 				{menuOpen && operable && (

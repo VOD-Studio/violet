@@ -41,31 +41,19 @@ for (const width of [1440, 390]) {
 		if (!markBounds) throw new Error("缺少读者头像");
 		expect(markBounds.x + markBounds.width).toBeLessThanOrEqual(one.x);
 		const bot = page.getByTestId("chat-message-m34");
-		const chipSurfaces = await bot.locator(".v-reaction__chip").evaluateAll((chips) =>
-			chips.map((chip) => {
-				let parent = chip.parentElement;
-				let backdrop = "";
-				while (parent) {
-					const color = getComputedStyle(parent).backgroundColor;
-					if (color !== "rgba(0, 0, 0, 0)" && color !== "transparent") {
-						backdrop = color;
-						break;
-					}
-					parent = parent.parentElement;
-				}
-				return {
-					self: chip.getAttribute("aria-pressed") === "true",
-					background: getComputedStyle(chip).backgroundColor,
-					backdrop,
-				};
-			}),
+		// 回应的底色由水形画，自己的回应只靠字色区分
+		const buds = await bot.locator("[data-chat-bud]").evaluateAll((elements) =>
+			elements.map((element) => ({
+				self: element.getAttribute("aria-pressed") === "true",
+				color: getComputedStyle(element).color,
+				background: getComputedStyle(element).backgroundColor,
+			})),
 		);
-		const own = chipSurfaces.find((chip) => chip.self);
+		const own = buds.find((bud) => bud.self);
 		if (!own) throw new Error("缺少本人回应样本");
-		for (const other of chipSurfaces.filter((chip) => !chip.self)) {
-			expect(other.background).not.toBe(other.backdrop);
-			expect(other.background).not.toBe(own.background);
-			expect(other.background).not.toBe("rgba(0, 0, 0, 0)");
+		for (const bud of buds) {
+			expect(bud.background).toBe("rgba(0, 0, 0, 0)");
+			if (!bud.self) expect(bud.color).not.toBe(own.color);
 		}
 		await page.screenshot({
 			path: testInfo.outputPath("message-groups.png"),

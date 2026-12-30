@@ -11,6 +11,9 @@ import {
 import { createTimelineMotion, type TimelineMotion } from "../lib/timeline-motion";
 import type { LakeWave } from "../ui/lake/lake-wave";
 
+/** 消息迟迟没有出现，就不再从那里飞，毫秒。 */
+const ORIGIN_TTL = 1000;
+
 /** 在湖面上落一滴，坐标是屏幕坐标。 */
 export type LakeDrop = LakeWave["drop"];
 
@@ -29,6 +32,11 @@ export function useLakeDrop() {
 export interface ChatMotion {
 	/** 左滑一条消息露出多少，松手传 0。 */
 	swipe: TimelineMotion["swipe"];
+	react: TimelineMotion["react"];
+	/** 没有动效时直接调用 `done`。 */
+	retract: TimelineMotion["retract"];
+	/** 下一条自己的消息改从这里飞出，例如表情面板里被点的那一张。 */
+	launchFrom: (element: HTMLElement) => void;
 	/** 消息从输入框飞出时收到通知，`x` 是屏幕坐标；返回取消函数。 */
 	onLaunch: (listener: (x: number) => void) => () => void;
 }
@@ -53,6 +61,7 @@ export function useTimelineMotion(
 ): ChatMotion {
 	const drop = useLakeDrop();
 	const motion = useRef<TimelineMotion | null>(null);
+	const origin = useRef<{ rect: DOMRect; expires: number } | null>(null);
 	const listeners = useRef(new Set<(x: number) => void>());
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在列表内容变化时重新量
@@ -65,11 +74,17 @@ export function useTimelineMotion(
 		const timeline = createTimelineMotion({
 			viewport,
 			content,
-			composer: () =>
-				viewport
-					.closest("[data-chat-panel]")
-					?.querySelector("[data-chat-composer] [role=textbox]")
-					?.getBoundingClientRect() ?? null,
+			composer: () => {
+				const from = origin.current;
+				origin.current = null;
+				if (from && from.expires > performance.now()) return from.rect;
+				return (
+					viewport
+						.closest("[data-chat-panel]")
+						?.querySelector("[data-chat-composer] [role=textbox]")
+						?.getBoundingClientRect() ?? null
+				);
+			},
 			drop,
 			onLaunch: (x) => {
 				for (const listener of listeners.current) listener(x);
@@ -87,6 +102,17 @@ export function useTimelineMotion(
 	return useMemo(
 		() => ({
 			swipe: (article, distance) => motion.current?.swipe(article, distance),
+			react: (article, key, from) => motion.current?.react(article, key, from),
+			retract(bud, done) {
+				if (motion.current) motion.current.retract(bud, done);
+				else done();
+			},
+			launchFrom(element) {
+				origin.current = {
+					rect: element.getBoundingClientRect(),
+					expires: performance.now() + ORIGIN_TTL,
+				};
+			},
 			onLaunch(listener) {
 				listeners.current.add(listener);
 				return () => listeners.current.delete(listener);

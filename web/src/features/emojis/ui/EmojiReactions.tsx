@@ -99,14 +99,19 @@ export function useReactionChoices({
 		onAdd(emoji.id);
 		return true;
 	};
-	const renderPicker = (close: () => void) => (
+	/** `onPick` 在回应真正加上或取消之后调用，`element` 是被点的表情。 */
+	const renderPicker = (
+		close: () => void,
+		onPick?: (id: string, element: HTMLElement) => void,
+	) => (
 		<LazyReactionEmojiPicker
 			allowSelected={allowSelected}
 			catalog={catalog}
 			recent={recent}
 			selectedIds={selectedIds}
-			onSelect={(id) => {
+			onSelect={(id, element) => {
 				if (add(id)) {
+					onPick?.(id, element);
 					close();
 				}
 			}}
@@ -213,7 +218,7 @@ function LazyReactionEmojiPicker({
 	catalog: ReturnType<typeof useEmojiCatalog>;
 	recent: readonly Emoji[];
 	selectedIds: ReadonlySet<number>;
-	onSelect: (id: string) => void;
+	onSelect: (id: string, element: HTMLElement) => void;
 }) {
 	const groups = useMemo(
 		() => createEmojiPickerGroups(catalog.directory, recent, { selectedIds }),
@@ -236,7 +241,7 @@ function LazyReactionEmojiPicker({
 					: undefined
 			}
 			onRetry={() => void catalog.publicQuery.refetch()}
-			onSelect={(item) => onSelect(item.id)}
+			onSelect={(item, element) => onSelect(item.id, element)}
 		/>
 	);
 }

@@ -1,9 +1,11 @@
 import { type BubbleBox, boxPath, dropPath, linkPath, neckPath } from "../ui/lake/bubble-path";
 import { refreshLakeTint } from "../ui/lake/lake-tint";
-import { springSet, springStop, springTo } from "./spring";
+import { prefersReducedMotion, springSet, springStop, springTo } from "./spring";
 
 /** 消息列表开始由这里画气泡的水形后带上这个标记，气泡自己的底色随之去掉。 */
 const SKINNED = "data-lake-skinned";
+/** 底色由水形画的回应带上这个标记，自己不再垫底。 */
+const PAINTED_BUD = "data-lake-bud";
 /** 水形比消息组四周各大出这么多，弹起时不会被裁掉。 */
 export const SKIN_BLEED = 24;
 const RADIUS = 18;
@@ -15,6 +17,32 @@ const NEARBY = 120;
 
 const MAKE_ROOM = { stiffness: 300, damping: 27 };
 const RESIZE = { stiffness: 520, damping: 38 };
+
+const BUD_RADIUS = 15.5;
+/** 回应胶囊叠进气泡下沿的高度。 */
+const BUD_OVERLAP = 5;
+/** 表情飞过来时，超过这么久没等到胶囊就作罢，毫秒。 */
+const FLIGHT_WAIT = 1500;
+
+/** 挂在气泡下沿的一个回应。 */
+interface Bud {
+	element: HTMLElement;
+	block: Block;
+	box: BubbleBox;
+	/** 紧贴气泡的第一排才和气泡连成一块。 */
+	attached: boolean;
+	size: number;
+	paint: () => void;
+}
+
+/** 正在往消息上飞的表情。 */
+interface Flight {
+	article: HTMLElement;
+	key: string;
+	from: DOMRect;
+	glyph: Node;
+	expires: number;
+}
 
 /** 列表里的一段：一组消息、时间或系统消息。 */
 interface Block {
@@ -49,6 +77,7 @@ interface Row {
 	width: number;
 	height: number;
 	flying: boolean;
+	buds: Map<HTMLElement, Bud>;
 	paint: () => void;
 }
 
@@ -73,6 +102,10 @@ export interface TimelineMotion {
 	watch: () => void;
 	/** 左滑露出多少，松手传 0。 */
 	swipe: (article: HTMLElement, distance: number) => void;
+	/** 自己回应了一条消息：有 `from` 时表情先从那里飞过去，再落成胶囊。 */
+	react: (article: HTMLElement, key: string, from?: HTMLElement) => void;
+	/** 胶囊缩回气泡里，缩完调用 `done`。 */
+	retract: (bud: HTMLElement, done: () => void) => void;
 	dispose: () => void;
 }
 
@@ -136,8 +169,32 @@ function swipeDrop(row: Row, shape: BubbleBox): string {
 	return dropPath(drop) + linkPath(edge, drop, 1.75);
 }
 
+/** 一个回应：胶囊本身，加上两侧和气泡接起来的小弧。 */
+function budPath(row: Row, bud: Bud, shape: BubbleBox): string {
+	const { box, size } = bud;
+	if (size < 0.05) return "";
+	const width = box.width * size;
+	const height = box.height * size;
+	const x = box.x + SKIN_BLEED + row.x + row.swipe + (box.width - width) / 2;
+	const right = x + width;
+	const radius = Math.min(BUD_RADIUS, height / 2);
+	const edge = shape.y + shape.height;
+	const y = bud.attached ? edge - BUD_OVERLAP : box.y + SKIN_BLEED + row.y;
+	const pill = boxPath({ x, y, width, height }, [radius, radius, radius, radius]);
+	if (!bud.attached) return pill;
+	const at = (px: number, py: number) => `${round(px)} ${round(py)}`;
+	return `${pill}M${at(x - 6, edge - 0.6)}L${at(x + 9, edge - 0.6)}L${at(x + 9, edge + 4)}L${at(x + 1.2, edge + 6.5)}Q${at(x + 2, edge)} ${at(x - 6, edge - 0.6)}ZM${at(right - 9, edge - 0.6)}L${at(right + 6, edge - 0.6)}Q${at(right - 2, edge)} ${at(right - 1.2, edge + 6.5)}L${at(right - 9, edge + 4)}Z`;
+}
+
+function paintBuds(row: Row) {
+	// 气泡还在长高时，下沿的胶囊跟着它走
+	const lift = row.bubble ? row.height - row.box.height : 0;
+	for (const { element, size } of row.buds.values()) shift(element, 0, lift, size);
+}
+
 function paintRow(row: Row) {
 	const { element, bubble, block, box } = row;
+	paintBuds(row);
 	shift(element, row.x + row.swipe, row.y, row.grow);
 	element.style.transformOrigin =
 		row.grow === 1 ? "" : block.mine ? "100% 100%" : `${round(box.x)}px 100%`;
@@ -173,6 +230,7 @@ function paintBlock(block: Block) {
 			block.mine ? tail : RADIUS,
 			block.mine ? RADIUS : tail,
 		]);
+		for (const bud of row.buds.values()) path += budPath(row, bud, shape);
 		const next = block.rows[index + 1];
 		if (next?.bubble && !("chatBreak" in next.element.dataset)) {
 			path += neckPath(shape, shapes[index + 1], block.mine);
@@ -195,6 +253,8 @@ export function createTimelineMotion({
 	const blocks = new Map<HTMLElement, Block>();
 	const rows = new Map<HTMLElement, Row>();
 	const timers = new Set<number>();
+	const flights = new Set<Flight>();
+	const flyers = new Set<HTMLElement>();
 	let observer: ResizeObserver | null = null;
 	let scrolled = viewport.scrollTop;
 	let contentTop = 0;
@@ -243,6 +303,7 @@ export function createTimelineMotion({
 		width: 0,
 		height: 0,
 		flying: false,
+		buds: new Map(),
 		paint: () => block.paint(),
 	});
 
@@ -285,8 +346,46 @@ export function createTimelineMotion({
 		return fresh;
 	};
 
+	/** 量好一条消息的回应，返回新长出来的。 */
+	const measureBuds = (row: Row) => {
+		const fresh: Bud[] = [];
+		const elements = row.element.querySelectorAll<HTMLElement>("[data-chat-bud]");
+		const present = new Set(elements);
+		for (const [element, bud] of row.buds) {
+			if (present.has(element)) continue;
+			springStop(bud);
+			row.buds.delete(element);
+		}
+		let line: number | null = null;
+		for (const element of elements) {
+			let bud = row.buds.get(element);
+			if (!bud) {
+				bud = {
+					element,
+					block: row.block,
+					box: { x: 0, y: 0, width: 0, height: 0 },
+					attached: false,
+					size: 1,
+					paint: () => row.paint(),
+				};
+				row.buds.set(element, bud);
+				fresh.push(bud);
+			}
+			bud.box = {
+				...offsetWithin(element, row.block.element),
+				width: element.offsetWidth,
+				height: element.offsetHeight,
+			};
+			element.toggleAttribute(PAINTED_BUD, row.bubble !== null && row.block.skin !== null);
+			line ??= bud.box.y;
+			bud.attached = row.bubble !== null && bud.box.y === line;
+		}
+		return fresh;
+	};
+
 	/** 只读布局，全部读完再写。 */
 	const measure = () => {
+		const sprouts = new Map<Row, Bud[]>();
 		const next = new Map<Block | Row, number>();
 		const boxes = new Map<Row, BubbleBox>();
 		for (const block of blocks.values()) {
@@ -309,9 +408,77 @@ export function createTimelineMotion({
 						height: bubble.offsetHeight,
 					});
 				}
+				const buds = measureBuds(row);
+				if (buds.length > 0) sprouts.set(row, buds);
 			}
 		}
-		return { next, boxes };
+		return { next, boxes, sprouts };
+	};
+
+	/** 表情落到气泡上：胶囊弹一下，气泡跟着压扁，湖面溅起一滴。 */
+	const land = (row: Row, bud: Bud) => {
+		springSet(bud, "size", Math.max(0.2, bud.size));
+		springTo(bud, "size", 1, { stiffness: 420, damping: 14, velocity: 7 });
+		springSet(row, "squash", 0.9);
+		springTo(row, "squash", 0, { stiffness: 200, damping: 8 });
+		const box = bud.element.getBoundingClientRect();
+		const area = viewport.getBoundingClientRect();
+		if (box.top > area.bottom || box.bottom < area.top) return;
+		drop(box.left + box.width / 2, box.top + 14, 6);
+	};
+	const fly = ({ from, glyph }: Flight, row: Row, bud: Bud) => {
+		const panel = viewport.closest<HTMLElement>("[data-chat-panel]");
+		if (!panel || prefersReducedMotion()) {
+			land(row, bud);
+			return;
+		}
+		const area = panel.getBoundingClientRect();
+		// 缩着的胶囊以上边的中点为准，横向中心和上沿都不变
+		const box = bud.element.getBoundingClientRect();
+		const start = {
+			x: from.left + from.width / 2 - area.left,
+			y: from.top + from.height / 2 - area.top,
+		};
+		const end = {
+			x: box.left + box.width / 2 - 8 - area.left,
+			y: box.top + bud.box.height / 2 - area.top,
+		};
+		const flyer = document.createElement("span");
+		flyer.setAttribute("aria-hidden", "true");
+		flyer.dataset.chatReactionFlyer = "";
+		flyer.append(glyph);
+		panel.append(flyer);
+		flyers.add(flyer);
+		const path = {
+			t: 0,
+			paint: () => {
+				const t = clamp(path.t);
+				const arc = Math.sin(t * Math.PI);
+				const x = start.x + (end.x - start.x) * t - 15;
+				const y = start.y + (end.y - start.y) * t - arc * 70 - 14;
+				const scale = 1.15 - 0.47 * t + arc * 0.7;
+				flyer.style.transform = `translate(${round(x)}px, ${round(y)}px) scale(${round(scale)})`;
+				if (path.t <= 0.93 || !flyers.delete(flyer)) return;
+				flyer.remove();
+				if (bud.element.isConnected) land(row, bud);
+			},
+		};
+		path.paint();
+		springTo(path, "t", 1, { stiffness: 130, damping: 21 });
+	};
+	/** 等在路上的表情找到了自己的胶囊就起飞。 */
+	const takeOff = (row: Row) => {
+		for (const flight of flights) {
+			if (flight.expires < performance.now()) flights.delete(flight);
+			if (flight.article !== row.element) continue;
+			for (const bud of row.buds.values()) {
+				if (bud.element.dataset.chatBud !== flight.key) continue;
+				flights.delete(flight);
+				fly(flight, row, bud);
+				return bud;
+			}
+		}
+		return null;
 	};
 
 	const launch = (row: Row) => {
@@ -354,7 +521,7 @@ export function createTimelineMotion({
 
 	function sync() {
 		const fresh = collect();
-		const { next, boxes } = measure();
+		const { next, boxes, sprouts } = measure();
 		const width = content.clientWidth;
 		const view = viewport.clientHeight;
 		const scroll = viewport.scrollTop;
@@ -413,6 +580,14 @@ export function createTimelineMotion({
 			if (enter === "send") launch(row);
 			else arrive(row);
 		}
+		for (const [row, buds] of sprouts) {
+			if (still || known.has(row)) continue;
+			for (const bud of buds) springSet(bud, "size", 0);
+			const flown = takeOff(row);
+			for (const bud of buds) {
+				if (bud !== flown) land(row, bud);
+			}
+		}
 		for (const block of blocks.values()) block.paint();
 		scrolled = scroll;
 		contentTop = top;
@@ -448,12 +623,48 @@ export function createTimelineMotion({
 			}
 			springTo(row, "swipe", 0, { stiffness: 340, damping: 22 });
 		},
+		react(article, key, from) {
+			const row = rows.get(article);
+			if (!row) return;
+			if (!from) {
+				for (const bud of row.buds.values()) {
+					if (bud.element.dataset.chatBud === key) land(row, bud);
+				}
+				return;
+			}
+			const glyph = (from.querySelector("img") ?? from).cloneNode(true);
+			flights.add({
+				article,
+				key,
+				from: from.getBoundingClientRect(),
+				glyph: glyph instanceof HTMLImageElement ? glyph : new Text(from.textContent ?? ""),
+				expires: performance.now() + FLIGHT_WAIT,
+			});
+			// 别人已经回应过同一个表情，胶囊本来就在
+			takeOff(row);
+		},
+		retract(element, done) {
+			for (const row of rows.values()) {
+				const bud = row.buds.get(element);
+				if (!bud) continue;
+				springTo(bud, "size", 0, { stiffness: 600, damping: 44, onDone: done });
+				return;
+			}
+			done();
+		},
 		dispose() {
+			for (const flyer of flyers) flyer.remove();
 			viewport.removeEventListener("scroll", onScroll);
 			observer?.disconnect();
 			for (const timer of timers) window.clearTimeout(timer);
 			for (const block of blocks.values()) springStop(block);
-			for (const row of rows.values()) springStop(row);
+			for (const row of rows.values()) {
+				springStop(row);
+				for (const bud of row.buds.values()) {
+					springStop(bud);
+					bud.element.removeAttribute(PAINTED_BUD);
+				}
+			}
 			content.removeAttribute(SKINNED);
 		},
 	};

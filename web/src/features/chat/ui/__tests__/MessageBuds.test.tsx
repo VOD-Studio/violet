@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { chatKeys } from "../../api/keys";
 import { useChatMessages } from "../../api/queries";
 import type { ChatMessage } from "../../model/types";
-import { MessageReactions } from "../MessageReactions";
+import { MessageBuds } from "../MessageBuds";
 
 vi.mock("@shared/api/request", () => ({
 	apiGet: vi.fn(),
@@ -68,7 +68,7 @@ function Messages() {
 		.map((entry) => (
 			<section aria-label={entry.id} key={entry.id}>
 				<p>{entry.content}</p>
-				<MessageReactions
+				<MessageBuds
 					conversationId="c"
 					messageId={entry.id}
 					currentUserId="me"
@@ -221,11 +221,7 @@ it("他人已有三种回应时，点击他人回应为本人添加，不会取�
 	]);
 });
 
-it.each([
-	"chip",
-	"quick",
-	"picker",
-] as const)("本人已选三种时从 %s 选择自己的回应只取消本人", async (entry) => {
+it("再点一次自己的回应只取消本人", async () => {
 	seed([
 		message(
 			"m1",
@@ -242,19 +238,7 @@ it.each([
 			<Messages />
 		</QueryClientProvider>,
 	);
-	if (entry === "chip") {
-		fireEvent.click(screen.getByRole("button", { name: "表情1，2 人，你已回应" }));
-	} else {
-		fireEvent.click(screen.getByRole("button", { name: "添加回应" }));
-		const toolbar = await screen.findByRole("toolbar", { name: "常用回应" });
-		if (entry === "quick") {
-			fireEvent.click(within(toolbar).getByRole("button", { name: "表情1，已回应" }));
-		} else {
-			fireEvent.click(within(toolbar).getByRole("button", { name: "更多表情" }));
-			const dialog = await screen.findByRole("dialog", { name: "选择回应" });
-			fireEvent.click(await within(dialog).findByRole("option", { name: /表情1/ }));
-		}
-	}
+	fireEvent.click(screen.getByRole("button", { name: "表情1，2 人，你已回应" }));
 	await waitFor(() =>
 		expect(apiDelete).toHaveBeenCalledExactlyOnceWith(
 			"/chat/conversations/c/messages/m1/reactions/1",
@@ -291,120 +275,10 @@ it("未满三种的新增乐观显示，失败恢复他人回应并保留原选�
 	expect(apiDelete).not.toHaveBeenCalled();
 });
 
-it.each([
-	"success",
-	"failure",
-] as const)("全消息 11 种、本人三种后新增仅 POST，等待及失败保持原三种，成功按服务端结果刷新：%s", async (outcome) => {
-	const reactions = Array.from({ length: 11 }, (_, index) => ({
-		...reaction,
-		emoji_id: index + 1,
-		emoji_name: `表情${index + 1}`,
-		self: index < 3,
-	}));
-	seed([message("m1", reactions)]);
-	const write = Promise.withResolvers<void>();
-	const refresh = Promise.withResolvers<AggregatedReaction[]>();
-	vi.mocked(apiPost).mockReturnValue(write.promise);
-	vi.mocked(apiGet).mockReturnValue(refresh.promise);
-	const error = vi.spyOn(toast, "error");
+it("不能回应的消息保留人数，点了也不提交", () => {
 	render(
 		<QueryClientProvider client={qc}>
-			<Messages />
-		</QueryClientProvider>,
-	);
-	expect(screen.queryByRole("button", { name: "表情7，2 人" })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: /展开.*5/ }));
-	expect(screen.getByRole("button", { name: "表情7，2 人" })).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: "添加回应" }));
-	const toolbar = await screen.findByRole("toolbar", { name: "常用回应" });
-	fireEvent.click(within(toolbar).getByRole("button", { name: "表情4" }));
-	await waitFor(() =>
-		expect(apiPost).toHaveBeenCalledExactlyOnceWith(
-			"/chat/conversations/c/messages/m1/reactions",
-			{ emoji_id: 4 },
-		),
-	);
-	expect(apiDelete).not.toHaveBeenCalled();
-	expect(screen.getAllByRole("button", { name: /你已回应/ })).toHaveLength(3);
-	expect(screen.getByRole("button", { name: "表情4，2 人" })).toBeTruthy();
-	await act(async () => {
-		if (outcome === "success") {
-			write.resolve();
-		} else {
-			write.reject(new Error("每条消息最多 11 种回应"));
-		}
-	});
-	await waitFor(() =>
-		expect(apiGet).toHaveBeenCalledWith("/chat/conversations/c/messages/m1/reactions"),
-	);
-	expect(apiGetPaged).not.toHaveBeenCalled();
-	expect(screen.getAllByRole("button", { name: /你已回应/ })).toHaveLength(3);
-	expect(screen.getByRole("button", { name: "表情1，2 人，你已回应" })).toBeTruthy();
-	if (outcome === "failure") {
-		expect(error).toHaveBeenCalledWith("每条消息最多 11 种回应");
-	}
-	await act(async () => {
-		refresh.resolve(
-			outcome === "success"
-				? reactions.map((entry) => ({
-						...entry,
-						self: [2, 3, 4].includes(entry.emoji_id),
-					}))
-				: reactions,
-		);
-	});
-	await screen.findByRole("button", {
-		name: outcome === "success" ? "表情4，2 人，你已回应" : "表情1，2 人，你已回应",
-	});
-	expect(screen.getAllByRole("button", { name: /你已回应/ })).toHaveLength(3);
-	expect(apiDelete).not.toHaveBeenCalled();
-});
-
-it("永久不可回应的消息保留人数，但没有失效的添加入口且不提交切换", () => {
-	render(
-		<QueryClientProvider client={qc}>
-			<MessageReactions
-				conversationId="c"
-				messageId="m1"
-				currentUserId="me"
-				reactions={[reaction]}
-				mine={false}
-				disabled
-				deleted
-			/>
-		</QueryClientProvider>,
-	);
-	const chip = screen.getByRole("button", { name: "赞，2 人，你已回应" });
-	expect(chip.getAttribute("aria-disabled")).toBe("true");
-	expect(screen.queryByRole("button", { name: "添加回应" })).toBeNull();
-	fireEvent.click(chip);
-	expect(apiDelete).not.toHaveBeenCalled();
-	expect(apiPost).not.toHaveBeenCalled();
-});
-
-it("待发送的消息保留禁用的添加入口，确认后不产生版面位移", () => {
-	render(
-		<QueryClientProvider client={qc}>
-			<MessageReactions
-				conversationId="c"
-				messageId="m1"
-				currentUserId="me"
-				reactions={[]}
-				mine={false}
-				disabled
-			/>
-		</QueryClientProvider>,
-	);
-	const add = screen.getByRole("button", { name: "添加回应" });
-	expect(add.getAttribute("aria-disabled")).toBe("true");
-	fireEvent.click(add);
-	expect(screen.queryByRole("toolbar", { name: "常用回应" })).toBeNull();
-});
-
-it("只读会话照常显示已有回应，但没有添加入口也不能切换", () => {
-	render(
-		<QueryClientProvider client={qc}>
-			<MessageReactions
+			<MessageBuds
 				conversationId="c"
 				messageId="m1"
 				currentUserId="me"
@@ -416,7 +290,6 @@ it("只读会话照常显示已有回应，但没有添加入口也不能切换"
 	);
 	const chip = screen.getByRole("button", { name: "赞，2 人，你已回应" });
 	expect(chip.getAttribute("aria-disabled")).toBe("true");
-	expect(screen.queryByRole("button", { name: "添加回应" })).toBeNull();
 	fireEvent.click(chip);
 	expect(apiDelete).not.toHaveBeenCalled();
 	expect(apiPost).not.toHaveBeenCalled();

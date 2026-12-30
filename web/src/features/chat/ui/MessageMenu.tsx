@@ -25,6 +25,7 @@ import {
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useAddChatMessageReaction, useRemoveChatMessageReaction } from "../api/queries";
+import { useChatMotion } from "../hooks/use-chat-motion";
 import {
 	type MenuRect,
 	type MessageMenuPosition,
@@ -129,6 +130,14 @@ export function MessageMenu({
 		onRemove: (emojiID) => remove.mutate(emojiID),
 		allowSelected: true,
 	});
+	const chatMotion = useChatMotion();
+	/** 新加的回应从点的地方飞到消息上；再点一次是取消，不用飞。 */
+	const flyReaction = (id: string, element: HTMLElement) => {
+		const had = message.reactions?.some(
+			(reaction) => reaction.self && `system:${reaction.emoji_id}` === id,
+		);
+		if (!had && articleRef.current) chatMotion?.react(articleRef.current, id, element);
+	};
 	const [host] = useState(
 		() => articleRef.current?.closest<HTMLElement>(".chat-lake") ?? document.body,
 	);
@@ -335,7 +344,10 @@ export function MessageMenu({
 								"grid size-11 min-w-0 shrink place-items-center rounded-full text-2xl transition-transform hover:scale-115 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none [&_img]:size-6.5 [&_img]:object-contain",
 								item.selected && "bg-primary/18",
 							)}
-							onClick={() => run(() => choices.add(item.id))}
+							onClick={(event) => {
+								if (choices.add(item.id)) flyReaction(item.id, event.currentTarget);
+								onClose(true);
+							}}
 							tabIndex={-1}
 						>
 							<span aria-hidden="true">{item.content}</span>
@@ -364,10 +376,10 @@ export function MessageMenu({
 					role="dialog"
 					aria-label="选择回应"
 					tabIndex={-1}
-					className="absolute max-w-[calc(100%-1.25rem)] overflow-hidden rounded-[22px] bg-popover p-2 shadow-soft outline-none"
+					className="absolute max-w-[calc(100%-1.25rem)] overflow-hidden rounded-[22px] bg-popover shadow-soft outline-none"
 					style={place(layout?.menu)}
 				>
-					{choices.renderPicker(() => onClose(true))}
+					{choices.renderPicker(() => onClose(true), flyReaction)}
 				</motion.div>
 			) : (
 				<motion.div
