@@ -209,7 +209,7 @@ func TestQuotePreviewShowsDisplayNames(t *testing.T) {
 	quoted := domainchat.ReconstructMessage(domainshared.NewID(), conversationID, senderID, domainchat.MessageText, content, nil, nil, nil, "", nil, nil, nil, nil, nil, now, now)
 	svc := newMentionService(t, now, &mentionChatRepo{}, map[domainshared.ID]*domainuser.User{senderID: newReplyUser(senderID, "alice"), remoteID: remote}, nil)
 
-	dto, err := svc.messageReferenceDTO(t.Context(), quoted)
+	dto, err := svc.hydrateMessageReferenceDTO(t.Context(), nil, quoted)
 
 	require.NoError(t, err)
 	assert.Equal(t, "把@张强禁言", dto.Content)

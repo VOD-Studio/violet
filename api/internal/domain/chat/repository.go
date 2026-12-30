@@ -65,15 +65,17 @@ type ConversationRepository interface {
 	ListMessages(ctx context.Context, conversationID shared.ID, cursor *MessageCursor, limit int) ([]*Message, error)
 	// FindMessage 查找当前会话中的消息。
 	FindMessage(ctx context.Context, conversationID, messageID shared.ID) (*Message, error)
-	// DeleteMessage 标记管理员删除消息。
-	DeleteMessage(ctx context.Context, message *Message) error
-	// UpdateMessage 保存发送者的消息编辑结果（正文、编辑时间与媒体关联）。
-	UpdateMessage(ctx context.Context, message *Message) error
+	// DeleteMessage 标记管理员删除消息，并在同一事务写入收件人的 message.deleted 事件。
+	DeleteMessage(ctx context.Context, message *Message, recipientIDs []shared.ID) ([]Event, error)
+	// UpdateMessage 保存发送者的消息编辑结果（正文、编辑时间与媒体关联），并在同一事务写入收件人的 message.updated 事件。
+	UpdateMessage(ctx context.Context, message *Message, recipientIDs []shared.ID) ([]Event, error)
 	// UpdateBotReply 保存正在生成的回复；它已被删除或已经结束时返回冲突。
-	UpdateBotReply(ctx context.Context, message *Message) error
+	// 回复结束时在同一事务写入收件人的 message.updated 事件，中途更新不写事件。
+	UpdateBotReply(ctx context.Context, message *Message, recipientIDs []shared.ID) ([]Event, error)
 
-	// SaveReadPosition 原子推进阅读位置；重复或更早的位置不更新，返回是否发生推进。
-	SaveReadPosition(ctx context.Context, position *ReadPosition) (bool, error)
+	// SaveReadPosition 原子推进阅读位置，推进时在同一事务写入收件人的 read.advanced 事件。
+	// 重复或更早的位置不更新也不写事件；返回是否发生推进。
+	SaveReadPosition(ctx context.Context, position *ReadPosition, recipientIDs []shared.ID, payload map[string]any) (bool, []Event, error)
 	// CountUnread 统计用户在指定会话中的未读消息数。
 	CountUnread(ctx context.Context, conversationID, userID shared.ID) (int64, error)
 	// CountAllUnread 统计用户全部会话的未读消息数。

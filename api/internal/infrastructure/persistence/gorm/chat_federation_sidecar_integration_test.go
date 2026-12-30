@@ -86,7 +86,8 @@ func TestChatFederationSidecarInterop(t *testing.T) {
 		return remote.FallbackText == "你好，远端用户" && remote.FederationID != ""
 	}, 12*time.Second, 100*time.Millisecond, "federated text delivery")
 	require.NoError(t, message.Delete(owner, time.Now()))
-	require.NoError(t, hostRepo.DeleteMessage(ctx, message))
+	_, err = hostRepo.DeleteMessage(ctx, message, nil)
+	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		page, err := repoB.Messages(ctx, mirrorID.UUID(), remote.FederationID, "", 20)
 		return err == nil && len(page.Items) == 1 && page.Items[0].Redacted && string(page.Items[0].Content) == "{}"
@@ -363,7 +364,8 @@ func TestChatFederationSidecarBotMember(t *testing.T) {
 		t.Fatal("草稿没有到达对方")
 	}
 	require.NoError(t, reply.AdvanceBotReply("可以，它耐阴", nil, chat.BotReplyCompleted, time.Now()))
-	require.NoError(t, rooms.UpdateBotReply(ctx, reply))
+	_, err = rooms.UpdateBotReply(ctx, reply, nil)
+	require.NoError(t, err)
 	arrived := func(text string) (record v1.MessageRecord) {
 		require.Eventually(t, func() bool {
 			page, err := repoA.Messages(ctx, room, "", "", 50)
