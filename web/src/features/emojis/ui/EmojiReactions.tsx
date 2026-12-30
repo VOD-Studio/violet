@@ -38,17 +38,21 @@ function reactionKey(reaction: AggregatedReaction): string {
 		: `remote:${reaction.emoji_name}:${reaction.emoji_url}`;
 }
 
-export function EmojiReactions({
+interface ReactionChoicesOptions
+	extends Pick<
+		EmojiReactionsProps,
+		"reactions" | "isLoggedIn" | "onAdd" | "onRemove" | "allowSelected" | "disabled"
+	> {}
+
+/** 选回应用的常用表情、目录和提交规则；回应条与消息菜单共用。 */
+export function useReactionChoices({
 	reactions,
-	currentUserId,
 	isLoggedIn,
 	onAdd,
 	onRemove,
 	allowSelected = false,
-	collapseAfter,
 	disabled = false,
-	className,
-}: EmojiReactionsProps) {
+}: ReactionChoicesOptions) {
 	const selectedIds = useMemo(
 		() =>
 			new Set(
@@ -79,6 +83,57 @@ export function EmojiReactions({
 		() => quickEmojis.slice(0, 8).map((emoji) => toEmojiPickerItem(emoji, selectedIds)),
 		[quickEmojis, selectedIds],
 	);
+	const add = (key: string) => {
+		if (disabled || !isLoggedIn || !onAdd) {
+			return false;
+		}
+		const reaction = reactions.find((entry) => `system:${entry.emoji_id}` === key);
+		if (allowSelected && reaction?.self) {
+			onRemove(reaction.emoji_id);
+			return true;
+		}
+		const emoji = catalog.select(key);
+		if (!emoji || emoji.custom_emoji_id) {
+			return false;
+		}
+		onAdd(emoji.id);
+		return true;
+	};
+	const renderPicker = (close: () => void) => (
+		<LazyReactionEmojiPicker
+			allowSelected={allowSelected}
+			catalog={catalog}
+			recent={recent}
+			selectedIds={selectedIds}
+			onSelect={(id) => {
+				if (add(id)) {
+					close();
+				}
+			}}
+		/>
+	);
+	return { catalog, recentItems, add, renderPicker };
+}
+
+export function EmojiReactions({
+	reactions,
+	currentUserId,
+	isLoggedIn,
+	onAdd,
+	onRemove,
+	allowSelected = false,
+	collapseAfter,
+	disabled = false,
+	className,
+}: EmojiReactionsProps) {
+	const { catalog, recentItems, add, renderPicker } = useReactionChoices({
+		reactions,
+		isLoggedIn,
+		onAdd,
+		onRemove,
+		allowSelected,
+		disabled,
+	});
 	const items = useMemo(
 		() =>
 			reactions.map((reaction) => {
@@ -108,22 +163,6 @@ export function EmojiReactions({
 			}),
 		[reactions, currentUserId, catalog.directory],
 	);
-	const add = (key: string) => {
-		if (disabled || !isLoggedIn || !onAdd) {
-			return false;
-		}
-		const reaction = reactions.find((entry) => `system:${entry.emoji_id}` === key);
-		if (allowSelected && reaction?.self) {
-			onRemove(reaction.emoji_id);
-			return true;
-		}
-		const emoji = catalog.select(key);
-		if (!emoji || emoji.custom_emoji_id) {
-			return false;
-		}
-		onAdd(emoji.id);
-		return true;
-	};
 	const toggle = (key: string) => {
 		if (!isLoggedIn) {
 			toast.info("登录后可以回应");
@@ -157,19 +196,7 @@ export function EmojiReactions({
 			allowSelected={allowSelected}
 			collapseAfter={collapseAfter}
 			disabled={disabled}
-			renderPicker={({ close }) => (
-				<LazyReactionEmojiPicker
-					allowSelected={allowSelected}
-					catalog={catalog}
-					recent={recent}
-					selectedIds={selectedIds}
-					onSelect={(id) => {
-						if (add(id)) {
-							close();
-						}
-					}}
-				/>
-			)}
+			renderPicker={({ close }) => renderPicker(close)}
 		/>
 	);
 }
