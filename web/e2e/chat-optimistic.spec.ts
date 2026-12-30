@@ -25,6 +25,7 @@ const members = [self, peer].map((user) => ({
 	role: "member",
 	joined_at: "2026-09-16T00:00:00Z",
 	is_muted: false,
+	can_speak: true,
 }));
 const conversations = ["c1", "c2"].map((id) => ({
 	id,
