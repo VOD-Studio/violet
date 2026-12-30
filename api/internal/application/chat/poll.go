@@ -125,7 +125,20 @@ func (s *Service) CreatePoll(ctx context.Context, in CreatePollInput) (MessageDT
 	if err := s.requireCanPost(ctx, conversation, in.UserID); err != nil {
 		return MessageDTO{}, err
 	}
-	existing, err := s.repo.FindMessageByIdempotency(ctx, in.ConversationID, in.UserID, in.IdempotencyKey)
+	federated, err := s.isFederatedRoom(ctx, in.ConversationID)
+	if err != nil {
+		return MessageDTO{}, err
+	}
+	key := in.IdempotencyKey
+	if federated {
+		txn, err := uuid.Parse(key)
+		if err != nil {
+			return MessageDTO{}, domainshared.BadRequest("幂等键无效")
+		}
+		// 跨站操作的消息以自己的 ID 作幂等键。
+		key = FederationActionID(in.ConversationID.UUID(), in.UserID.UUID(), txn).String()
+	}
+	existing, err := s.repo.FindMessageByIdempotency(ctx, in.ConversationID, in.UserID, key)
 	if err == nil {
 		return s.messageDTO(ctx, existing, in.UserID)
 	}
@@ -133,10 +146,6 @@ func (s *Service) CreatePoll(ctx context.Context, in CreatePollInput) (MessageDT
 		return MessageDTO{}, err
 	}
 	if ctx, err = s.ensureTurn(ctx, conversation, in.UserID); err != nil {
-		return MessageDTO{}, err
-	}
-	federated, err := s.isFederatedRoom(ctx, in.ConversationID)
-	if err != nil {
 		return MessageDTO{}, err
 	}
 	if federated {
@@ -147,11 +156,11 @@ func (s *Service) CreatePoll(ctx context.Context, in CreatePollInput) (MessageDT
 			return MessageDTO{}, err
 		}
 		s.PublishFederatedEvents(ctx, events)
-		page, err := s.repo.ListMessages(ctx, in.ConversationID, nil, 1)
-		if err != nil || len(page) == 0 {
+		message, err := s.repo.FindMessageByIdempotency(ctx, in.ConversationID, in.UserID, key)
+		if err != nil {
 			return MessageDTO{}, err
 		}
-		return s.messageDTO(ctx, page[0], in.UserID)
+		return s.messageDTO(ctx, message, in.UserID)
 	}
 	message, err := domainchat.NewPollMessage(in.ConversationID, in.UserID, poll, in.IdempotencyKey, s.now())
 	if err != nil {

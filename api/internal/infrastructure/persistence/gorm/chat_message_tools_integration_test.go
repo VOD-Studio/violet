@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -210,4 +212,45 @@ func TestChatPollIntegration(t *testing.T) {
 	assert.Error(t, svc.VotePoll(ctx, owner, room, message, []string{"1"}))
 	_, err = svc.EditMessage(ctx, appchat.EditMessageInput{UserID: friend, ConversationID: room, MessageID: message, Content: "改"})
 	assert.Error(t, err)
+}
+
+func TestChatFederatedPollReturnsItselfIntegration(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner, friend := preseedAuthor(t, db), preseedAuthor(t, db)
+	repo := NewChatRepository(db)
+	federation := NewChatFederationRepository(db, "site-a.example")
+	svc := appchat.NewService(repo, NewUserRepository(db), nil, &recordingChatNotifier{}, appchat.NoopPushSender{}, "", time.Now, nil, nil, nil, nil)
+	conversation, err := svc.CreateConversation(ctx, appchat.CreateConversationInput{UserID: owner, Kind: chat.ConversationRoom, Title: "湖边", ParticipantIDs: []shared.ID{friend}})
+	require.NoError(t, err)
+	room, err := shared.ParseID(conversation.ID)
+	require.NoError(t, err)
+	_, err = federation.Enable(ctx, room.UUID(), v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(), FederationRoomID: "01J9Z8POLL@site-a.example", OwnerDomain: "site-a.example", Role: v1.FederationRoleOwner,
+	})
+	require.NoError(t, err)
+	svc.WithFederationRoom(federation.Room)
+	svc.WithFederationPoll(federation.Poll)
+	svc.WithFederationActions(func(ctx context.Context, id, actor uuid.UUID, in appchat.FederationRichAction) ([]chat.Event, error) {
+		events, err := federation.RichAction(ctx, id, actor, in)
+		if err != nil {
+			return nil, err
+		}
+		// 投票存好之后、读回之前，别的消息抢先进来。
+		later, err := chat.NewTextMessage(room, owner, "插进来的话", uuid.NewString(), time.Now().Add(time.Second), nil)
+		if err != nil {
+			return nil, err
+		}
+		_, err = repo.SaveMessage(ctx, later, []shared.ID{owner}, nil)
+		return events, err
+	})
+
+	in := appchat.CreatePollInput{UserID: owner, ConversationID: room, Question: "中午吃什么", Options: []string{"带饭", "小馆"}, IdempotencyKey: uuid.NewString()}
+	created, err := svc.CreatePoll(ctx, in)
+	require.NoError(t, err)
+	require.NotNil(t, created.Poll)
+	assert.Equal(t, "中午吃什么", created.Poll.Question)
+	again, err := svc.CreatePoll(ctx, in)
+	require.NoError(t, err)
+	assert.Equal(t, created.ID, again.ID, "重试返回同一条")
 }

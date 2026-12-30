@@ -21,6 +21,11 @@ type FederationRichAction struct {
 	Answer *FederationCardAnswer `json:"answer,omitempty"`
 }
 
+// FederationActionID 由房间、操作者和幂等键推出跨站操作产生的消息 ID，重试时不变。
+func FederationActionID(roomID, actor, txn uuid.UUID) uuid.UUID {
+	return uuid.NewSHA1(roomID, []byte(actor.String()+":"+txn.String()))
+}
+
 // FederationPoll is the current room owner's poll snapshot.
 type FederationPoll struct {
 	v1.PollCreateContent
