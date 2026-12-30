@@ -76,21 +76,27 @@ for (const width of [1440, 390]) {
 			const bubble = await item.locator("[data-chat-bubble]").boundingBox();
 			const button = await more.boundingBox();
 			if (!bubble || !button) throw new Error("缺少消息操作入口");
-			if (mine) {
-				expect(button.x + button.width).toBeLessThanOrEqual(bubble.x);
-			} else {
-				expect(button.x).toBeGreaterThanOrEqual(bubble.x + bubble.width);
-			}
+			// 旁边放不下时叠到气泡上方，不会盖住这条的正文
+			const beside = mine
+				? button.x + button.width <= bubble.x
+				: button.x >= bubble.x + bubble.width;
+			expect(beside || button.y < bubble.y).toBe(true);
 			await more.press("Enter");
 			const menu = page.getByRole("menu");
 			await expect(menu).toBeVisible();
 			await expect(menu.getByRole("menuitem", { name: "编辑消息", exact: true })).toHaveCount(
 				mine ? 1 : 0,
 			);
-			await menu.press("Escape");
+			const items = menu.getByRole("menuitem");
+			await expect(items.first()).toBeFocused();
+			await page.keyboard.press("ArrowDown");
+			await expect(items.nth(1)).toBeFocused();
+			await page.keyboard.press("Escape");
 			await expect(more).toBeFocused();
+			await expect(menu).toHaveCount(0);
 			await more.click();
 			await expect(menu).toBeVisible();
+			expect(await item.locator("[data-chat-bubble]").boundingBox()).toEqual(bubble);
 			await menu.evaluate(async (element) => {
 				await Promise.all(
 					element

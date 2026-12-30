@@ -632,15 +632,17 @@ describe("ChatWorkspace", () => {
 		}
 	});
 
-	it("长按聊天消息显示消息操作栏", () => {
+	it("长按聊天消息打开消息菜单", () => {
 		vi.useFakeTimers();
 		try {
 			render(<ChatWorkspace />, { wrapper: createWrapper() });
 			fireEvent.pointerDown(screen.getByTestId("chat-message-m_1"), {
 				pointerType: "touch",
 			});
-			vi.advanceTimersByTime(500);
-			expect(screen.getByRole("button", { name: "添加回应" })).toBeTruthy();
+			act(() => {
+				vi.advanceTimersByTime(500);
+			});
+			expect(screen.getByRole("menu")).toBeTruthy();
 		} finally {
 			vi.useRealTimers();
 		}
@@ -886,7 +888,7 @@ describe("ChatWorkspace", () => {
 	it("选择消息回复并在发送请求中携带引用", async () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
 
-		fireEvent.keyDown(screen.getByRole("button", { name: "消息操作" }), { key: "Enter" });
+		fireEvent.click(screen.getByRole("button", { name: "消息操作" }));
 		fireEvent.click(await screen.findByRole("menuitem", { name: "回复消息" }));
 		await screen.findByRole("button", { name: "取消回复" });
 		fireEvent.input(screen.getByRole("textbox", { name: "消息内容" }), {
@@ -1146,7 +1148,7 @@ describe("ChatWorkspace", () => {
 
 	it("返回列表再进入会话仍保留未发送正文与引用", async () => {
 		render(<ChatWorkspace />, { wrapper: createWrapper() });
-		fireEvent.keyDown(screen.getByRole("button", { name: "消息操作" }), { key: "Enter" });
+		fireEvent.click(screen.getByRole("button", { name: "消息操作" }));
 		fireEvent.click(await screen.findByRole("menuitem", { name: "回复消息" }));
 		await screen.findByRole("button", { name: "取消回复" });
 		const editor = screen.getByRole("textbox", { name: "消息内容" });

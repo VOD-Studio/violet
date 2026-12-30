@@ -130,7 +130,7 @@ function renderBubble(
 }
 
 async function openMessageActions() {
-	fireEvent.keyDown(screen.getByRole("button", { name: "消息操作" }), { key: "Enter" });
+	fireEvent.click(screen.getByRole("button", { name: "消息操作" }));
 	await screen.findByRole("menu");
 }
 
@@ -543,9 +543,7 @@ it("待发送图片显示进度并隐藏编辑与已读，失败原因可通过�
 	renderBubble(message, undefined, "direct", "u_1", { status: "uploading", progress: 42 });
 	expect(screen.getByRole("status").textContent).toContain("图片上传中 42%");
 	expect(screen.queryByRole("button", { name: "编辑消息" })).toBeNull();
-	expect(screen.getByRole("button", { name: "添加回应" }).getAttribute("aria-disabled")).toBe(
-		"true",
-	);
+	expect(screen.queryByRole("button", { name: "消息操作" })).toBeNull();
 	cleanup();
 	const retry = vi.fn();
 	render(
@@ -1051,17 +1049,13 @@ describe("MessageBubble 移动端消息操作", () => {
 		};
 	}
 
-	it("触屏默认隐藏侧边操作栏并收起占位宽度，避免常显与误触", () => {
-		const { container } = renderBubble(plainMessage());
-		const rail = container.querySelector("[data-chat-message-actions]");
-		expect(rail?.className).toContain("pointer-coarse:w-0");
-		expect(rail?.className).toContain("pointer-coarse:overflow-hidden");
-		for (const wrapper of Array.from(rail?.children ?? [])) {
-			expect(wrapper.className).toContain("pointer-events-none");
-			expect(wrapper.className).toContain("opacity-0");
-			expect(wrapper.className).not.toContain("pointer-coarse:opacity-100");
-			expect(wrapper.className).not.toContain("pointer-coarse:pointer-events-auto");
-		}
+	it("旁边的按钮只在鼠标悬停或键盘聚焦时出现，触屏不会误触", () => {
+		renderBubble(plainMessage());
+		const bar = screen.getByRole("toolbar", { name: "消息操作栏" });
+		expect(bar.className).toContain("opacity-0");
+		expect(bar.className).toContain("pointer-fine:group-hover/message:opacity-100");
+		expect(bar.className).not.toMatch(/(^|\s)group-hover/);
+		expect(bar.parentElement?.className).toContain("pointer-events-none");
 	});
 
 	function touchPointer(
@@ -1075,7 +1069,7 @@ describe("MessageBubble 移动端消息操作", () => {
 		fireEvent(target, event);
 	}
 
-	it("触屏长按打开菜单并可通过「添加回应」唤起表情条；明显滑动则取消长按", async () => {
+	it("触屏长按打开菜单并带回应托盘；明显滑动则取消长按", async () => {
 		vi.useFakeTimers();
 		try {
 			renderBubble(plainMessage());
@@ -1108,7 +1102,6 @@ describe("MessageBubble 移动端消息操作", () => {
 
 		const menu = await screen.findByRole("menu");
 		expect(menu).toBeTruthy();
-		fireEvent.click(screen.getByRole("menuitem", { name: "添加回应" }));
 		expect(await screen.findByRole("toolbar", { name: "常用回应" })).toBeTruthy();
 	});
 
@@ -1117,10 +1110,6 @@ describe("MessageBubble 移动端消息操作", () => {
 		const article = screen.getByTestId("chat-message-m_touch");
 		expect(article.className).toContain("pointer-coarse:select-none");
 
-		// 鼠标右键保留浏览器自己的菜单
-		expect(fireEvent.contextMenu(article)).toBe(true);
-		expect(screen.queryByRole("menu")).toBeNull();
-
 		touchPointer(article, "pointerDown", 50, 100);
 		expect(fireEvent.contextMenu(article)).toBe(false);
 		fireEvent.pointerCancel(article);
@@ -1128,6 +1117,81 @@ describe("MessageBubble 移动端消息操作", () => {
 		// 松手不能再补一次点击关掉菜单，之后的轻点不受影响
 		expect(fireEvent.touchEnd(article)).toBe(false);
 		expect(fireEvent.touchEnd(article)).toBe(true);
+	});
+
+	it("鼠标右键打开消息菜单，选中文字时留给浏览器", async () => {
+		renderBubble(plainMessage());
+		const article = screen.getByTestId("chat-message-m_touch");
+		const selection = vi
+			.spyOn(window, "getSelection")
+			.mockReturnValue({ toString: () => "测试" } as Selection);
+		expect(fireEvent.contextMenu(article)).toBe(true);
+		selection.mockRestore();
+		expect(fireEvent.contextMenu(article)).toBe(false);
+		expect(await screen.findByRole("menu")).toBeTruthy();
+	});
+
+	it("焦点在消息上时回车开菜单、R 回复、E 停在回应上，Esc 把焦点还给消息", async () => {
+		const onReply = vi.fn();
+		render(
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{}}
+				highlighted={false}
+				message={plainMessage()}
+				onImage={() => {}}
+				onReply={onReply}
+				showSender
+				showSenderName
+			/>,
+		);
+		const article = screen.getByTestId("chat-message-m_touch");
+		article.focus();
+		fireEvent.keyDown(article, { key: "r" });
+		expect(onReply).toHaveBeenCalledOnce();
+		fireEvent.keyDown(article, { key: "Enter" });
+		expect(document.activeElement).toBe(
+			await screen.findByRole("menuitem", { name: "回复消息" }),
+		);
+		fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+		expect(document.activeElement).toBe(article);
+		await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+		fireEvent.keyDown(article, { key: "e" });
+		const tray = await screen.findByRole("toolbar", { name: "常用回应" });
+		expect(tray.contains(document.activeElement)).toBe(true);
+	});
+
+	it("触屏左滑超过一段后松手就回复，滑得不够则弹回", () => {
+		const onReply = vi.fn();
+		render(
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{}}
+				highlighted={false}
+				message={plainMessage()}
+				onImage={() => {}}
+				onReply={onReply}
+				showSender
+				showSenderName
+			/>,
+		);
+		const article = screen.getByTestId("chat-message-m_touch");
+		for (const [distance, times] of [
+			[40, 0],
+			[90, 1],
+		]) {
+			touchPointer(article, "pointerDown", 300, 100);
+			touchPointer(article, "pointerMove", 288, 101);
+			touchPointer(article, "pointerMove", 288 - distance, 101);
+			expect(article.hasAttribute("data-swiping")).toBe(true);
+			fireEvent.pointerUp(article);
+			expect(article.hasAttribute("data-swiping")).toBe(false);
+			expect(onReply).toHaveBeenCalledTimes(times);
+		}
 	});
 
 	it("触屏长按独立图片也能打开操作菜单且不误触发图片灯箱", async () => {
@@ -1149,7 +1213,7 @@ describe("MessageBubble 移动端消息操作", () => {
 		} finally {
 			vi.useRealTimers();
 		}
-		expect(await screen.findByRole("menuitem", { name: "添加回应" })).toBeTruthy();
+		expect(await screen.findByRole("toolbar", { name: "常用回应" })).toBeTruthy();
 	});
 });
 

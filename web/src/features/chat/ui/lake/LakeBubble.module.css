@@ -63,6 +63,10 @@
 	background: var(--lake-bubble, var(--card));
 }
 
+:has(> article[data-swiping]) > .necks {
+	visibility: hidden;
+}
+
 .necks.mine {
 	background:
 		linear-gradient(var(--lake-mine-from, var(--primary)), var(--lake-mine-to, var(--primary)))

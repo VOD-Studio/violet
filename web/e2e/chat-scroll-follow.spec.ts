@@ -51,7 +51,7 @@ for (const width of [1440, 390]) {
 		const addReaction = async (message: Locator, anchor: Locator) => {
 			await message.hover();
 			await message.getByRole("button", { name: "添加回应", exact: true }).click();
-			const picker = page.getByRole("dialog", { name: "常用回应", exact: true });
+			const picker = page.getByRole("toolbar", { name: "常用回应", exact: true });
 			await expect(picker).toBeVisible();
 			await picker.evaluate(async (element) => {
 				const layer = element.parentElement;
