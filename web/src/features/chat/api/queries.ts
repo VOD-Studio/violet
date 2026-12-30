@@ -76,36 +76,33 @@ export const useChatConversations = (enabled = true) =>
 		enabled,
 	});
 
-async function fetchAllConversations(signal: AbortSignal): Promise<ChatConversation[]> {
-	const data: ChatConversation[] = [];
-	let cursor: string | undefined;
-	do {
-		const page = await fetchChatConversations(cursor, 50, signal);
-		data.push(...page.data);
-		cursor = page.pagination.has_more ? (page.pagination.next_cursor ?? undefined) : undefined;
-	} while (cursor);
-	return data;
-}
-
 /**
  * 全部会话，给要按未读和类型筛选的列表用。
  *
- * @remarks 状态与重取都是第一页的：第一页先显示，其余在后台取齐，取不到也不影响已有的。
+ * @remarks 状态与重取都是第一页的：第一页先显示，其余在后台逐页取齐，某一页取不到时留下已取到的。
  */
 export const useAllChatConversations = () => {
 	const recent = useChatConversations();
-	const all = useQuery({
+	const all = useInfiniteQuery({
 		queryKey: chatKeys.allConversations(),
-		queryFn: ({ signal }) => fetchAllConversations(signal),
+		queryFn: ({ pageParam, signal }) =>
+			fetchChatConversations(pageParam || undefined, 50, signal),
+		initialPageParam: "",
+		getNextPageParam: ({ pagination }) =>
+			pagination.has_more ? (pagination.next_cursor ?? undefined) : undefined,
 		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled: recent.data?.pagination.has_more === true,
 	});
+	const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = all;
+	useEffect(() => {
+		if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
+	}, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
 	const conversations = useMemo(() => {
 		if (!recent.data) return undefined;
 		// 第一页有实时更新，同一个会话以它为准；翻页途中挪动过的会话也可能取到两次
 		const merged = new Map(recent.data.data.map((item) => [item.id, item]));
 		if (recent.data.pagination.has_more) {
-			for (const item of all.data ?? []) {
+			for (const item of all.data?.pages.flatMap((page) => page.data) ?? []) {
 				if (!merged.has(item.id)) merged.set(item.id, item);
 			}
 		}
@@ -756,7 +753,10 @@ export const useMarkChatRead = () => {
 };
 
 export const useChatPushConfig = () =>
-	useQuery({ queryKey: chatKeys.pushConfig(), queryFn: () => fetchChatPushConfig() });
+	useQuery({
+		queryKey: chatKeys.pushConfig(),
+		queryFn: () => fetchChatPushConfig(),
+	});
 
 export const useSaveChatPushSubscription = () =>
 	useMutation({ mutationFn: (input: PushSubscriptionInput) => saveChatPushSubscription(input) });

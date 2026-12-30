@@ -48,12 +48,13 @@ it("只有一页时不再取别的", async () => {
 	expect(request.apiGetPaged).toHaveBeenCalledTimes(1);
 });
 
-it("其余的取失败时第一页照常可用", async () => {
+it("后面某一页取失败时留下已取到的", async () => {
 	request.apiGetPaged
-		.mockResolvedValueOnce(page(["a"], "next"))
+		.mockResolvedValueOnce(page(["a"], "2"))
+		.mockResolvedValueOnce(page(["a", "b"], "2"))
 		.mockRejectedValueOnce(new Error("断网"));
 	const { result, ids } = renderConversations();
-	await waitFor(() => expect(request.apiGetPaged).toHaveBeenCalledTimes(2));
-	expect(ids()).toEqual(["a"]);
+	await waitFor(() => expect(request.apiGetPaged).toHaveBeenCalledTimes(3));
+	await waitFor(() => expect(ids()).toEqual(["a", "b"]));
 	expect(result.current.isError).toBe(false);
 });
