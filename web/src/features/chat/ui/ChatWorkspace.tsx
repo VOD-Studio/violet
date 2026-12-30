@@ -36,7 +36,7 @@ function dropAtRow(index: HTMLElement | null, id: string, wave: LakeWave | null)
 	).find((element) => element.dataset.conversationId === id);
 	if (!row || !wave) return;
 	const { right, top, height } = row.getBoundingClientRect();
-	wave.drop(window.innerWidth < 768 ? 44 : right, top + height / 2);
+	wave.drop(window.innerWidth < 768 ? 44 : right, top + height / 2, 11);
 }
 
 export function ChatWorkspace() {
@@ -63,7 +63,7 @@ export function ChatWorkspace() {
 	const ready = me !== undefined;
 	useEffect(() => {
 		if (!ready || !sceneRef.current) return;
-		const wave = createLakeWave(sceneRef.current, { flowing: background === "lake" });
+		const wave = createLakeWave(sceneRef.current, { background });
 		waveRef.current = wave;
 		return () => {
 			waveRef.current = null;
