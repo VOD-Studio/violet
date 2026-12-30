@@ -21,6 +21,17 @@
 	--lake: #0b2029;
 }
 
+/* 湖面比别的背景深一点，叠在上面的灰字也要跟着深。 */
+.chat-lake[data-scene="lake"],
+.chat-lake-scene-lake {
+	--lake: #cfe6ef;
+}
+
+.dark .chat-lake[data-scene="lake"],
+.dark .chat-lake-scene-lake {
+	--lake: #0a212b;
+}
+
 .chat-lake {
 	--lake-sheet: #fff;
 	--lake-pop: #fff;
@@ -95,7 +106,12 @@
 	font-family: var(--font-sans);
 }
 
-.dark .chat-lake {
+.chat-lake[data-scene="lake"] {
+	--lake-ink-soft: #3f5966;
+}
+
+.dark .chat-lake,
+.dark .chat-lake[data-scene="lake"] {
 	--lake-sheet: #123340;
 	--lake-pop: #275566;
 	--lake-soft: #1b4150;
@@ -119,11 +135,44 @@
 	--lake-name-3: #ebc46b;
 }
 
-/* 背景铺满并贴住右上角，字压在留白的左下。静止的一张图，不随滚动重绘。 */
+/* 背景铺满并贴住右上角，字压在留白的左下，不随滚动重绘。 */
 .chat-lake-scene {
 	background-color: var(--lake);
 	background-position: right top;
 	background-size: cover;
+}
+
+/* 湖面由画布画出来；画布还没好或用不了时垫一张静止的水线。 */
+.chat-lake-scene-lake {
+	background-image: url("./bg-lake-light.svg"), linear-gradient(#daedf3, #bcdce8);
+	background-position:
+		0 100%,
+		0 0;
+	background-repeat: repeat, no-repeat;
+	background-size:
+		auto,
+		100% 100%;
+}
+
+.dark .chat-lake-scene-lake {
+	background-image: url("./bg-lake-dark.svg"), linear-gradient(#0c2833, #06161e);
+}
+
+.chat-lake-scene-lake[data-live] {
+	background-image: linear-gradient(#daedf3, #bcdce8);
+	background-size: 100% 100%;
+}
+
+.dark .chat-lake-scene-lake[data-live] {
+	background-image: linear-gradient(#0c2833, #06161e);
+}
+
+.chat-lake-canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
 }
 
 .chat-lake-scene-ink {
