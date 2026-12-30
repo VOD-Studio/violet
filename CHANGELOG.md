@@ -7,6 +7,14 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.2](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.1...v3.0.0-beta.2) (2026-12-30)
+
+
+### 修复
+
+* **deploy:** 恢复 MofuBot 反代请求缓冲以避免 HTTP/2 上传卡顿 ([da164be](https://github.com/VOD-Studio/violet/commit/da164bef5f6f9421aa4f03cf7047102acebe3310))
+* **deploy:** 恢复 MofuBot 反代请求缓冲以避免 HTTP/2 上传卡顿 ([d41f0dd](https://github.com/VOD-Studio/violet/commit/d41f0dd0ff83df7de862dafb2448ef42ebd4009e))
+
 ## [3.0.0-beta.1](https://github.com/VOD-Studio/violet/compare/v2.34.57...v3.0.0-beta.1) (2026-12-30)
 
 
