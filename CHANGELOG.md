@@ -7,6 +7,33 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.3](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.2...v3.0.0-beta.3) (2026-12-30)
+
+
+### 新增
+
+* **chat:** 房主和房管能管好自己的房间 ([fc842db](https://github.com/VOD-Studio/violet/commit/fc842db3713aac4ff155dbc51fc8cc0b065d9ddd))
+* **chat:** 房间里的人和规矩都能在界面上管 ([732e1f5](https://github.com/VOD-Studio/violet/commit/732e1f548715447e3e535dd63890e92ae9a1206a))
+* **chat:** 按新设计做完聊天的其余部分 ([9fb8953](https://github.com/VOD-Studio/violet/commit/9fb89537a9a90d716113bad28e38837e09963ba6))
+* **chat:** 推荐的东西能收进自己的收藏 ([7953146](https://github.com/VOD-Studio/violet/commit/7953146df0128d4f9b91514bf78a82fa096b5258))
+* **chat:** 灵伴推荐的东西漂在水面上挑 ([b2e6c23](https://github.com/VOD-Studio/violet/commit/b2e6c23ba44aeeaad1b7c48d281016aea96dbbd5))
+
+
+### 修复
+
+* **chat:** 不能发起投票的跨站房间不显示投票 ([32196ae](https://github.com/VOD-Studio/violet/commit/32196aef2fb57b857c021652c0dd6fff58be3b8d))
+* **chat:** 写入成员变动时再核对一次身份 ([6b60d99](https://github.com/VOD-Studio/violet/commit/6b60d998072064efe0bbaef534aa12ab52310e8c))
+* **chat:** 同意加入失败时留住申请 ([c6d34d9](https://github.com/VOD-Studio/violet/commit/c6d34d92eb63e8aa706756b328d4953bf9df7381))
+* **chat:** 同时发送时也守住慢速模式的间隔 ([2e7cc39](https://github.com/VOD-Studio/violet/commit/2e7cc39f26f8514e86b128c7a249980dd2a33128))
+* **chat:** 同时置顶会话时也守住 10 个上限 ([15bc92d](https://github.com/VOD-Studio/violet/commit/15bc92d0b781de93b6dc8ef35226fc597796ca2a))
+* **chat:** 被移出房间后不再提交已读 ([46bde3b](https://github.com/VOD-Studio/violet/commit/46bde3b1eb411e78c36b9ab21d5fa1b8a5693afa))
+* **chat:** 跨站房间发起投票后返回投票自己 ([4dbe3f1](https://github.com/VOD-Studio/violet/commit/4dbe3f13eb115dfb0b38c7637dbb0e36624eced6))
+
+
+### 重构
+
+* **chat:** 灵伴过程的固定颜色收进湖面配色 ([4dab92e](https://github.com/VOD-Studio/violet/commit/4dab92e7a0a8c451eb3368aac374004b24d66312))
+
 ## [3.0.0-beta.2](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.1...v3.0.0-beta.2) (2026-12-30)
 
 
