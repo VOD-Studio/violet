@@ -139,7 +139,7 @@ type ListFilter struct {
 const (
 	// SortPublished 前台发布列表：置顶优先，再按持久化顺序。
 	SortPublished = "published"
-	// SortLatest 按发布时间倒序，不看置顶和手动顺序。
+	// SortLatest 按发布时间倒序，不看置顶和手动顺序；系列按最近一章的发布时间。
 	SortLatest = "latest"
 	// SortManual 后台管理列表与公开列表共享手动顺序。
 	SortManual = "manual"
@@ -159,13 +159,13 @@ type BrowseFilter struct {
 	Tag string
 	// Source 空串/all 不过滤；original 匹配 NULL/空 canonical_url，repost 匹配非空值。
 	Source string
-	// Sort 文章列表的顺序：空串置顶优先再按手动顺序，SortLatest 按发布时间。归档与系列另有固定顺序，不看它。
+	// Sort 空串用各列表的默认顺序，SortLatest 按发布时间；归档固定按时间，不看它。
 	Sort string
 }
 
 func (f BrowseFilter) Validate() error {
 	if f.Sort != "" && f.Sort != SortLatest {
-		return shared.BadRequest("无效的文章排序")
+		return shared.BadRequest("无效的排序")
 	}
 	switch f.Source {
 	case "", "all", "original", "repost":

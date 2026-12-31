@@ -59,7 +59,8 @@ func NewHandler(svc *appseries.Service) *Handler {
 // ListPublished 公开书架（GET /series，page/limit 分页）。
 func (h *Handler) ListPublished(w http.ResponseWriter, r *http.Request) {
 	page, limit := response.ParsePaging(r)
-	filter := domainpost.BrowseFilter{Tag: r.URL.Query().Get("tag"), Source: r.URL.Query().Get("source")}
+	query := r.URL.Query()
+	filter := domainpost.BrowseFilter{Tag: query.Get("tag"), Source: query.Get("source"), Sort: query.Get("sort")}
 	items, total, err := h.svc.ListPublished(r.Context(), filter, page, limit)
 	if err != nil {
 		response.RespondError(w, r, err)

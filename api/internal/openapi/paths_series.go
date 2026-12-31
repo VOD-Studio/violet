@@ -145,11 +145,11 @@ func registerSeriesPaths(t *openapi3.T) {
 	get(t, "/series", &openapi3.Operation{
 		Tags:        []string{"系列书"},
 		Summary:     "书架（已发布系列书列表）",
-		Description: "仅 published 的书（offset 分页，created_at DESC,id DESC）。有 tag/source 筛选时，须含至少一篇同时匹配的已发布且未软删除章节；分页与总数在数据库完整集合上计算。chapter_count 始终为整书已发布未软删除章节数，无筛选仍返回空书。",
-		Parameters:  openapi3.Parameters{pageParam(), limitParam(100), queryStrParam("tag", "章节标签 slug"), postSourceParam()},
+		Description: "仅 published 的书（offset 分页，默认 created_at DESC,id DESC；sort=latest 最近有新章节的在前，没有公开章节的在最后）。有 tag/source 筛选时，须含至少一篇同时匹配的已发布且未软删除章节；分页与总数在数据库完整集合上计算。chapter_count 始终为整书已发布未软删除章节数，无筛选仍返回空书。",
+		Parameters:  openapi3.Parameters{pageParam(), limitParam(100), queryStrParam("tag", "章节标签 slug"), postSourceParam(), queryStrParam("sort", "latest 最近有新章节的在前；省略时新建的在前")},
 		Responses: responses(
 			200, dataArrayResponse("SeriesDTO", "书架列表", 200, true),
-			400, errorResponse("无效的文章来源"),
+			400, errorResponse("无效的文章来源或排序"),
 		),
 	})
 

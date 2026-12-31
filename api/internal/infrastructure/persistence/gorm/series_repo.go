@@ -121,7 +121,10 @@ func (r *SeriesRepository) FindBySlug(ctx context.Context, slug string) (*domain
 	return r.reconstruct(ctx, po)
 }
 
-// FindPublishedPage 公开书架分页：仅 published，created_at DESC。
+// latestChapterOrder 最近有新章节的在前，没有公开章节的在最后。
+const latestChapterOrder = "(SELECT MAX(p.published_at) FROM posts p WHERE p.series_id = series.id AND p.status = 'published' AND p.deleted_at IS NULL) DESC NULLS LAST, created_at DESC, id DESC"
+
+// FindPublishedPage 公开书架分页：仅 published，默认 created_at DESC。
 func (r *SeriesRepository) FindPublishedPage(ctx context.Context, filter domainpost.BrowseFilter, q domainshared.PageQuery) (domainshared.PageResult[*domainseries.Series], error) {
 	q = q.Normalize()
 	query := r.db.WithContext(ctx).Model(&model.Series{}).Where("status = ?", domainseries.StatusPublished)
@@ -129,8 +132,12 @@ func (r *SeriesRepository) FindPublishedPage(ctx context.Context, filter domainp
 		chapters := publishedPostsQuery(r.db.WithContext(ctx), filter).Select("posts.series_id")
 		query = query.Where("series.id IN (?)", chapters)
 	}
+	order := "created_at DESC, id DESC"
+	if filter.Sort == domainpost.SortLatest {
+		order = latestChapterOrder
+	}
 	var pos []model.Series
-	total, err := countAndFind(query.Order("created_at DESC, id DESC"), q, &pos, "系列书")
+	total, err := countAndFind(query.Order(order), q, &pos, "系列书")
 	if err != nil {
 		return domainshared.PageResult[*domainseries.Series]{}, err
 	}

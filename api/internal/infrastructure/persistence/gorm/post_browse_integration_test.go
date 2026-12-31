@@ -124,6 +124,7 @@ func TestSeriesRepositoryIntegration_PublicBrowse(t *testing.T) {
 	}{
 		{name: "旧合同包含空书", want: []string{"deleted-chapters", "hidden-chapters", "empty", "original", "mixed"}},
 		{name: "显式全部包含空书", filter: post.BrowseFilter{Source: "all"}, want: []string{"deleted-chapters", "hidden-chapters", "empty", "original", "mixed"}},
+		{name: "最近有新章节的在前", filter: post.BrowseFilter{Sort: post.SortLatest}, want: []string{"original", "mixed", "deleted-chapters", "hidden-chapters", "empty"}},
 		{name: "原创章节", filter: post.BrowseFilter{Source: "original"}, want: []string{"original", "mixed"}},
 		{name: "原创和标签", filter: post.BrowseFilter{Tag: "go", Source: "original"}, want: []string{"original", "mixed"}},
 		{name: "转载和标签", filter: post.BrowseFilter{Tag: "web", Source: "repost"}, want: []string{"mixed"}},
