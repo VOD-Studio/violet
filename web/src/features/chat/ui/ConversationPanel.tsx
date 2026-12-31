@@ -432,7 +432,7 @@ export function ConversationPanel({
 		panelRef.current = node;
 		setDropTarget(node);
 	}, []);
-	const dockRef = useComposerDock();
+	const dock = useComposerDock();
 	const [searchOpen, setSearchOpen] = useState(false);
 
 	const bubbleProps = (message: ChatMessage, place: MessagePlace) => {
@@ -515,8 +515,9 @@ export function ConversationPanel({
 
 						<div className="relative flex min-h-0 flex-1 overflow-hidden">
 							<section
-								ref={dockRef}
-								className="relative flex min-h-0 min-w-0 flex-1 flex-col [--chat-dock:5.5rem]"
+								ref={dock.ref}
+								style={dock.style}
+								className="relative flex min-h-0 min-w-0 flex-1 flex-col"
 							>
 								<ConversationMessageViewport
 									scroll={scroll}

@@ -5,15 +5,19 @@
 import type { CommentEmoteRef } from "@entities/comment/model/types";
 import { isCombinableEmoji } from "@entities/emoji/model/combinable";
 import { defaultEmojiLegacyToken, toEmojiToken } from "@entities/emoji/model/token";
+import type { EmojiGroup } from "@entities/emoji/model/types";
 import { useEmojiCatalog } from "@features/emojis/api/queries";
 import { useMemo } from "react";
+
+/** 目录没取到时也给同一个空表，映射才不会每次渲染都换新，把全部消息重画一遍。 */
+const NO_GROUPS: readonly EmojiGroup[] = [];
 
 /**
  * 按分组顺序构建 `[token]` → 表情图映射。
  * 目录里启用分组在前，同名 token 保留先出现分组不覆写，并为未冲突的内置默认表情保留历史短名兼容。
  */
 export function useEmojiEmoteMap(): Record<string, CommentEmoteRef> {
-	const { data: groups = [] } = useEmojiCatalog();
+	const { data: groups = NO_GROUPS } = useEmojiCatalog();
 	return useMemo(() => {
 		const map: Record<string, CommentEmoteRef> = {};
 		for (const group of groups) {

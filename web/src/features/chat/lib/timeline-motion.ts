@@ -261,6 +261,7 @@ function paintRow(row: Row) {
 
 function paintBlock(block: Block) {
 	shift(block.element, block.x, block.y);
+	if (block.y === 0 && block.element.style.willChange) block.element.style.willChange = "";
 	for (const row of block.rows) paintRow(row);
 	const last = block.rows.at(-1);
 	if (block.avatar && last) shift(block.avatar, last.swipe, 0);
@@ -580,6 +581,7 @@ export function createTimelineMotion({
 	const veil = {
 		opacity: 1,
 		paint: () => {
+			content.style.willChange = veil.opacity > 0.995 ? "" : "opacity";
 			content.style.opacity = veil.opacity > 0.995 ? "" : String(round(clamp(veil.opacity)));
 		},
 	};
@@ -592,6 +594,8 @@ export function createTimelineMotion({
 			.slice(-ENTERING_BLOCKS)
 			.reverse()
 			.forEach((block, index) => {
+				// 单独成层，浮上来的途中只移动，不逐帧重画
+				block.element.style.willChange = "transform";
 				springSet(block, "y", 34 + index * 5);
 				springTo(block, "y", 0, {
 					...MAKE_ROOM,
@@ -607,6 +611,8 @@ export function createTimelineMotion({
 
 	function sync() {
 		const { fresh, moved: carried } = collect();
+		// 赶在量布局之前，免得量完再改一遍全部气泡的样式
+		if (!started && rows.size > 0) content.setAttribute(SKINNED, "");
 		const { next, boxes, sprouts } = measure();
 		const width = content.clientWidth;
 		const view = viewport.clientHeight;
@@ -686,7 +692,6 @@ export function createTimelineMotion({
 		contentWidth = width;
 		if (!started && rows.size > 0) {
 			started = true;
-			content.setAttribute(SKINNED, "");
 		}
 		if (moved.size > 0) settled();
 	}
@@ -796,6 +801,7 @@ export function createTimelineMotion({
 			ghost.setAttribute("aria-hidden", "true");
 			ghost.removeAttribute("data-testid");
 			ghost.dataset.chatLeaving = "";
+			ghost.style.willChange = "opacity, transform";
 			ghost.inert = true;
 			ghost.append(list);
 			// 排在前面，新的消息盖在它上面
@@ -816,6 +822,7 @@ export function createTimelineMotion({
 		dispose() {
 			springStop(veil);
 			content.style.opacity = "";
+			content.style.willChange = "";
 			for (const flyer of flyers) flyer.remove();
 			viewport.removeEventListener("scroll", onScroll);
 			observer?.disconnect();
