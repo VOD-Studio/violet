@@ -67,12 +67,19 @@ test("首页顶栏搜索：⌘K 打开，上下键选，Esc 收起并把焦点�
 	const input = bar.getByRole("textbox", { name: "搜索文章、推文和图集" });
 	const opener = bar.getByRole("button", { name: "搜索", exact: true });
 
+	const suggested = page.waitForRequest((request) => {
+		const url = new URL(request.url());
+		// 首页自己取的是 12 篇，这里只认搜索框的 5 篇
+		return url.pathname === "/api/v1/posts" && url.search === "?limit=5&sort=latest";
+	});
 	await expect(async () => {
 		await page.keyboard.press("ControlOrMeta+k");
 		await expect(input).toBeFocused({ timeout: 1_000 });
 	}).toPass();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	const results = page.getByRole("region", { name: "搜索结果" });
+	await expect(results.getByRole("heading", { name: "最近的文章" })).toBeVisible();
+	await suggested;
 	await input.fill("契约");
 	await expect(results.getByRole("heading", { name: "文章", exact: true })).toBeVisible();
 	await expect(results.getByRole("link", { name: "沉浸契约图集" })).toBeVisible();

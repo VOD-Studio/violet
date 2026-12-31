@@ -58,7 +58,7 @@ export function LakeSearch({ query, onNavigate }: LakeSearchProps) {
 	const keyword = typed.length >= MIN_LENGTH ? typed : "";
 	const searching = keyword !== "";
 	const keep = { placeholderData: keepPreviousData };
-	const recentPosts = usePosts({ limit: 12 });
+	const recentPosts = usePosts({ limit: LIMITS.posts, sort: "latest" });
 	const recentTweets = useTimeline(3);
 	const recentGalleries = usePublishedGalleries({ limit: 5 });
 	const foundPosts = useQuery({ ...searchPostsOptions(keyword), ...keep });
