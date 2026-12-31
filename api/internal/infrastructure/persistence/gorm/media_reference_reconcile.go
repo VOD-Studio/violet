@@ -757,19 +757,27 @@ func scanChatMessages(ctx context.Context, db *gorm.DB, col *reconcileCollector)
 	type chatMediaRow struct {
 		MessageID uuid.UUID `gorm:"column:message_id"`
 		MediaID   uuid.UUID `gorm:"column:media_id"`
+		Field     string    `gorm:"column:field"`
 	}
-	var rows []chatMediaRow
+	var rows, videos []chatMediaRow
 	if err := db.WithContext(ctx).Table("chat_message_media m").
-		Select("m.message_id, m.media_id").
+		Select("m.message_id, m.media_id, 'media' AS field").
 		Joins("JOIN chat_messages msg ON msg.id = m.message_id AND msg.deleted_at IS NULL").
 		Scan(&rows).Error; err != nil {
 		return err
 	}
-	for _, row := range rows {
+	if err := db.WithContext(ctx).Table("chat_message_videos v").
+		Select("v.message_id, v.media_id, ? || v.quality AS field", upload.RefFieldChatVideo).
+		Joins("JOIN chat_messages msg ON msg.id = v.message_id AND msg.deleted_at IS NULL").
+		Where("v.media_id IS NOT NULL").
+		Scan(&videos).Error; err != nil {
+		return err
+	}
+	for _, row := range append(rows, videos...) {
 		col.addFileID(row.MediaID, upload.ReferenceSource{
 			OwnerType:  upload.RefOwnerChatMessage,
 			OwnerID:    row.MessageID.String(),
-			Field:      "media",
+			Field:      row.Field,
 			Protection: upload.RefProtectionActive,
 			OwnerTitle: "聊天消息 " + row.MessageID.String()[:8],
 			OwnerHref:  "/chat",

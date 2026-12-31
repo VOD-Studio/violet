@@ -191,7 +191,7 @@ func (s *Service) VotePoll(ctx context.Context, userID, conversationID, messageI
 	if err := s.repo.SavePollVote(ctx, messageID, userID, optionIDs, s.now()); err != nil {
 		return err
 	}
-	return s.notifyPollUpdated(ctx, conversationID, messageID)
+	return s.notifyMessageUpdated(ctx, conversationID, messageID)
 }
 
 // ClosePoll 结束投票。发起人、房主、房管能结束，频道管理员能结束频道里的。
@@ -211,7 +211,7 @@ func (s *Service) ClosePoll(ctx context.Context, userID, conversationID, message
 	if err := s.repo.ClosePoll(ctx, messageID, s.now()); err != nil {
 		return err
 	}
-	return s.notifyPollUpdated(ctx, conversationID, messageID)
+	return s.notifyMessageUpdated(ctx, conversationID, messageID)
 }
 
 // findPollForMember 读取会话里的投票消息；投票为 nil 表示由持有站点计票。
@@ -255,7 +255,7 @@ func (s *Service) isFederatedRoom(ctx context.Context, conversationID domainshar
 	return room.Federated, err
 }
 
-func (s *Service) notifyPollUpdated(ctx context.Context, conversationID, messageID domainshared.ID) error {
+func (s *Service) notifyMessageUpdated(ctx context.Context, conversationID, messageID domainshared.ID) error {
 	return s.broadcast(ctx, conversationID, domainchat.EventMessageUpdated, map[string]any{
 		"conversation_id": conversationID.String(), "message_id": messageID.String(),
 	})

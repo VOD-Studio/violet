@@ -177,6 +177,8 @@ type SendMessageInput struct {
 	Content string
 	// MediaIDs 图片媒体 ID 列表，按输入流中的占位符顺序排列。
 	MediaIDs []domainshared.ID
+	// VideoQualities 视频消息有哪几档清晰度，第一档是 MediaIDs 里这份，其余随后补上；不分档时为空。
+	VideoQualities []domainchat.VideoQuality
 	// Sticker 把图片当贴纸展示；仅自动账号使用。
 	Sticker bool
 	// SharedTweetID 分享消息引用的推文 ID；零值表示不分享推文。
@@ -351,6 +353,8 @@ type MediaDTO struct {
 	Name string `json:"name,omitempty"`
 	// EmojiSize 保留跨站表情的行内尺寸，本站自动账号发的贴纸固定为 sticker。
 	EmojiSize string `json:"emoji_size,omitempty"`
+	// Qualities 视频能选的几档清晰度，从清楚到省流量，含 URL 这一份；只有一档时省略。
+	Qualities []VideoQualityDTO `json:"qualities,omitempty"`
 }
 
 // SharedTweetDTO 分享到聊天时读取的当前推文内容。
@@ -1204,6 +1208,9 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		if err == nil {
 			message, err = domainchat.NewVideoMessage(in.ConversationID, in.UserID, in.MediaIDs, in.Content, in.IdempotencyKey, now, replyToID)
 		}
+		if err == nil {
+			err = message.SetVideoQualities(in.VideoQualities)
+		}
 	case domainchat.MessageVoice:
 		if len(in.MediaIDs) != 1 {
 			return MessageDTO{}, domainshared.BadRequest("语音消息需携带单个音频")
@@ -1280,6 +1287,14 @@ func (s *Service) deliverMessage(ctx context.Context, conversation *domainchat.C
 					return MessageDTO{}, err
 				}
 			}
+		}
+	}
+	for _, rendition := range message.VideoRenditions() {
+		if rendition.MediaID == nil {
+			continue
+		}
+		if err := s.referenceVideoQuality(ctx, message, rendition); err != nil {
+			return MessageDTO{}, err
 		}
 	}
 	preview := "发送了一张图片"

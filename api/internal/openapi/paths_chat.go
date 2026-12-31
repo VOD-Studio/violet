@@ -124,6 +124,12 @@ func registerChatPaths(t *openapi3.T) {
 		"bot":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
 		"commands": refArray("它在这个会话里接受的命令", "ChatBotCommand"),
 	}, "bot", "commands")
+	registerSchema(t, "ChatVideoQualityDTO", openapi3.Schemas{
+		"quality": strEnum("哪一档清晰度，original 是原片", "original", "1080p", "720p", "480p"),
+		"url":     optStr("这一档的地址；省略时发送者还没传完"),
+		"size":    optInt64("文件字节数；还没传完时省略"),
+	}, "quality")
+	registerSchema(t, "ChatVideoQualityRequest", openapi3.Schemas{"media_id": reqStr("已上传的视频媒体 ID")}, "media_id")
 	registerSchema(t, "ChatMediaDTO", openapi3.Schemas{
 		"id":         reqStr("媒体 ID"),
 		"url":        reqStr("读取地址；文件消息是需要登录的下载地址"),
@@ -135,6 +141,7 @@ func registerChatPaths(t *openapi3.T) {
 		"alt":        optStr("跨站媒体的替代文本"),
 		"name":       optStr("文件名，仅文件消息返回"),
 		"emoji_size": optStr("图片当表情显示时的尺寸，emoji 或 sticker"),
+		"qualities":  refArray("视频能选的几档清晰度，从清楚到省流量，含 url 这一份；只有一档时省略", "ChatVideoQualityDTO"),
 	})
 	registerSchema(t, "ChatSharedTweetDTO", openapi3.Schemas{
 		"external_tweet": optRef("当前 X 原文，撤回后仅返回来源占位", "ExternalTweetDTO"),
@@ -222,6 +229,7 @@ func registerChatPaths(t *openapi3.T) {
 		"type":            reqStr("text、image、video、voice、file、tweet_share 或 music_share"),
 		"content":         optStr("文本消息内容或可选配文；type=voice 时是语音内容的文字，可以省略"),
 		"media_ids":       strArray("图片、视频、语音或文件的媒体 ID，按输入流顺序；视频、语音和文件各只能带一个，语音上限 10 MB；文件须以 purpose=chat-file 上传，上限 50 MB"),
+		"video_qualities": strArray("视频有哪几档清晰度，从清楚到省流量：第一档是 media_ids 里这份，其余随后补上；取值 original、1080p、720p、480p，不分档时省略"),
 		"shared_tweet_id": optStr("分享的推文 ID"),
 		"music_track_id":  optStr("type=music_share 时必填；服务端解析歌曲资料并保存快照，歌曲不存在或音乐服务未配置时返回 400，不保存消息"),
 		"reply_to_id":     optStr("被引用消息 ID"),
@@ -363,6 +371,11 @@ func registerChatPaths(t *openapi3.T) {
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/picks/{index}/collect", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "收下一样推荐", Description: "把名称、补充和网址作为一条消息放进自己的收藏，重复收下只留一条。", Security: secure, Parameters: append(messageParams(), pathStrParam("index", "第几样，从 0 开始")), Responses: responses(204, noContentResponse("已收下"))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/stop", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "让灵伴停下", Description: "叫它的人、房主、房管能停；频道需 chat:manage。已经写完时不报错。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已停下"))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/approvals/{approvalId}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "决定灵伴等人同意的事", Description: "只有提出要求的人可以。已经有决定或过期时返回 409。", Security: secure, Parameters: append(messageParams(), pathStrParam("approvalId", "编号")), RequestBody: jsonBody("ChatBotDecisionRequest", true, "决定"), Responses: responses(204, noContentResponse("已转达"))})
+	qualityParams := func() openapi3.Parameters {
+		return append(messageParams(), pathStrParam("quality", "original、1080p、720p 或 480p"))
+	}
+	put(t, "/chat/conversations/{conversationId}/messages/{messageId}/videos/{quality}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "补上视频的一档清晰度", Description: "只有发送者可以，档位须在发送时登记过。重复提交同一个文件不变，已有别的文件时返回 409。成员收到 message.updated。", Security: secure, Parameters: qualityParams(), RequestBody: jsonBody("ChatVideoQualityRequest", true, "传好的视频"), Responses: responses(204, noContentResponse("已补上"))})
+	del(t, "/chat/conversations/{conversationId}/messages/{messageId}/videos/{quality}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "放弃视频还没传的一档", Description: "只有发送者可以，已经传好的返回 409。", Security: secure, Parameters: qualityParams(), Responses: responses(204, noContentResponse("已放弃"))})
 	post(t, "/chat/conversations/{conversationId}/polls", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "发起投票", Description: "房间和频道都能用，需要 Idempotency-Key。", Security: secure, Parameters: append(conversationParam(), csrfHeaderParam()), RequestBody: jsonBody("ChatCreatePollRequest", true, "问题与选项"), Responses: responses(201, dataResponse("ChatMessageDTO", "投票消息", 201))})
 	put(t, "/chat/conversations/{conversationId}/messages/{messageId}/vote", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "投票", Description: "换掉之前的选择。", Security: secure, Parameters: messageParams(), RequestBody: jsonBody("ChatPollVoteRequest", true, "选中的选项"), Responses: responses(204, noContentResponse("已记下"))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/close-poll", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "结束投票", Description: "发起人、房主、房管能结束；频道需 chat:manage。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已结束"))})

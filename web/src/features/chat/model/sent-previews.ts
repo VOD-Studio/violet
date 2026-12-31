@@ -43,7 +43,13 @@ export function withSentPreviews(message: ChatMessage): ChatMessage {
 			const url = previews.get(media.id)?.url;
 			if (!url) return media;
 			return media.mime_type.startsWith("video/")
-				? { ...media, url }
+				? {
+						...media,
+						url,
+						qualities: media.qualities?.map((item) =>
+							item.url === media.url ? { ...item, url } : item,
+						),
+					}
 				: { ...media, thumbnail: url };
 		}),
 	};

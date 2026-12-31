@@ -4,6 +4,7 @@ import { Forward } from "lucide-react";
 import { type Ref, useImperativeHandle, useState } from "react";
 import { useMessageActions } from "../hooks/use-message-actions";
 import { canForward } from "../lib/message-tools";
+import { videoSources } from "../lib/video-sources";
 import type { ChatMedia, ChatMessage } from "../model/types";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
 
@@ -96,6 +97,7 @@ export function ChatMediaLightboxes({ ref, messageOf }: ChatMediaLightboxesProps
 				video={
 					videoPreview && {
 						url: videoPreview.media.url,
+						sources: videoSources(videoPreview.media),
 						name: videoPreview.media.alt || "聊天视频",
 						poster: videoPreview.media.thumbnail,
 						width: videoPreview.media.width,

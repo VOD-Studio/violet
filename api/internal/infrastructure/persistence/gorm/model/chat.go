@@ -220,3 +220,13 @@ type ChatPollVote struct {
 
 // TableName 显式指定表名。
 func (ChatPollVote) TableName() string { return "chat_poll_votes" }
+
+// ChatMessageVideo 视频消息一档清晰度的持久化模型。
+type ChatMessageVideo struct {
+	MessageID uuid.UUID  `gorm:"type:uuid;column:message_id;primaryKey"`
+	Quality   string     `gorm:"type:varchar(16);column:quality;primaryKey"`
+	MediaID   *uuid.UUID `gorm:"type:uuid;column:media_id"`
+}
+
+// TableName 显式指定表名。
+func (ChatMessageVideo) TableName() string { return "chat_message_videos" }

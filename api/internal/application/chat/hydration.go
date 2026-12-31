@@ -47,6 +47,7 @@ type messageHydrationCache struct {
 	tweets         map[string]apptweet.TweetDTO
 	federatedMedia map[uuid.UUID][]v1.MediaItem
 	hasFedBatch    bool
+	videos         map[domainshared.ID][]domainchat.VideoRendition
 }
 
 func (s *Service) preloadMessageBatch(
@@ -128,6 +129,17 @@ func (s *Service) preloadMessageBatch(
 	tweetIDSet := make(map[string]struct{})
 	tweetIDs := make([]domainshared.ID, 0)
 
+	var err error
+	if cache.videos, err = s.loadVideoRenditions(ctx, messages); err != nil {
+		return nil, err
+	}
+	for _, renditions := range cache.videos {
+		for _, rendition := range renditions {
+			if rendition.MediaID != nil {
+				addFile(*rendition.MediaID)
+			}
+		}
+	}
 	for _, m := range messages {
 		if m == nil {
 			continue
@@ -478,6 +490,9 @@ func (s *Service) hydrateMessageDTO(
 	for _, mediaID := range message.MediaIDs() {
 		media, err := s.mediaDTOFromCache(ctx, cache, message, mediaID)
 		if err != nil {
+			return MessageDTO{}, err
+		}
+		if media.Qualities, err = s.videoQualityDTOs(ctx, cache, message); err != nil {
 			return MessageDTO{}, err
 		}
 		dto.Media = append(dto.Media, *media)

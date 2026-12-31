@@ -13,6 +13,7 @@ import {
 	useState,
 } from "react";
 import { useVideoPlayer } from "../hooks/useVideoPlayer";
+import { useVideoSource } from "../hooks/useVideoSource";
 import type { VideoPlayerProps } from "../types/video-preview-types";
 import { formatTime } from "../utils/format";
 import { VideoCenter } from "./VideoCenter";
@@ -24,6 +25,8 @@ const HIDE_AFTER = 2600;
 const HOLD_AFTER = 450;
 /** 两次点击在这个间隔内算双击。 */
 const DOUBLE_TAP = 300;
+/** 自动选清晰度时，播放中等这么久还没数据就降一档。 */
+const STALL_AFTER = 1500;
 const SKIP = 10;
 const CHIP =
 	"rounded-full bg-(--image-overlay-strong) px-2.5 py-1 text-xs font-medium text-(--image-overlay-foreground) tabular-nums";
@@ -46,6 +49,7 @@ function captureFrame(video: HTMLVideoElement) {
  */
 export function VideoPlayer({
 	url,
+	sources,
 	name = "视频",
 	poster,
 	size = "full",
@@ -64,6 +68,17 @@ export function VideoPlayer({
 	const compact = size === "compact";
 	const player = useVideoPlayer({ autoPlay, startAt });
 	const { state, error, videoRef } = player;
+	/** 换清晰度时停住的那一帧。 */
+	const [heldFrame, setHeldFrame] = useState<HTMLCanvasElement>();
+	const quality = useVideoSource({
+		url,
+		sources,
+		onBeforeSwitch: () => {
+			const video = videoRef.current;
+			if (video && state.hasStarted) setHeldFrame((held) => held ?? captureFrame(video));
+			player.hold();
+		},
+	});
 	const rootRef = useRef<HTMLDivElement>(null);
 	const [active, setActive] = useState(true);
 	const [activity, setActivity] = useState(0);
@@ -92,6 +107,17 @@ export function VideoPlayer({
 		return () => window.clearTimeout(timer);
 	}, [active, activity, state.isPlaying, menuOpen, scrubbing]);
 	useEffect(() => {
+		if (!state.isWaiting) setHeldFrame(undefined);
+	}, [state.isWaiting]);
+	const stalledRef = useRef(quality.stalled);
+	stalledRef.current = quality.stalled;
+	const stalling = state.isWaiting && state.isPlaying && state.hasStarted && !heldFrame;
+	useEffect(() => {
+		if (!stalling) return;
+		const timer = window.setTimeout(() => stalledRef.current(), STALL_AFTER);
+		return () => window.clearTimeout(timer);
+	}, [stalling]);
+	useEffect(() => {
 		if (!skip) return;
 		const timer = window.setTimeout(() => setSkip(null), 650);
 		return () => window.clearTimeout(timer);
@@ -118,6 +144,10 @@ export function VideoPlayer({
 		else (videoRef.current as LegacyVideo | null)?.webkitEnterFullscreen?.();
 	}, [videoRef]);
 
+	const togglePlay = () => {
+		if (!state.hasStarted) quality.follow();
+		player.togglePlay();
+	};
 	const jump = (side: -1 | 1) => {
 		player.seekBy(side * SKIP);
 		setSkip((previous) => ({
@@ -157,7 +187,7 @@ export function VideoPlayer({
 		}
 		if (error) return;
 		if (pointerType.current === "mouse" || !state.hasStarted) {
-			player.togglePlay();
+			togglePlay();
 			return;
 		}
 		const rect = event.currentTarget.getBoundingClientRect();
@@ -167,7 +197,7 @@ export function VideoPlayer({
 		const again = now - lastTap.current.time < DOUBLE_TAP && lastTap.current.side === side;
 		lastTap.current = { time: now, side };
 		if (again && side !== 0) jump(side);
-		else if (again) player.togglePlay();
+		else if (again) togglePlay();
 		else if (active && state.isPlaying) setActive(false);
 		else wake();
 	};
@@ -175,8 +205,8 @@ export function VideoPlayer({
 		if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
 		const onButton = event.target instanceof HTMLButtonElement;
 		const action = {
-			" ": onButton ? undefined : player.togglePlay,
-			k: player.togglePlay,
+			" ": onButton ? undefined : togglePlay,
+			k: togglePlay,
 			ArrowLeft: () => player.seekBy(-5),
 			ArrowRight: () => player.seekBy(5),
 			j: () => jump(-1),
@@ -193,6 +223,8 @@ export function VideoPlayer({
 		wake();
 	};
 
+	const followRef = useRef(quality.follow);
+	followRef.current = quality.follow;
 	const expand = () => {
 		const video = videoRef.current;
 		const origin = rootRef.current;
@@ -206,6 +238,7 @@ export function VideoPlayer({
 			ratio: video.videoWidth ? video.videoWidth / video.videoHeight : undefined,
 			frame: state.hasStarted ? captureFrame(video) : undefined,
 			resume: (time, playing) => {
+				followRef.current();
 				player.seek(time);
 				if (playing) player.play();
 			},
@@ -281,7 +314,7 @@ export function VideoPlayer({
 					{...player.videoProps}
 					aria-label={name}
 					// 手机上不带时间点就不画第一帧
-					src={`${url}#t=0.001`}
+					src={`${quality.src}#t=0.001`}
 					onLoadedMetadata={(event) => {
 						player.videoProps.onLoadedMetadata(event);
 						const { videoWidth, videoHeight, duration } = event.currentTarget;
@@ -292,8 +325,14 @@ export function VideoPlayer({
 							Math.abs((clientHeight * videoWidth) / videoHeight - clientWidth) > 4,
 						);
 					}}
+					// 只读到信息还不算换好，之后仍可能放不出来
+					onCanPlay={quality.settled}
+					onError={(event) => {
+						if (!quality.failed()) player.videoProps.onError(event);
+					}}
 					className="size-full object-contain"
 				/>
+				{heldFrame && <Cover frame={heldFrame} shown />}
 				<Cover
 					frame={frame}
 					poster={posterFailed ? undefined : poster}
@@ -336,15 +375,31 @@ export function VideoPlayer({
 						<span className={CHIP}>2× 播放中</span>
 					</motion.div>
 				)}
+				{quality.notice && (
+					<motion.div
+						key="notice"
+						role="status"
+						initial={{ opacity: 0, y: -6 }}
+						animate={{ opacity: 1, y: 0 }}
+						exit={{ opacity: 0, y: -6 }}
+						transition={{ duration: 0.15 }}
+						className="pointer-events-none absolute inset-x-0 top-3 flex justify-center"
+					>
+						<span className={CHIP}>{quality.notice}</span>
+					</motion.div>
+				)}
 			</AnimatePresence>
 
 			<VideoCenter
 				compact={compact}
 				show={center}
 				error={error}
-				url={url}
+				url={quality.src}
 				name={name}
-				onPlay={player.play}
+				onPlay={() => {
+					if (!state.hasStarted) quality.follow();
+					player.play();
+				}}
 				onRetry={player.retry}
 			/>
 
@@ -374,7 +429,8 @@ export function VideoPlayer({
 					compact={compact}
 					visible={visible}
 					isFullscreen={isFullscreen}
-					onTogglePlay={player.togglePlay}
+					quality={compact ? undefined : quality}
+					onTogglePlay={togglePlay}
 					onSeek={player.seek}
 					onScrubbing={(next) => {
 						setScrubbing(next);
@@ -430,7 +486,7 @@ function Cover({
 	frame?: HTMLCanvasElement;
 	poster?: string;
 	shown: boolean;
-	onError: () => void;
+	onError?: () => void;
 }) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {

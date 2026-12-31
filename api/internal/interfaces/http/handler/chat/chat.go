@@ -497,8 +497,10 @@ func (h *Handler) SendMessage(w http.ResponseWriter, r *http.Request) {
 		Content       string   `json:"content"`
 		MediaIDs      []string `json:"media_ids"`
 		SharedTweetID string   `json:"shared_tweet_id"`
-		MusicTrackID  string   `json:"music_track_id"`
-		ReplyToID     string   `json:"reply_to_id"`
+		// VideoQualities 视频有哪几档，第一档是 media_ids 里这份，其余随后补上。
+		VideoQualities []domainchat.VideoQuality `json:"video_qualities"`
+		MusicTrackID   string                    `json:"music_track_id"`
+		ReplyToID      string                    `json:"reply_to_id"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		response.RespondError(w, r, err)
@@ -528,7 +530,7 @@ func (h *Handler) SendMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	dto, err := h.svc.SendMessage(r.Context(), appchat.SendMessageInput{UserID: userID, ConversationID: conversationID, Type: domainchat.MessageType(req.Type), Content: req.Content, MediaIDs: mediaIDs, SharedTweetID: sharedTweetID, MusicTrackID: req.MusicTrackID, ReplyToID: replyToID, IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key"))})
+	dto, err := h.svc.SendMessage(r.Context(), appchat.SendMessageInput{UserID: userID, ConversationID: conversationID, Type: domainchat.MessageType(req.Type), Content: req.Content, MediaIDs: mediaIDs, VideoQualities: req.VideoQualities, SharedTweetID: sharedTweetID, MusicTrackID: req.MusicTrackID, ReplyToID: replyToID, IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key"))})
 	if err != nil {
 		response.RespondError(w, r, err)
 		return

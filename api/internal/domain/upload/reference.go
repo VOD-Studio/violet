@@ -35,6 +35,9 @@ const (
 	RefOwnerEmoji          = "emoji"
 )
 
+// RefFieldChatVideo 视频消息各档清晰度的引用字段前缀，后面接哪一档。
+const RefFieldChatVideo = "video_"
+
 // 素材引用保护级别常量（protection）。
 //
 // 四类引用均阻止删除素材；draft/published/history 在展示层额外标记对应版本态与受保护语义。

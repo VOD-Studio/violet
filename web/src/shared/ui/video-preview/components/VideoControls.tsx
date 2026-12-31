@@ -1,15 +1,29 @@
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { Maximize, Minimize, PictureInPicture2, Volume1, Volume2, VolumeX } from "lucide-react";
+import {
+	Check,
+	Maximize,
+	Minimize,
+	PictureInPicture2,
+	Volume1,
+	Volume2,
+	VolumeX,
+} from "lucide-react";
 import {
 	type ComponentProps,
 	type KeyboardEvent,
+	type ReactNode,
 	type RefObject,
-	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
-import { PLAYBACK_RATES, type VideoPlayerState } from "../types/video-preview-types";
+import type { VideoQualityControl } from "../hooks/useVideoSource";
+import {
+	PLAYBACK_RATES,
+	type VideoPlayerState,
+	type VideoSource,
+} from "../types/video-preview-types";
 import { formatTime } from "../utils/format";
 import { MediaTrack } from "./MediaTrack";
 import { VideoGlyph } from "./VideoGlyph";
@@ -21,6 +35,8 @@ export interface VideoControlsProps {
 	/** 播放中一段时间没有操作时隐藏，仍可用键盘走到。 */
 	visible: boolean;
 	isFullscreen: boolean;
+	/** 至少两档清晰度时给出按钮。 */
+	quality?: VideoQualityControl;
 	onTogglePlay: () => void;
 	onSeek: (time: number) => void;
 	/** 开始和结束拖动进度。 */
@@ -31,7 +47,7 @@ export interface VideoControlsProps {
 	onToggleFullscreen: () => void;
 	/** 浏览器支持画中画时给出。 */
 	onPictureInPicture?: () => void;
-	/** 倍速菜单开合，展开时控制条不隐藏。 */
+	/** 菜单开合，展开时控制条不隐藏。 */
 	onMenuOpen: (open: boolean) => void;
 }
 
@@ -51,26 +67,47 @@ function Tool({ className, ...props }: ComponentProps<"button"> & { "aria-label"
 
 const rateLabel = (rate: number) => `${rate}×`;
 
-function RateMenu({
-	rate,
-	onChange,
-	onOpenChange,
-}: {
-	rate: number;
-	onChange: (rate: number) => void;
+interface ToolMenuProps {
+	/** 按钮的读屏名称，要带上当前的选择。 */
+	label: string;
+	/** 菜单的名称，也是按钮的提示。 */
+	name: string;
+	text: string;
+	horizontal?: boolean;
+	className: string;
 	onOpenChange: (open: boolean) => void;
-}) {
+	children: (close: () => void) => ReactNode;
+}
+
+/** 控制条上点开一组单选项的按钮；方向键移动，Esc 和点外面收起。 */
+function ToolMenu({
+	label,
+	name,
+	text,
+	horizontal = false,
+	className,
+	onOpenChange,
+	children,
+}: ToolMenuProps) {
 	const [open, setOpen] = useState(false);
 	const rootRef = useRef<HTMLDivElement>(null);
+	const menuRef = useRef<HTMLDivElement>(null);
 	const change = (next: boolean) => {
 		setOpen(next);
 		onOpenChange(next);
 	};
 	const changeRef = useRef(change);
 	changeRef.current = change;
-	useEffect(() => {
-		if (!open) return;
-		rootRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+	useLayoutEffect(() => {
+		const menu = menuRef.current;
+		if (!open || !menu) return;
+		// 矮的窗口里放不下全部选项时，菜单里滚动
+		const player = menu.closest("[data-video-player]");
+		if (player) {
+			const room = menu.getBoundingClientRect().bottom - player.getBoundingClientRect().top;
+			if (room > 0) menu.style.maxHeight = `${room - 8}px`;
+		}
+		menu.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
 		const close = (event: PointerEvent) => {
 			if (!rootRef.current?.contains(event.target as Node)) changeRef.current(false);
 		};
@@ -81,7 +118,9 @@ function RateMenu({
 		if (!open) return;
 		event.stopPropagation();
 		const items = [
-			...(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
+			...(rootRef.current?.querySelectorAll<HTMLElement>(
+				'[role="menuitemradio"]:not(:disabled)',
+			) ?? []),
 		];
 		const index = items.indexOf(document.activeElement as HTMLElement);
 		if (event.key === "Escape") {
@@ -97,41 +136,133 @@ function RateMenu({
 	return (
 		<div ref={rootRef} role="presentation" className="relative" onKeyDown={onKeyDown}>
 			<Tool
-				aria-label={`倍速，当前 ${rateLabel(rate)}`}
-				title="倍速"
+				aria-label={label}
+				title={name}
 				aria-haspopup="menu"
 				aria-expanded={open}
-				className="px-2 text-sm font-medium tabular-nums"
+				className="px-2 text-sm font-medium whitespace-nowrap tabular-nums aria-expanded:bg-(--image-overlay-foreground)/18"
 				onClick={() => change(!open)}
 			>
-				{rateLabel(rate)}
+				{text}
 			</Tool>
 			{open && (
-				// 横着排，横向视频在手机上只有一百多像素高，竖排放不下
 				<div
+					ref={menuRef}
 					role="menu"
-					aria-label="倍速"
-					aria-orientation="horizontal"
-					className="absolute -right-9 bottom-[calc(100%+3rem)] flex rounded-full @xl:bottom-[calc(100%+0.75rem)] bg-(--image-overlay-strong) p-1"
+					aria-label={name}
+					aria-orientation={horizontal ? "horizontal" : "vertical"}
+					className={cn(
+						"absolute bottom-[calc(100%+3rem)] bg-(--image-overlay-strong) @xl:bottom-[calc(100%+0.75rem)]",
+						className,
+					)}
 				>
-					{PLAYBACK_RATES.map((option) => (
-						<button
-							key={option}
-							type="button"
-							role="menuitemradio"
-							aria-checked={option === rate}
-							onClick={() => {
-								onChange(option);
-								change(false);
-							}}
-							className="h-8 min-w-11 rounded-full px-2 text-xs tabular-nums transition-colors hover:bg-(--image-overlay-foreground)/18 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current aria-checked:bg-(--image-overlay-foreground) aria-checked:font-semibold aria-checked:text-(--image-overlay-strong)"
-						>
-							{rateLabel(option)}
-						</button>
-					))}
+					{children(() => change(false))}
 				</div>
 			)}
 		</div>
+	);
+}
+
+function RateMenu({
+	rate,
+	onChange,
+	onOpenChange,
+}: {
+	rate: number;
+	onChange: (rate: number) => void;
+	onOpenChange: (open: boolean) => void;
+}) {
+	return (
+		// 横着排，横向视频在手机上只有一百多像素高，竖排放不下
+		<ToolMenu
+			label={`倍速，当前 ${rateLabel(rate)}`}
+			name="倍速"
+			text={rateLabel(rate)}
+			horizontal
+			className="-right-9 flex rounded-full p-1"
+			onOpenChange={onOpenChange}
+		>
+			{(close) =>
+				PLAYBACK_RATES.map((option) => (
+					<button
+						key={option}
+						type="button"
+						role="menuitemradio"
+						aria-checked={option === rate}
+						onClick={() => {
+							onChange(option);
+							close();
+						}}
+						className="h-8 min-w-11 rounded-full px-2 text-xs tabular-nums transition-colors hover:bg-(--image-overlay-foreground)/18 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current aria-checked:bg-(--image-overlay-foreground) aria-checked:font-semibold aria-checked:text-(--image-overlay-strong)"
+					>
+						{rateLabel(option)}
+					</button>
+				))
+			}
+		</ToolMenu>
+	);
+}
+
+function QualityMenu({
+	quality: { options = [], current, auto, choose },
+	onOpenChange,
+}: {
+	quality: VideoQualityControl;
+	onOpenChange: (open: boolean) => void;
+}) {
+	const text = auto || !current ? "自动" : current.label;
+	return (
+		<ToolMenu
+			label={`清晰度，现在${auto && current ? `自动，${current.label}` : ` ${text}`}`}
+			name="清晰度"
+			text={text}
+			// 底色叠两层，花的画面上也看得清字
+			className="right-0 w-50 overflow-y-auto bg-linear-to-b from-(--image-overlay-strong) to-(--image-overlay-strong) overscroll-contain rounded-3xl p-2"
+			onOpenChange={onOpenChange}
+		>
+			{(close) => {
+				const item = (
+					id: string,
+					label: string,
+					detail: string | undefined,
+					checked: boolean,
+					next?: VideoSource | "auto",
+				) => (
+					<button
+						key={id}
+						type="button"
+						role="menuitemradio"
+						aria-checked={checked}
+						disabled={!next}
+						onClick={() => {
+							if (next) choose(next);
+							close();
+						}}
+						className="flex min-h-13 w-full items-center justify-between gap-2 rounded-2xl px-3.5 py-1.5 text-left transition-colors not-disabled:hover:bg-(--image-overlay-foreground)/18 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current disabled:cursor-default aria-checked:bg-(--image-overlay-foreground)/18"
+					>
+						<span className={cn("grid", !next && "opacity-65")}>
+							<span className="text-sm font-semibold">{label}</span>
+							<span className="text-xs tabular-nums opacity-75">{detail}</span>
+						</span>
+						{checked && <Check {...iconProps(18)} />}
+					</button>
+				);
+				return (
+					<>
+						{item("auto", "自动", current && `现在 ${current.label}`, auto, "auto")}
+						{options.map((source) =>
+							item(
+								source.id,
+								source.label,
+								source.url ? source.detail : "还在传",
+								!auto && source.id === current?.id,
+								source.url ? source : undefined,
+							),
+						)}
+					</>
+				);
+			}}
+		</ToolMenu>
 	);
 }
 
@@ -142,6 +273,7 @@ export function VideoControls({
 	compact,
 	visible,
 	isFullscreen,
+	quality,
 	onTogglePlay,
 	onSeek,
 	onScrubbing,
@@ -244,6 +376,9 @@ export function VideoControls({
 							onChange={onSetPlaybackRate}
 							onOpenChange={onMenuOpen}
 						/>
+						{quality?.options && (
+							<QualityMenu quality={quality} onOpenChange={onMenuOpen} />
+						)}
 						{onPictureInPicture && (
 							<Tool
 								aria-label="小窗播放"

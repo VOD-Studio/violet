@@ -1,6 +1,7 @@
 import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 import type { CardPerson, CardState } from "@violetjs/kizuna";
+import type { WatchQuality } from "../lib/video-quality";
 
 /** 会话里的一条置顶消息。 */
 export interface MessagePin {
@@ -227,6 +228,15 @@ export interface ChatMedia {
 	/** 仅文件消息返回。 */
 	name?: string;
 	emoji_size?: "emoji" | "sticker";
+	/** 视频能选的几档，从清楚到省流量，含 url 这一份；只有一档时省略。 */
+	qualities?: ChatVideoQuality[];
+}
+
+export interface ChatVideoQuality {
+	quality: WatchQuality;
+	/** 发的人还没传完时没有。 */
+	url?: string;
+	size?: number;
 }
 
 /** 按本站推文 ID 读取的当前内容；`is_deleted` 时仅保留 ID 与删除标记。 */
@@ -423,6 +433,8 @@ export interface SendMessageInput {
 	type: Exclude<MessageType, "system">;
 	content?: string;
 	media_ids?: string[];
+	/** 视频有哪几档，第一档是 media_ids 里这份，其余随后补上。 */
+	video_qualities?: WatchQuality[];
 	shared_tweet_id?: string;
 	music_track_id?: string;
 	reply_to_id?: string;
