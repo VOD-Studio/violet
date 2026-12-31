@@ -1177,6 +1177,20 @@ describe("MessageComposer 视频清晰度", () => {
 		expect(screen.getByRole("button", { name: "清晰度 720p" })).toBeTruthy();
 	});
 
+	it("超过 50 MB 的视频读完信息之前不发出，附件留着", () => {
+		renderComposer();
+		addVideo(186);
+		video.info = undefined;
+		sendDraft();
+		expect(draftFiles()).toHaveLength(1);
+
+		fireEvent.click(screen.getByRole("button", { name: "移除 demo.mp4" }));
+		addVideo(38);
+		video.info = undefined;
+		sendDraft();
+		expect(screen.queryByRole("button", { name: "移除 demo.mp4" })).toBeNull();
+	});
+
 	it("超过 50 MB 的视频也收下，压完还太大时说明原因、不能发送", () => {
 		renderComposer();
 		addVideo(186);

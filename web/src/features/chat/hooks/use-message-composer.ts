@@ -24,7 +24,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useChatMembers, useSendChatMessage } from "../api/queries";
-import { MAX_DRAFT_FILES, sortChatFiles } from "../lib/chat-file";
+import { MAX_CHAT_FILE_BYTES, MAX_DRAFT_FILES, sortChatFiles } from "../lib/chat-file";
 import { createVideoUpload, knownVideoInfo } from "../lib/compress-video";
 import {
 	DEFAULT_VIDEO_QUALITY,
@@ -227,6 +227,15 @@ export function useMessageComposer({
 		}
 		if (videos?.tooBig) {
 			toast.info("视频超过 50MB，剪短一些再发");
+			return;
+		}
+		// 超过上限的视频要读完信息才知道压完能不能发，发出去再失败就只能重选
+		const unread = files.some(
+			({ kind, task: { file } }) =>
+				kind === "video" && file.size > MAX_CHAT_FILE_BYTES && !knownVideoInfo(file),
+		);
+		if (unread) {
+			toast.info("视频还在读取，稍等一下再发");
 			return;
 		}
 		const orderedIDs = extractImageIds(content);
