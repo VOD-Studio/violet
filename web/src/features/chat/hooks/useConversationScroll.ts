@@ -9,6 +9,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { contentMentionsUser } from "../lib/conversation";
+import { glideTo, layoutTop } from "../lib/glide-scroll";
 import { useChatStreamStore } from "../model/chat-stream-store";
 import type { ChatMessage } from "../model/types";
 import { useAppearanceScrollFollow } from "./useAppearanceScrollFollow";
@@ -19,6 +20,8 @@ interface ConversationScrollOptions {
 	currentUserID: string;
 	messages: ChatMessage[];
 	historyLoaded: boolean;
+	/** 已加载的消息包含最新一条；缓存里还是旧的时为 false。 */
+	latestLoaded: boolean;
 	unreadCount: number;
 	unreadMentionCount?: number;
 	active: boolean;
@@ -40,6 +43,8 @@ export interface ConversationScrollState {
 	showScrollBottom: boolean;
 	handleScroll: () => void;
 	pauseFollow: () => void;
+	/** 让一条消息停在屏幕上原来的地方，来了新消息也不滚；返回的函数解除，原来贴底的再滚到底。 */
+	holdMessage: (element: HTMLElement) => () => void;
 	animateInIds: Set<string>;
 	/** 在该消息 ID 之后展示「以下为新消息」分隔线；"__start__" 表示在首条消息之前。 */
 	unreadDividerAfterID: string | null;
@@ -63,6 +68,9 @@ export interface ConversationScrollState {
 const RESUME_ANCHOR_GRACE_MS = 1800;
 /** 进入大积压会话时自动向前回拉未读边界的最大分页数（5 页 ≈ 250 条），避免极端积压刷爆接口。 */
 const MAX_UNREAD_BOUNDARY_PAGES = 5;
+/** 跳到一条消息时上方留出的距离，够放下未读分隔线。 */
+const FOCUS_MARGIN = 24;
+const UNREAD_MARGIN = 64;
 
 export function messageMentionsUser(message: ChatMessage, currentUserID: string): boolean {
 	if (!currentUserID || message.is_deleted || message.sender.id === currentUserID) {
@@ -82,6 +90,7 @@ export function useConversationScroll({
 	currentUserID,
 	messages,
 	historyLoaded,
+	latestLoaded,
 	unreadCount,
 	unreadMentionCount = 0,
 	active,
@@ -126,6 +135,10 @@ export function useConversationScroll({
 	const unreadBoundaryPagesRef = useRef(0);
 	/** 当前批次的未读消息已被读到底部；分隔线原地保留不跳动，后续再有新一轮未读时才迁移位置。 */
 	const dividerReadThroughRef = useRef(false);
+	/** 正在滑向某处，调用它停下。 */
+	const glidingRef = useRef<(() => void) | null>(null);
+	/** 刚进来停在第一条未读上，内容陆续撑开时也不挪走；自己一动手就解除。 */
+	const entryHoldRef = useRef<(() => void) | null>(null);
 	const latestUnreadRef = useRef(unreadCount);
 	latestUnreadRef.current = unreadCount;
 	const initialUnreadRef = useRef(unreadCount);
@@ -155,6 +168,31 @@ export function useConversationScroll({
 		});
 	}, [currentUserID]);
 
+	const leaveEntry = useCallback(() => {
+		entryHoldRef.current?.();
+		entryHoldRef.current = null;
+	}, []);
+	/** 所有跳转都从这里走，后来的接替先前的。 */
+	const moveTo = useCallback(
+		(target: () => number, smooth: boolean) => {
+			const container = scrollContainerRef.current;
+			if (!container) return;
+			leaveEntry();
+			glidingRef.current?.();
+			if (!smooth) {
+				container.scrollTop = Math.max(0, target());
+				return;
+			}
+			let ended = false;
+			const stop = glideTo(container, target, () => {
+				ended = true;
+				glidingRef.current = null;
+			});
+			if (!ended) glidingRef.current = stop;
+		},
+		[leaveEntry],
+	);
+
 	const scrollToBottom = useCallback(
 		(smooth = true, releaseUnreadBoundary = false) => {
 			const container = scrollContainerRef.current;
@@ -174,23 +212,16 @@ export function useConversationScroll({
 				dividerReadThroughRef.current = true;
 				markCurrentMentionsRead();
 			}
-			container.scrollTo({
-				top: Math.max(0, container.scrollHeight - container.clientHeight),
-				behavior:
-					smooth &&
-					!container.closest('[data-motion="reduce"]') &&
-					!window.matchMedia("(prefers-reduced-motion: reduce)").matches
-						? "smooth"
-						: "auto",
-			});
+			moveTo(() => container.scrollHeight - container.clientHeight, smooth);
 		},
-		[markCurrentMentionsRead],
+		[markCurrentMentionsRead, moveTo],
 	);
 
-	useAppearanceScrollFollow({
+	const { hold, heldRef } = useAppearanceScrollFollow({
 		scrollRef: scrollContainerRef,
 		followLatestRef,
 		prependAnchorRef: prependScrollAnchorRef,
+		glidingRef,
 		messageRefs,
 		messages,
 		conversationID,
@@ -201,6 +232,8 @@ export function useConversationScroll({
 		if (!conversationID) {
 			return;
 		}
+		glidingRef.current?.();
+		leaveEntry();
 		followLatestRef.current = true;
 		lastScrollPositionRef.current = { top: 0, height: 0 };
 		setPendingFocusID(null);
@@ -223,7 +256,7 @@ export function useConversationScroll({
 			window.clearTimeout(resumeGraceTimerRef.current);
 			resumeGraceTimerRef.current = null;
 		}
-	}, [conversationID]);
+	}, [conversationID, leaveEntry]);
 
 	// 监听标签页切换：离开当前标签页时记住最后看到的消息 ID，切回前到达的新消息绝不自动滚到底部。
 	useEffect(() => {
@@ -290,6 +323,32 @@ export function useConversationScroll({
 		}
 	}, [streamStatus, unseenNewCount]);
 
+	/** 刚进来：直接出现在第一条未读处，不从别处滚过来。 */
+	const enterAt = useCallback(
+		(target: HTMLElement) => {
+			const container = scrollContainerRef.current;
+			if (!container) return;
+			moveTo(() => layoutTop(target, container) - UNREAD_MARGIN, false);
+			entryHoldRef.current = hold(target);
+		},
+		[hold, moveTo],
+	);
+	useEffect(() => {
+		// 滑块在视口旁边，拖它也算自己动手
+		const container = scrollContainerRef.current?.parentElement;
+		if (!container) return;
+		const types = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+		for (const type of types) {
+			container.addEventListener(type, leaveEntry, { capture: true, passive: true });
+		}
+		return () => {
+			for (const type of types) {
+				container.removeEventListener(type, leaveEntry, { capture: true });
+			}
+			glidingRef.current?.();
+		};
+	}, [leaveEntry]);
+
 	// 检测会话首次加载的未读边界，以及运行期间新到达消息（尤其是后台标签页期间）
 	useLayoutEffect(() => {
 		const tailChanged = tailIDRef.current !== lastMessage?.id;
@@ -302,6 +361,11 @@ export function useConversationScroll({
 
 		if (initializedConvRef.current !== conversationID || awaitingUnreadBoundary) {
 			const firstInit = initializedConvRef.current !== conversationID;
+			// 缓存里还没有那几条未读，从旧的末条往回数会数到很早以前；先停在底部等新的到
+			if (firstInit && !latestLoaded && initialUnreadRef.current > 0) {
+				scrollToBottom(false);
+				return;
+			}
 			initializedConvRef.current = conversationID;
 			if (firstInit) {
 				knownMessageIDsRef.current = new Set(realMessages.map((item) => item.id));
@@ -356,7 +420,12 @@ export function useConversationScroll({
 					if (initialUnread > 3) {
 						followLatestRef.current = false;
 						setUnseenNewCount(initialUnread);
-						setPendingFocusID(realMessages[firstUnreadIndex].id);
+						const first = realMessages[firstUnreadIndex].id;
+						const target = messageRefs.current[first];
+						if (target) {
+							enterAt(target);
+							setHighlightedID(first);
+						} else setPendingFocusID(first);
 						return;
 					}
 				}
@@ -406,6 +475,7 @@ export function useConversationScroll({
 			tailChanged &&
 			lastMessage?.id &&
 			followLatestRef.current &&
+			!heldRef.current &&
 			document.visibilityState === "visible"
 		) {
 			scrollToBottom(false);
@@ -414,7 +484,10 @@ export function useConversationScroll({
 		awaitingUnreadBoundary,
 		conversationID,
 		currentUserID,
+		enterAt,
 		hasNextPage,
+		heldRef,
+		latestLoaded,
 		lastMessage?.id,
 		messages,
 		scrollToBottom,
@@ -436,16 +509,24 @@ export function useConversationScroll({
 	}, [awaitingUnreadBoundary, fetchNextPage, hasNextPage, isFetchingNextPage]);
 
 	useEffect(() => {
-		if (lastMessage?.id && lastMessage.sender.id === currentUserID) {
-			scrollToBottom(false);
-		}
-	}, [lastMessage?.id, lastMessage?.sender.id, currentUserID, scrollToBottom]);
+		if (!lastMessage?.id || lastMessage.sender.id !== currentUserID) return;
+		leaveEntry();
+		if (!heldRef.current) scrollToBottom(false);
+	}, [
+		lastMessage?.id,
+		lastMessage?.sender.id,
+		currentUserID,
+		scrollToBottom,
+		heldRef,
+		leaveEntry,
+	]);
 
 	useChatReadWatermark({
 		conversationID,
 		messages,
 		unreadCount,
-		active: active && !awaitingUnreadBoundary,
+		// 旧的末条先不标已读：提交会取消正在进行的刷新，新消息就到不了
+		active: active && latestLoaded && !awaitingUnreadBoundary,
 		showDetails,
 		scrollContainerRef,
 		messageRefs,
@@ -459,22 +540,15 @@ export function useConversationScroll({
 		if (target) {
 			const container = scrollContainerRef.current;
 			if (container) {
-				const box = target.getBoundingClientRect();
-				const offset = box.top - container.getBoundingClientRect().top;
-				// 比屏幕还长的消息从头看起
-				const above =
-					jumpingTo.current === pendingFocusID
-						? Math.max(24, (container.clientHeight - box.height) / 2)
-						: 24;
+				const centered = jumpingTo.current === pendingFocusID;
 				jumpingTo.current = null;
-				container.scrollTo({
-					top: Math.max(0, container.scrollTop + offset - above),
-					behavior:
-						container.closest('[data-motion="reduce"]') ||
-						window.matchMedia("(prefers-reduced-motion: reduce)").matches
-							? "auto"
-							: "smooth",
-				});
+				moveTo(() => {
+					// 比屏幕还长的消息从头看起
+					const above = centered
+						? Math.max(FOCUS_MARGIN, (container.clientHeight - target.offsetHeight) / 2)
+						: FOCUS_MARGIN;
+					return layoutTop(target, container) - above;
+				}, true);
 			}
 			setHighlightedID(pendingFocusID);
 			setPendingFocusID(null);
@@ -488,7 +562,7 @@ export function useConversationScroll({
 			toast.info("原消息不可用");
 			setPendingFocusID(null);
 		}
-	}, [fetchNextPage, hasNextPage, isFetchingNextPage, pendingFocusID]);
+	}, [fetchNextPage, hasNextPage, isFetchingNextPage, moveTo, pendingFocusID]);
 
 	useEffect(() => {
 		if (!highlightedID) {
@@ -549,6 +623,7 @@ export function useConversationScroll({
 				markCurrentMentionsRead();
 			}
 		} else if (
+			!glidingRef.current &&
 			scrollHeight === lastScrollPositionRef.current.height &&
 			scrollTop < lastScrollPositionRef.current.top - 2
 		) {
@@ -562,6 +637,20 @@ export function useConversationScroll({
 	const pauseFollow = useCallback(() => {
 		followLatestRef.current = false;
 	}, []);
+
+	const holdMessage = useCallback(
+		(element: HTMLElement) => {
+			const release = hold(element);
+			return () => {
+				release();
+				const container = scrollContainerRef.current;
+				if (!container || !followLatestRef.current || heldRef.current) return;
+				const { scrollTop, scrollHeight, clientHeight } = container;
+				if (scrollHeight - scrollTop - clientHeight > 2) scrollToBottom(true);
+			};
+		},
+		[hold, heldRef, scrollToBottom],
+	);
 
 	useEffect(() => {
 		const container = scrollContainerRef.current;
@@ -734,10 +823,20 @@ export function useConversationScroll({
 		setPendingFocusID(firstUnreadID);
 	}, [firstUnreadID]);
 
-	// 底部向下按钮始终滚到底部，不再出现「点向下按钮反而往上跳，再冒出一个回到底部」的分裂交互。
+	// 第一条未读还在下面时先停在那里，再点才到底；已经看到或在上面就直接到底，向下的按钮不会往上跳。
 	const jumpToUnreadOrBottom = useCallback(() => {
+		const container = scrollContainerRef.current;
+		const target = firstUnreadID ? messageRefs.current[firstUnreadID] : null;
+		if (container && target) {
+			const top = () => layoutTop(target, container) - UNREAD_MARGIN;
+			const { scrollTop, scrollHeight, clientHeight } = container;
+			if (top() > scrollTop + 2 && top() < scrollHeight - clientHeight - 2) {
+				moveTo(top, true);
+				return;
+			}
+		}
 		scrollToBottom(true, true);
-	}, [scrollToBottom]);
+	}, [firstUnreadID, moveTo, scrollToBottom]);
 
 	return {
 		scrollContainerRef,
@@ -750,6 +849,7 @@ export function useConversationScroll({
 		showScrollBottom,
 		handleScroll,
 		pauseFollow,
+		holdMessage,
 		animateInIds,
 		unreadDividerAfterID,
 		unseenNewCount,

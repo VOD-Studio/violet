@@ -217,6 +217,9 @@ export function ConversationPanel({
 		currentUserID,
 		messages,
 		historyLoaded: messagePages !== undefined,
+		latestLoaded:
+			!messagesFetching ||
+			serverMessages.some(({ id }) => id === conversation.last_message?.id),
 		unreadCount: conversation.unread_count,
 		unreadMentionCount: conversation.unread_mention_count,
 		// 被移出后读到哪儿不再有人记

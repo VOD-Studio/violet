@@ -1,4 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test";
+import { chatPeer, prepareChat } from "./chat-harness";
 import { prepareMessageDisplay } from "./chat-message-display-fixture";
 
 const bottomDistance = (list: Locator) =>
@@ -175,3 +176,76 @@ for (const width of [1440, 390]) {
 		});
 	});
 }
+
+/** 一批未读，中间夹着没写尺寸的图片：加载完才撑开。 */
+const unread = Array.from({ length: 24 }, (_, index) => ({
+	id: `u${index}`,
+	conversation_id: "c1",
+	sender: chatPeer,
+	type: index % 4 === 1 ? "image" : "text",
+	content: index % 4 === 1 ? "" : `未读 ${index}：${"这一条长一点。".repeat(8)}`,
+	media:
+		index % 4 === 1
+			? [
+					{
+						id: `f${index}`,
+						url: `/uploads/${index}.svg`,
+						mime_type: "image/svg+xml",
+						size: 1,
+					},
+				]
+			: undefined,
+	reactions: [],
+	is_deleted: false,
+	created_at: new Date(Date.UTC(2026, 10, 16, 9, 0, index)).toISOString(),
+}));
+
+test("进入未读多的会话直接停在第一条未读，图片撑开后也不挪走", async ({ page }) => {
+	let release = () => {};
+	const image = {
+		contentType: "image/svg+xml",
+		body: Buffer.from(
+			'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="teal"/></svg>',
+		),
+		ready: new Promise<void>((resolve) => {
+			release = resolve;
+		}),
+	};
+	await prepareChat(page, {
+		newer: unread,
+		unread: unread.length,
+		files: Object.fromEntries(unread.map((_, index) => [`/uploads/${index}.svg`, image])),
+	});
+	const list = page.getByTestId("chat-message-list");
+	const divider = page.locator("[data-chat-unread-divider]");
+	const fromTop = async () => {
+		const [box, frame] = await Promise.all([divider.boundingBox(), list.boundingBox()]);
+		return Math.abs((box?.y ?? Number.NaN) - (frame?.y ?? 0) - 24);
+	};
+	await expect.poll(fromTop).toBeLessThan(24);
+	const height = () => list.evaluate((element) => element.scrollHeight);
+	const before = await height();
+	release();
+	// 屏幕外的图片等看到才加载，撑高了就算数
+	await expect.poll(height).toBeGreaterThan(before + 100);
+	await settled(list);
+	expect(await fromTop()).toBeLessThan(24);
+});
+
+test("离底部再远，点一下也只滑最后一屏", async ({ page }) => {
+	await prepareMessageDisplay(page, { withHistory: true });
+	const list = page.getByTestId("chat-message-list");
+	await expect.poll(() => bottomDistance(list)).toBeLessThanOrEqual(2);
+	await list.hover();
+	await page.mouse.wheel(0, -20_000);
+	await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(0);
+	const button = page.getByRole("button", { name: "回到底部", exact: true });
+	await button.click();
+	const farthest = await list.evaluate(
+		(element) =>
+			(element.scrollHeight - element.scrollTop - element.clientHeight) /
+			element.clientHeight,
+	);
+	expect(farthest).toBeLessThanOrEqual(1);
+	await expect.poll(() => bottomDistance(list)).toBeLessThanOrEqual(2);
+});
