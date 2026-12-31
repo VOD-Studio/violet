@@ -7,6 +7,20 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.6](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.5...v3.0.0-beta.6) (2026-12-31)
+
+
+### 新增
+
+* **chat:** 看视频可以换清晰度 ([51f3d2e](https://github.com/VOD-Studio/violet/commit/51f3d2ec695270ac9551fa8b04a4648550b9d7ca))
+
+
+### 修复
+
+* **chat:** 同时补同一档清晰度时保留抢先的文件 ([ddf5d57](https://github.com/VOD-Studio/violet/commit/ddf5d575515b995b01a4a5fb116031b3e8284fb5))
+* **chat:** 视频清晰度的迁移改用 221 ([9d0e9c2](https://github.com/VOD-Studio/violet/commit/9d0e9c261b58cb563ee0af712cfdfecae5d08d3f))
+* **mofubot:** 登记视频清晰度接口不开放给灵伴 ([8f36a88](https://github.com/VOD-Studio/violet/commit/8f36a88b84724d1ff595582f5f8dac686fe9e638))
+
 ## [3.0.0-beta.5](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.4...v3.0.0-beta.5) (2026-12-31)
 
 
