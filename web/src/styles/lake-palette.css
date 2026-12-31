@@ -129,6 +129,8 @@
 	--lake-film-line: #ffffffd9;
 	--lake-film-hover: #ffffff9e;
 	--lake-film-field: #ffffffd1;
+	/* 直接放在水面上的次要按钮 */
+	--lake-float: color-mix(in oklab, var(--lake-bubble) 72%, transparent);
 }
 
 .dark .site-lake {

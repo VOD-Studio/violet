@@ -1,5 +1,4 @@
 /* 聊天的「湖面」配色，与别的页面共用的部分在 styles/lake-palette.css。挂到 body 的弹层要自己带上 .chat-lake。 */
-@import "../../../../styles/lake-palette.css";
 
 /* 外观设置的弹层不在 .chat-lake 里，背景小样也要拿到底色。 */
 .chat-lake,
@@ -86,7 +85,8 @@
 
 /* 湖面由画布画出来；画布还没好或用不了时垫一张静止的水线。 */
 .chat-lake-scene-lake {
-	background-image: url("../../../../styles/bg-lake-light.svg"), linear-gradient(#daedf3, #bcdce8);
+	background-image:
+		url("../../../../styles/bg-lake-light.svg"), linear-gradient(#daedf3, #bcdce8);
 	background-position:
 		0 100%,
 		0 0;

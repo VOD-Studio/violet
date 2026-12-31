@@ -218,7 +218,7 @@ export function createWaterStage(): WaterStage {
 			canvas?.remove();
 			const element = document.createElement("canvas");
 			element.style.cssText =
-				"position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden";
+				"position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .4s ease-out";
 			element.setAttribute("aria-hidden", "true");
 			element.addEventListener("webglcontextlost", (event) => {
 				event.preventDefault();
@@ -290,6 +290,7 @@ export function createWaterStage(): WaterStage {
 					}
 				}
 				canvas.style.visibility = "";
+				canvas.style.opacity = "1";
 			},
 		};
 
