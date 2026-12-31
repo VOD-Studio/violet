@@ -13,11 +13,13 @@ import {
 } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { VideoSnapshot } from "../types/video-preview-types";
+import type { VideoSnapshot, VideoSource } from "../types/video-preview-types";
 import { VideoPlayer } from "./VideoPlayer";
 
 export interface VideoLightboxItem {
 	url: string;
+	/** 能选的清晰度，见 VideoPlayer。 */
+	sources?: readonly VideoSource[];
 	name?: string;
 	poster?: string;
 	width?: number;
@@ -148,7 +150,7 @@ function LightboxDialog({
 					aria-describedby={undefined}
 					inert={!isPresent}
 					onEscapeKeyDown={(event) => {
-						// 倍速菜单开着时先收菜单
+						// 菜单开着时先收菜单
 						if (stageRef.current?.querySelector('[aria-expanded="true"]'))
 							event.preventDefault();
 					}}
@@ -193,6 +195,7 @@ function LightboxDialog({
 							bare
 							className="size-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-0"
 							url={video.url}
+							sources={video.sources}
 							name={video.name}
 							poster={video.poster}
 							frame={snapshot?.frame}

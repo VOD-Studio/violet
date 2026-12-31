@@ -6,4 +6,5 @@ export type {
 	VideoPlayerProps,
 	VideoPreviewProps,
 	VideoSnapshot,
+	VideoSource,
 } from "./types/video-preview-types";

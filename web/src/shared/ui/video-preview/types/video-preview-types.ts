@@ -37,8 +37,24 @@ export interface VideoSnapshot {
 	resume: (time: number, playing: boolean) => void;
 }
 
+/** 同一个视频的一档清晰度。 */
+export interface VideoSource {
+	id: string;
+	label: string;
+	/** 画面短边的像素。 */
+	side: number;
+	/** 放得顺需要的码率，比特每秒；本机文件为 0。 */
+	bitrate: number;
+	/** 还没传完时没有。 */
+	url?: string;
+	/** 菜单里名称下面的一行，例如大小。 */
+	detail?: string;
+}
+
 export interface VideoPlayerProps {
 	url: string;
+	/** 能选的清晰度，从清楚到省流量，含 url 这一份；大窗口里至少两档时可以换。 */
+	sources?: readonly VideoSource[];
 	/** 用于读屏名称和下载文件名。 */
 	name?: string;
 	/** 没播放时盖在上面的封面，缺省时显示第一帧。 */
