@@ -11,6 +11,7 @@ import (
 
 	"violet-api/config"
 	chathttp "violet-api/internal/interfaces/http/handler/chat"
+	diaryhttp "violet-api/internal/interfaces/http/handler/diary"
 	drawpresethttp "violet-api/internal/interfaces/http/handler/drawpreset"
 	moderationhttp "violet-api/internal/interfaces/http/handler/moderation"
 	mofubothttp "violet-api/internal/interfaces/http/handler/mofubot"
@@ -66,6 +67,7 @@ func fullRouterDeps() *Deps {
 		PresenceIngest:         &presencehttp.IngestHandler{},
 		Moderation:             &moderationhttp.Handler{},
 		DrawPreset:             &drawpresethttp.Handler{},
+		Diary:                  &diaryhttp.Handler{},
 		MofuBot:                &mofubothttp.Handler{},
 		MofuBotAdmin:           &mofubothttp.AdminHandler{},
 	}

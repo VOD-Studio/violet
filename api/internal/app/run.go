@@ -192,6 +192,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		Series:                 c.Series.SeriesHandler,
 		Gallery:                c.Gallery.Handler,
 		Note:                   c.Note.Handler,
+		Diary:                  c.Diary.Handler,
 		Journal:                c.Journal.Handler,
 		Publication:            c.Publication.Handler,
 		Persona:                c.Persona.Handler,

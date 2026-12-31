@@ -109,6 +109,8 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 
 		// 笔记（前台公开：知识笔记流 + 详情）
 		registerNotePublicRoutes(v1, d)
+		// 莫芙日记（前台公开：MofuBot 专属每日日记流 + 详情）
+		registerDiaryPublicRoutes(v1, d)
 		v1.With(d.cachePublic()).Get("/journal", d.Journal.Browse)
 		v1.With(d.cachePublic()).Get("/journal/growth", d.Journal.Growth)
 		v1.Get("/journal/progress/{projectId}/{day}", d.Journal.GetDay)
@@ -213,6 +215,16 @@ func registerNotePublicRoutes(v1 chi.Router, d *Deps) {
 	v1.Route("/notes", func(r chi.Router) {
 		r.With(d.cachePublic()).Get("/", noteH.BrowsePublished)
 		r.With(d.cachePublic()).Get("/{id}", noteH.GetPublished)
+	})
+}
+
+func registerDiaryPublicRoutes(v1 chi.Router, d *Deps) {
+	if d.Diary == nil {
+		return
+	}
+	v1.Route("/diaries", func(r chi.Router) {
+		r.With(d.cachePublic()).Get("/", d.Diary.ListPublic)
+		r.With(d.cachePublic()).Get("/{id}", d.Diary.GetPublic)
 	})
 }
 func registerPersonaPublicRoute(v1 chi.Router, d *Deps) {

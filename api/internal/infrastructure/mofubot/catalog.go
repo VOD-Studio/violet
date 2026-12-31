@@ -256,9 +256,17 @@ func resolve(schema map[string]any, schemas map[string]map[string]any, stack []s
 func ownFunctions() []domain.Function {
 	return []domain.Function{
 		{
-			Name: app.PublishTweet, Title: "发自己的推文", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"动态", "日记", "推文"},
-			Description: "用你自己的账号发一条推文，所有人可见。支持 #话题，按 Twitter/X 标准计字（标准短推 280 权重字符，长推最多 25000，URL 固定 23，表情 2）。你画好的图片会自动附上，最多 4 张。",
+			Name: app.PublishTweet, Title: "发自己的推文", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"动态", "推文"},
+			Description: "用你自己的账号发一条推文，所有人可见，适合白天的即时想法和碎碎念。支持 #话题，按 Twitter/X 标准计字（标准短推 280 权重字符，长推最多 25000，URL 固定 23，表情 2）。你画好的图片会自动附上，最多 4 张。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"content":{"type":"string"}},"required":["content"]}`),
+		},
+		{
+			Name: app.PublishDiary, Title: "写自己的日记", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"日记"},
+			Description: "用你自己的账号写一篇莫芙日记并发布到 /diary，所有人可见，适合每天回顾与总结。正文使用 Markdown；可选填标题、心情标签和日期（YYYY-MM-DD，默认站点当日）。你画好的图片会自动附上，最多 4 张。",
+			Parameters: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string","maxLength":120,"description":"可选，日记标题"},` +
+				`"content":{"type":"string","description":"日记正文，支持 Markdown"},` +
+				`"mood":{"type":"string","maxLength":40,"description":"可选，当天心情，如开心、平静、有点困"},` +
+				`"diary_date":{"type":"string","description":"可选，日期 YYYY-MM-DD，留空自动取今天"}},"required":["content"]}`),
 		},
 		{
 			Name: app.PublishPost, Title: "发自己的文章", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"文章", "博客", "连载"},
@@ -292,7 +300,7 @@ func pageFunctions() []domain.Function {
 	return []domain.Function{
 		{
 			Name: "open_page", Title: "打开页面", Group: "页面", Access: domain.AccessPage,
-			Description: "在当前标签页打开站内页面。path 以 / 开头，优先使用内容的 url。常用页面：/ 首页，/blog 文章，/journal 手记，/tweets 推文，/galleries 图集，" +
+			Description: "在当前标签页打开站内页面。path 以 / 开头，优先使用内容的 url。常用页面：/ 首页，/blog 文章，/notes 笔记，/diary 莫芙日记，/tweets 推文，/galleries 图集，" +
 				"/projects 项目，/blog/series 系列，/friends 友链，/chat 聊天，/draw 抽签，/about 关于，/settings 个人设置，/admin 后台。",
 			Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`),
 		},

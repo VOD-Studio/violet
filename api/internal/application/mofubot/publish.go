@@ -10,11 +10,13 @@ import (
 	"github.com/rs/zerolog/log"
 
 	appchat "violet-api/internal/application/chat"
+	appdiary "violet-api/internal/application/diary"
 	appmedia "violet-api/internal/application/media"
 	apppost "violet-api/internal/application/post"
 	appseries "violet-api/internal/application/series"
 	apptweet "violet-api/internal/application/tweet"
 	domainchat "violet-api/internal/domain/chat"
+	domaindiary "violet-api/internal/domain/diary"
 	domainpost "violet-api/internal/domain/post"
 	domainseries "violet-api/internal/domain/series"
 	"violet-api/internal/domain/shared"
@@ -25,6 +27,7 @@ import (
 // 以 MofuBot 自己的账号发布与管理内容的功能名称。
 const (
 	PublishTweet        = "publish_own_tweet"
+	PublishDiary        = "publish_own_diary"
 	PublishPost         = "publish_own_post"
 	CreateSeries        = "create_own_series"
 	ListSeries          = "list_own_series"
@@ -68,6 +71,8 @@ func (r *Rooms) publish(ctx context.Context, call Call) Result {
 	}
 	images := call.Images[:min(len(call.Images), domaintweet.MaxImages)]
 	switch call.Function {
+	case PublishDiary:
+		return r.publishDiary(ctx, bot, call.Arguments, images[:min(len(images), domaindiary.MaxImages)])
 	case ListSeries:
 		return r.listOwnSeries(ctx, bot)
 	case CreateSeries:
@@ -100,6 +105,43 @@ func (r *Rooms) publish(ctx context.Context, call Call) Result {
 		}, strings.TrimSpace(in.SeriesID), images)
 	}
 	return failure("unknown_function", "网站没有开放该功能")
+}
+
+func (r *Rooms) publishDiary(ctx context.Context, bot *domainchat.Bot, raw json.RawMessage, images []string) Result {
+	if r.Diaries == nil {
+		return failure("unavailable", "网站未启用莫芙日记能力")
+	}
+	var in struct {
+		Title     string `json:"title"`
+		Content   string `json:"content"`
+		Mood      string `json:"mood"`
+		DiaryDate string `json:"diary_date"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return failure("invalid_arguments", "参数格式不正确")
+	}
+	in.Content = strings.TrimSpace(in.Content)
+	if in.Content == "" {
+		return failure("invalid_arguments", "日记正文不能为空")
+	}
+	urls, err := r.saveAll(ctx, bot, images, func(ctx context.Context, file appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error) {
+		return r.Media.SavePostImage(ctx, appmedia.SavePostImageInput{OwnerID: file.OwnerID, OriginalName: file.OriginalName, Data: file.Data})
+	})
+	if err != nil {
+		return publishFailure(err)
+	}
+	created, err := r.Diaries.Create(ctx, appdiary.CreateInput{
+		AuthorID:  bot.UserID().String(),
+		DiaryDate: strings.TrimSpace(in.DiaryDate),
+		Title:     strings.TrimSpace(in.Title),
+		ContentMD: in.Content,
+		Mood:      strings.TrimSpace(in.Mood),
+		Images:    urls,
+	})
+	if err != nil {
+		return publishFailure(err)
+	}
+	return published(created.ID, "/diary/"+created.ID)
 }
 
 func (r *Rooms) publishTweet(ctx context.Context, bot *domainchat.Bot, callID, content string, images []string) Result {

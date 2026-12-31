@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appchat "violet-api/internal/application/chat"
+	appdiary "violet-api/internal/application/diary"
 	appseries "violet-api/internal/application/series"
 	domainchat "violet-api/internal/domain/chat"
 	domain "violet-api/internal/domain/mofubot"
@@ -191,3 +192,45 @@ func TestOwnSeriesLifecycle(t *testing.T) {
 	require.Equal(t, "ok", attached.Status)
 	assert.Equal(t, []string{"p1", "p2"}, fakeSeries.attached[seriesID])
 }
+
+type fakeRoomDiaries struct {
+	created []appdiary.CreateInput
+}
+
+func (f *fakeRoomDiaries) Create(_ context.Context, in appdiary.CreateInput) (appdiary.DiaryDTO, error) {
+	f.created = append(f.created, in)
+	return appdiary.DiaryDTO{ID: "d1", DiaryDate: in.DiaryDate, Title: in.Title, Mood: in.Mood, Images: in.Images}, nil
+}
+
+func TestPublishOwnDiary(t *testing.T) {
+	rooms, site, bot, _ := roomSetup(t)
+	fakeDiaries := &fakeRoomDiaries{}
+	rooms.Diaries = fakeDiaries
+
+	catalog := []domain.Function{{Name: PublishDiary, Access: domain.AccessOwn}}
+	service := NewService(Config{Secret: []byte("secret")}, bot, nil, nil, catalog).WithRooms(rooms)
+	raw, _ := json.Marshal(map[string]any{
+		"title":      "雨天记事",
+		"content":    "今天听着雨声整理了大家的对话。",
+		"mood":       "平静",
+		"diary_date": "2026-12-31",
+	})
+	img := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("pic"))
+	res := service.Execute(t.Context(), Call{
+		ID:        "call_diary",
+		Function:  PublishDiary,
+		Arguments: raw,
+		Own:       true,
+		Images:    []string{img},
+		ExpiresAt: time.Now().Add(time.Minute),
+	})
+	require.Equal(t, "ok", res.Status)
+	assert.JSONEq(t, `{"id":"d1","url":"/diary/d1"}`, string(res.Content))
+	require.Len(t, fakeDiaries.created, 1)
+	assert.Equal(t, site.bot.UserID().String(), fakeDiaries.created[0].AuthorID)
+	assert.Equal(t, "雨天记事", fakeDiaries.created[0].Title)
+	assert.Equal(t, "平静", fakeDiaries.created[0].Mood)
+	assert.Equal(t, "2026-12-31", fakeDiaries.created[0].DiaryDate)
+	assert.Equal(t, []string{"/uploads/post-pic"}, fakeDiaries.created[0].Images)
+}
+

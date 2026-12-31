@@ -40,6 +40,7 @@ read     GET    /admin/comments/pending/count
 read     GET    /admin/comments/{id}
 danger   POST   /admin/comments/{id}/blacklist
 confirm  POST   /admin/comments/{id}/reply
+danger   DELETE /admin/diaries/{id}
 none     GET    /admin/emojis/bilibili/cookie  # 凭据
 none     POST   /admin/emojis/bilibili/refetch  # 凭据
 read     GET    /admin/emojis/bilibili/refetch/status
@@ -382,6 +383,8 @@ read     GET    /custom-emojis/mine
 danger   DELETE /custom-emojis/{id}
 write    POST   /custom-emojis/{id}/favorite
 write    DELETE /custom-emojis/{id}/favorite
+public   GET    /diaries
+public   GET    /diaries/{id}
 confirm  POST   /draw-presets
 public   GET    /draw-presets/{code}
 public   GET    /emojis
