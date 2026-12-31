@@ -1,8 +1,8 @@
 import { type SpringOptions, springSet, springStop, springTo } from "@shared/lib/spring";
+import { dropPath, linkPath } from "@shared/lib/water/water-path";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ChatUser } from "../../model/types";
 import { ChatAvatar } from "../ChatAvatar";
-import { dropPath, linkPath } from "../lake/bubble-path";
 
 const RADIUS = 27;
 /** 相邻两滴的圆心最多隔这么远，人多时收紧。 */

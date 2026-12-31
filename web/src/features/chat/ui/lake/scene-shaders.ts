@@ -2,7 +2,7 @@
  * 落墨、水底的光和水珠的着色器：都是铺满画面的一张图，按时间慢慢挪动取样的位置。
  * `cover` 是背景图铺满后的左、上、宽、高，与静止图的摆放一致，换上来看不出接缝。
  */
-import { MAX_RIPPLES, UNIFORMS } from "./lake-shaders";
+import { MAX_RIPPLES, UNIFORMS } from "@shared/lib/water/lake-shaders";
 
 export const SCENE_VERTEX = "attribute vec4 a;void main(){gl_Position=vec4(a.xy,0.,1.);}";
 

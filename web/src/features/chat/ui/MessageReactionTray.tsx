@@ -1,10 +1,10 @@
 import { type SpringOptions, springSet, springStop, springTo } from "@shared/lib/spring";
+import { dropPath, linkPath } from "@shared/lib/water/water-path";
 import type { EmojiPickerItem } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 import { usePresence } from "motion/react";
 import { type Ref, useLayoutEffect, useRef } from "react";
-import { dropPath, linkPath } from "./lake/bubble-path";
 
 /** 相邻两个表情的圆心最多隔这么远，像素；窄屏按可用宽度收紧。 */
 const GAP = 43;

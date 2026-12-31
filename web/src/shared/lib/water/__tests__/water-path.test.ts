@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { budNeckPath, neckPath } from "../bubble-path";
+import { budNeckPath, columnPath, neckPath } from "../water-path";
 
 const box = (y: number, width: number) => ({ x: 0, y, width, height: 40 });
 
@@ -43,4 +43,11 @@ it("胶囊伸出短气泡时，接缝的端点仍落在气泡上", () => {
 
 it("完全在气泡外面的胶囊没有接缝", () => {
 	expect(budNeckPath(box(0, 44), corners, pill(75), 6)).toBe("");
+});
+
+it("挨着的几块连成一整块，隔开的各画各的", () => {
+	const row = (y: number) => ({ ...box(y, 200), radius: 20 });
+	const parts = (path: string) => path.match(/M/g)?.length;
+	expect(parts(columnPath([row(0), row(43), row(86)], [2, 2]))).toBe(5);
+	expect(parts(columnPath([row(0), row(80)], [2, 2]))).toBe(2);
 });
