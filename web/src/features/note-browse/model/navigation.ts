@@ -66,10 +66,21 @@ export function notebookUrl(id: string): string {
 /** 兼容别名：指向新的 /notes/{id} 地址。 */
 export const journalNoteUrl = noteUrl;
 
-/** 将历史 /journal 与 /journal/$id 301 重定向到新的 /notes 路由，保留查询与锚点。 */
-export function legacyJournalRedirect(href: string, id?: string) {
-	const suffixStart = href.search(/[?#]/);
-	const suffix = suffixStart === -1 ? "" : href.slice(suffixStart);
+/** 解析历史 /journal 与 /journal/$id 的重定向目标；旧仓库进展筛选映射至项目页。 */
+export function resolveLegacyJournalTarget(href: string, id?: string): string {
+	const url = new URL(href, "https://violet.invalid");
+	if (id === undefined && url.searchParams.get("type")?.trim() === "progress") {
+		return `/projects?status=progress${url.hash}`;
+	}
 	const path = id === undefined ? "/notes" : `/notes/${encodeURIComponent(id)}`;
-	return redirect({ href: `${path}${suffix}`, statusCode: 301, reloadDocument: true });
+	return `${path}${url.search}${url.hash}`;
+}
+
+/** 将历史 /journal 与 /journal/$id 301 重定向到新路径，保留查询与锚点。 */
+export function legacyJournalRedirect(href: string, id?: string) {
+	return redirect({
+		href: resolveLegacyJournalTarget(href, id),
+		statusCode: 301,
+		reloadDocument: true,
+	});
 }
