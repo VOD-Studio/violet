@@ -110,7 +110,6 @@ func weightedPlainText(text string) int {
 				tagCount++
 				continue
 			}
-			inTagSeq = false
 		}
 		// 仅当 ZWJ 连接两个 Emoji 组成复合序列时合并，防止普通文本插入 U+200D 绕过权重上限。
 		if r == 0x200D && prevEmoji && i+1 < len(runes) && isEmojiComponent(runes[i+1]) {
