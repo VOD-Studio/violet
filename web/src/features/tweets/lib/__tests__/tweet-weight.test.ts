@@ -17,6 +17,10 @@ describe("countTweetWeight", () => {
 		expect(countTweetWeight(`https://example.com/${"a".repeat(200)}?q=1`)).toBe(23);
 		expect(countTweetWeight("哈哈 [大笑:550e8400-e29b-41d4-a716-446655440000]!")).toBe(8);
 		expect(countTweetWeight("👨‍👩‍👧‍👦")).toBe(2);
+		expect(countTweetWeight("👩🏽‍⚕️")).toBe(2);
+		expect(countTweetWeight("a\u200db")).toBe(3);
+		expect(countTweetWeight("中\u200d文")).toBe(5);
+		expect(countTweetWeight("😀\u200da")).toBe(4);
 		expect(countTweetWeight("👍🏽")).toBe(2);
 		expect(countTweetWeight("🇯🇵")).toBe(2);
 		expect(countTweetWeight("❤️")).toBe(2);

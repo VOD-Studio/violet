@@ -87,10 +87,16 @@ function weightedChunk(chunk: string): number {
 function weightedPlainText(text: string): number {
 	const codePoints = Array.from(text, (ch) => ch.codePointAt(0) ?? 0);
 	let total = 0;
+	let prevEmoji = false;
 	for (let i = 0; i < codePoints.length; i++) {
 		const cp = codePoints[i] ?? 0;
 		if (isEmojiModifier(cp)) continue;
-		if (cp === 0x200d && i > 0 && i + 1 < codePoints.length) {
+		if (
+			cp === 0x200d &&
+			prevEmoji &&
+			i + 1 < codePoints.length &&
+			isEmojiComponent(codePoints[i + 1] ?? 0)
+		) {
 			i++;
 			continue;
 		}
@@ -100,10 +106,12 @@ function weightedPlainText(text: string): number {
 			isRegionalIndicator(codePoints[i + 1] ?? 0)
 		) {
 			total += TWEET_EMOJI_WEIGHT;
+			prevEmoji = true;
 			i++;
 			continue;
 		}
 		total += codePointWeight(cp);
+		prevEmoji = isEmojiComponent(cp);
 	}
 	return total;
 }
@@ -132,4 +140,25 @@ function isEmojiModifier(cp: number): boolean {
 
 function isRegionalIndicator(cp: number): boolean {
 	return cp >= 0x1f1e6 && cp <= 0x1f1ff;
+}
+
+function isEmojiComponent(cp: number): boolean {
+	return (
+		(cp >= 0x1f000 && cp <= 0x1faff) ||
+		(cp >= 0x2600 && cp <= 0x27bf) ||
+		(cp >= 0x2300 && cp <= 0x23ff) ||
+		(cp >= 0x2b00 && cp <= 0x2bff) ||
+		(cp >= 0x2194 && cp <= 0x21aa) ||
+		(cp >= 0x25aa && cp <= 0x25fe) ||
+		cp === 0x203c ||
+		cp === 0x2049 ||
+		cp === 0x2122 ||
+		cp === 0x2139 ||
+		cp === 0x2934 ||
+		cp === 0x2935 ||
+		cp === 0x3030 ||
+		cp === 0x303d ||
+		cp === 0x3297 ||
+		cp === 0x3299
+	);
 }
