@@ -438,6 +438,17 @@ func registerAdminNoteRoutes(r chi.Router, noteH *notehttp.Handler, perm middlew
 		r.With(middleware.RequirePermission(perm, permission.NoteView.String(), permission.PostCreate.String())).
 			Post("/{id}/post-draft", noteH.ConvertToPostDraft)
 	})
+	r.Route("/notebooks", func(r chi.Router) {
+		r.With(middleware.RequirePermission(perm, permission.NoteView.String())).Get("/", noteH.ListNotebooks)
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.RequirePermission(perm, permission.NoteManage.String()))
+			r.Post("/", noteH.CreateNotebook)
+			r.Put("/order", noteH.ReorderNotebooks)
+			r.Put("/{id}", noteH.UpdateNotebook)
+			r.Delete("/{id}", noteH.DeleteNotebook)
+			r.Put("/{id}/notes/order", noteH.ReorderNotebookNotes)
+		})
+	})
 }
 
 func registerAdminGalleryRoutes(r chi.Router, galleryH *galleryhttp.Handler, perm middleware.PermissionChecker) {

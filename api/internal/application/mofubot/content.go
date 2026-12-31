@@ -242,7 +242,7 @@ func (s *Service) collectNotes(ctx context.Context, out map[string]entry) error 
 		if p := n.Pitfall; p != nil {
 			body = join(body, labeled("现象", p.Symptom), labeled("根因", p.Cause), labeled("修法", p.Remedy), labeled("代码", p.Code))
 		}
-		doc := Document{Type: "note", TypeLabel: "手记", Title: n.Title, Body: body, URL: page("/journal/", n.ID), Tags: n.Tags, UpdatedAt: n.PublishedAt, Metadata: map[string]string{}}
+		doc := Document{Type: "note", TypeLabel: "笔记", Title: n.Title, Body: body, URL: page("/notes/", n.ID), Tags: n.Tags, UpdatedAt: n.PublishedAt, Metadata: map[string]string{}}
 		if doc.Title == "" {
 			doc.Title = truncate(strings.SplitN(body, "\n", 2)[0], 40)
 		}

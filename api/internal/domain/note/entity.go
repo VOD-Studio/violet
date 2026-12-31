@@ -48,10 +48,16 @@ type PublishedNote struct {
 	Tags []string
 	// PublishedAt 首次发布时间。
 	PublishedAt time.Time
+	// UpdatedAt 最近编辑时间，供主题笔记展示「更新于」。
+	UpdatedAt time.Time
 	// Type 分类由作者声明；旧记录为 TypeUnclassified。
 	Type Type
 	// Project 仅提供仍可公开访问的关联项目；未关联或项目已移除时为 nil。
 	Project *PublishedProject
+	// Notebook 所属笔记本摘要；未归入笔记本时为 nil。
+	Notebook *PublishedNotebook
+	// NotebookOrder 在所属笔记本中的顺序值。
+	NotebookOrder int
 	// Pitfall 仅踩坑手记有值。
 	Pitfall *Pitfall
 }

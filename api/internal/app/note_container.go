@@ -15,13 +15,20 @@ import (
 var siteLocation = time.FixedZone("Asia/Shanghai", 8*60*60)
 
 type NoteContainer struct {
-	Handler *notehttp.Handler
-	Service *appnote.Service
+	Handler   *notehttp.Handler
+	Service   *appnote.Service
+	Notebooks *appnote.NotebookService
 }
 
 func NewNoteContainer(db *gorm.DB, posts *apppost.Service) *NoteContainer {
 	notes := gormrepo.NewNoteRepository(db)
+	notebooksRepo := gormrepo.NewNotebookRepository(db)
 	service := appnote.NewService(notes, gormrepo.NewNotePublicationUnitOfWork(db))
+	notebooks := appnote.NewNotebookService(notebooksRepo, notes)
 	drafts := appnote.NewPostDraftService(notes, gormrepo.NewNotePostDraftRepository(db), notePostDraftWriter{posts: posts}, siteLocation)
-	return &NoteContainer{Handler: notehttp.NewHandler(service).WithPostDrafts(drafts), Service: service}
+	return &NoteContainer{
+		Handler:   notehttp.NewHandler(service).WithPostDrafts(drafts).WithNotebooks(notebooks),
+		Service:   service,
+		Notebooks: notebooks,
+	}
 }

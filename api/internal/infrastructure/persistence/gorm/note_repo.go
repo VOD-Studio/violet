@@ -58,8 +58,13 @@ func (r *NoteRepository) Save(ctx context.Context, n *domainnote.Note) error {
 
 func noteWriteError(message string, err error) error {
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "notes_project_id_fkey" {
-		return shared.BadRequest("关联项目不存在")
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		switch pgErr.ConstraintName {
+		case "notes_project_id_fkey":
+			return shared.BadRequest("关联项目不存在")
+		case "notes_notebook_id_fkey":
+			return shared.BadRequest("所属笔记本不存在")
+		}
 	}
 	return shared.Internal(message, err)
 }
@@ -92,6 +97,9 @@ func (r *NoteRepository) FindPage(ctx context.Context, filter domainnote.ListFil
 	if filter.Type != "" {
 		query = query.Where("note_type = ?", filter.Type)
 	}
+	if filter.NotebookID != nil {
+		query = query.Where("notebook_id = ?", filter.NotebookID.UUID())
+	}
 	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
 		like := "%" + likeEscaper.Replace(keyword) + "%"
 		query = query.Where("(LOWER(COALESCE(title, '')) LIKE LOWER(?) ESCAPE '\\' OR LOWER(content_md) LIKE LOWER(?) ESCAPE '\\')", like, like)
@@ -119,6 +127,8 @@ func (r *NoteRepository) CountByType(ctx context.Context, filter domainnote.List
 	}
 	err := r.adminNotes(ctx, filter).Select(
 		"COUNT(*) AS \"all\", "+
+			"COUNT(*) FILTER (WHERE note_type = 'quick') AS quick, "+
+			"COUNT(*) FILTER (WHERE note_type = 'topic') AS topic, "+
 			"COUNT(*) FILTER (WHERE note_type = 'unclassified') AS unclassified, "+
 			"COUNT(*) FILTER (WHERE note_type = 'pitfall') AS pitfall, "+
 			"COUNT(*) FILTER (WHERE note_type = 'idea') AS idea, "+
@@ -135,16 +145,27 @@ func (r *NoteRepository) CountByType(ctx context.Context, filter domainnote.List
 func (r *NoteRepository) FindPublishedPage(ctx context.Context, cursor *domainnote.PublishedCursor, filter domainnote.BrowseFilter, limit int) ([]domainnote.PublishedNote, error) {
 	query := r.publishedNotes(ctx)
 	if filter.Type != "" {
-		query = query.Where("note_type = ?", filter.Type)
+		if filter.Type == domainnote.TypeQuick {
+			query = query.Where("note_type IN ?", domainnote.QuickLikeTypes())
+		} else {
+			query = query.Where("note_type = ?", filter.Type)
+		}
 	}
 	if filter.ProjectID != nil {
 		query = query.Where("project_id = ?", filter.ProjectID.UUID())
+	}
+	if filter.NotebookID != nil {
+		query = query.Where("notebook_id = ?", filter.NotebookID.UUID())
 	}
 	if filter.TagSlug != "" {
 		query = query.Where(
 			"id IN (SELECT nt.note_id FROM note_tags nt JOIN tags t ON nt.tag_id = t.id WHERE t.slug = ?)",
 			filter.TagSlug,
 		)
+	}
+	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
+		like := "%" + likeEscaper.Replace(keyword) + "%"
+		query = query.Where("(LOWER(COALESCE(title, '')) LIKE LOWER(?) ESCAPE '\\' OR LOWER(content_md) LIKE LOWER(?) ESCAPE '\\')", like, like)
 	}
 	if cursor != nil {
 		// OR 展开而非行值比较，兼容 SQLite 契约测试（与 tweet/gallery 同款）。
@@ -176,13 +197,111 @@ func (r *NoteRepository) FindPublishedByID(ctx context.Context, id shared.ID) (d
 	return publishedNoteFromPO(&po), nil
 }
 
+func (r *NoteRepository) FindPublishedByNotebook(ctx context.Context, notebookID shared.ID) ([]domainnote.PublishedNote, error) {
+	var rows []model.Note
+	err := r.publishedNotes(ctx).
+		Where("notebook_id = ?", notebookID.UUID()).
+		Order("notebook_order ASC, published_at ASC, id ASC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, shared.Internal("查询笔记本笔记列表失败", err)
+	}
+	out := make([]domainnote.PublishedNote, 0, len(rows))
+	for i := range rows {
+		out = append(out, publishedNoteFromPO(&rows[i]))
+	}
+	return out, nil
+}
+
+func (r *NoteRepository) SidebarSummary(ctx context.Context) (domainnote.SidebarSummary, error) {
+	var summary domainnote.SidebarSummary
+	var counts struct {
+		Total   int64
+		Quick   int64
+		Topic   int64
+		Pitfall int64
+	}
+	err := r.db.WithContext(ctx).Model(&model.Note{}).
+		Where("status = ?", domainnote.StatusPublished).
+		Select(
+			"COUNT(*) AS total, " +
+				"COUNT(*) FILTER (WHERE note_type IN ('quick', 'unclassified', 'idea', 'excerpt')) AS quick, " +
+				"COUNT(*) FILTER (WHERE note_type = 'topic') AS topic, " +
+				"COUNT(*) FILTER (WHERE note_type = 'pitfall') AS pitfall",
+		).
+		Scan(&counts).Error
+	if err != nil {
+		return domainnote.SidebarSummary{}, shared.Internal("统计公开笔记侧栏失败", err)
+	}
+	summary.Total = counts.Total
+	summary.Quick = counts.Quick
+	summary.Topic = counts.Topic
+	summary.Pitfall = counts.Pitfall
+
+	var nbRows []struct {
+		ID          uuid.UUID
+		Title       string
+		Description string
+		NoteCount   int64
+	}
+	err = r.db.WithContext(ctx).
+		Table("note_notebooks nb").
+		Select("nb.id, nb.title, nb.description, COUNT(n.id) AS note_count").
+		Joins("JOIN notes n ON n.notebook_id = nb.id AND n.status = ?", domainnote.StatusPublished).
+		Group("nb.id, nb.title, nb.description, nb.sort_order, nb.created_at").
+		Order("nb.sort_order ASC, nb.created_at ASC, nb.id ASC").
+		Scan(&nbRows).Error
+	if err != nil {
+		return domainnote.SidebarSummary{}, shared.Internal("查询公开笔记本列表失败", err)
+	}
+	summary.Notebooks = make([]domainnote.PublicNotebookItem, 0, len(nbRows))
+	for _, row := range nbRows {
+		summary.Notebooks = append(summary.Notebooks, domainnote.PublicNotebookItem{
+			ID:          shared.IDFromUUID(row.ID),
+			Title:       row.Title,
+			Description: row.Description,
+			NoteCount:   row.NoteCount,
+		})
+	}
+
+	var tagRows []struct {
+		Name  string
+		Slug  string
+		Count int64
+	}
+	err = r.db.WithContext(ctx).
+		Table("tags t").
+		Select("t.name, t.slug, COUNT(DISTINCT nt.note_id) AS count").
+		Joins("JOIN note_tags nt ON nt.tag_id = t.id").
+		Joins("JOIN notes n ON n.id = nt.note_id AND n.status = ?", domainnote.StatusPublished).
+		Group("t.id, t.name, t.slug").
+		Order("count DESC, t.name ASC").
+		Scan(&tagRows).Error
+	if err != nil {
+		return domainnote.SidebarSummary{}, shared.Internal("统计公开笔记标签失败", err)
+	}
+	summary.Tags = make([]domainnote.PublicTagCount, 0, len(tagRows))
+	for _, row := range tagRows {
+		summary.Tags = append(summary.Tags, domainnote.PublicTagCount{
+			Name:  row.Name,
+			Slug:  row.Slug,
+			Count: row.Count,
+		})
+	}
+	return summary, nil
+}
+
 func (r *NoteRepository) publishedNotes(ctx context.Context) *gorm.DB {
 	return r.db.WithContext(ctx).Model(&model.Note{}).
-		Select("id", "title", "content_html", "published_at", "note_type", "project_id",
+		Select("id", "title", "content_html", "published_at", "updated_at", "note_type", "project_id",
+			"notebook_id", "notebook_order",
 			"pitfall_symptom", "pitfall_cause", "pitfall_remedy", "pitfall_resolved", "pitfall_code").
 		Where("status = ?", domainnote.StatusPublished).
 		Preload("Tags").
 		Preload("Project", func(db *gorm.DB) *gorm.DB {
+			return db.Select("id", "title")
+		}).
+		Preload("Notebook", func(db *gorm.DB) *gorm.DB {
 			return db.Select("id", "title")
 		})
 }
@@ -217,20 +336,25 @@ func replaceNoteTags(tx *gorm.DB, po *model.Note, tagNames []string) error {
 func noteToPO(n *domainnote.Note) model.Note {
 	journal := n.Journal()
 	po := model.Note{
-		ID:          n.ID().UUID(),
-		AuthorID:    n.AuthorID().UUID(),
-		Title:       n.Title(),
-		ContentMD:   n.ContentMD(),
-		ContentHTML: n.ContentHTML(),
-		Status:      n.Status(),
-		PublishedAt: n.PublishedAt(),
-		CreatedAt:   n.CreatedAt(),
-		UpdatedAt:   n.UpdatedAt(),
-		NoteType:    string(journal.Type),
+		ID:            n.ID().UUID(),
+		AuthorID:      n.AuthorID().UUID(),
+		Title:         n.Title(),
+		ContentMD:     n.ContentMD(),
+		ContentHTML:   n.ContentHTML(),
+		Status:        n.Status(),
+		PublishedAt:   n.PublishedAt(),
+		CreatedAt:     n.CreatedAt(),
+		UpdatedAt:     n.UpdatedAt(),
+		NoteType:      string(journal.Type),
+		NotebookOrder: journal.NotebookOrder,
 	}
 	if journal.ProjectID != nil {
 		id := journal.ProjectID.UUID()
 		po.ProjectID = &id
+	}
+	if journal.NotebookID != nil {
+		id := journal.NotebookID.UUID()
+		po.NotebookID = &id
 	}
 	if p := journal.Pitfall; p != nil {
 		po.PitfallSymptom = p.Symptom
@@ -248,7 +372,11 @@ func noteFromPO(po *model.Note) *domainnote.Note {
 		tags = append(tags, t.Name)
 	}
 	journal := domainnote.Journal{
-		Type: domainnote.Type(po.NoteType), ProjectID: noteProjectID(po.ProjectID), Pitfall: notePitfallFromPO(po),
+		Type:          domainnote.Type(po.NoteType),
+		ProjectID:     optionalUUID(po.ProjectID),
+		NotebookID:    optionalUUID(po.NotebookID),
+		NotebookOrder: po.NotebookOrder,
+		Pitfall:       notePitfallFromPO(po),
 	}
 	return domainnote.Reconstruct(
 		shared.IDFromUUID(po.ID), shared.IDFromUUID(po.AuthorID),
@@ -266,24 +394,31 @@ func publishedNoteFromPO(po *model.Note) domainnote.PublishedNote {
 	if po.Project != nil {
 		project = &domainnote.PublishedProject{ID: shared.IDFromUUID(po.Project.ID), Title: po.Project.Title}
 	}
+	var notebook *domainnote.PublishedNotebook
+	if po.Notebook != nil {
+		notebook = &domainnote.PublishedNotebook{ID: shared.IDFromUUID(po.Notebook.ID), Title: po.Notebook.Title}
+	}
 	return domainnote.PublishedNote{
-		ID:          shared.IDFromUUID(po.ID),
-		Title:       po.Title,
-		ContentHTML: po.ContentHTML,
-		Tags:        tags,
-		PublishedAt: derefTime(po.PublishedAt),
-		Type:        domainnote.Type(po.NoteType),
-		Project:     project,
-		Pitfall:     notePitfallFromPO(po),
+		ID:            shared.IDFromUUID(po.ID),
+		Title:         po.Title,
+		ContentHTML:   po.ContentHTML,
+		Tags:          tags,
+		PublishedAt:   derefTime(po.PublishedAt),
+		UpdatedAt:     po.UpdatedAt,
+		Type:          domainnote.Type(po.NoteType),
+		Project:       project,
+		Notebook:      notebook,
+		NotebookOrder: po.NotebookOrder,
+		Pitfall:       notePitfallFromPO(po),
 	}
 }
 
-func noteProjectID(id *uuid.UUID) *shared.ID {
+func optionalUUID(id *uuid.UUID) *shared.ID {
 	if id == nil {
 		return nil
 	}
-	projectID := shared.IDFromUUID(*id)
-	return &projectID
+	parsed := shared.IDFromUUID(*id)
+	return &parsed
 }
 
 func notePitfallFromPO(po *model.Note) *domainnote.Pitfall {

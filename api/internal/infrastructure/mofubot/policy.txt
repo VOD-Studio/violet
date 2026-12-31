@@ -119,6 +119,12 @@ confirm  PATCH  /admin/music/playlists/{id}
 danger   DELETE /admin/music/playlists/{id}
 read     GET    /admin/music/status
 read     POST   /admin/music/verify
+read     GET    /admin/notebooks
+write    POST   /admin/notebooks
+confirm  PUT    /admin/notebooks/order
+confirm  PUT    /admin/notebooks/{id}
+danger   DELETE /admin/notebooks/{id}
+confirm  PUT    /admin/notebooks/{id}/notes/order
 read     GET    /admin/notes
 write    POST   /admin/notes
 read     GET    /admin/notes/counts
@@ -445,6 +451,8 @@ public   GET    /music/songs/{id}/lyric
 none     GET    /music/songs/{id}/stream  # 文件
 none     GET    /music/songs/{id}/url  # 文件
 public   GET    /notes
+public   GET    /notes/books/{id}
+public   GET    /notes/sidebar
 public   GET    /notes/{id}
 read     GET    /notifications
 none     GET    /notifications/push/config  # 浏览器

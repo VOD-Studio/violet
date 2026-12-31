@@ -214,6 +214,8 @@ func registerNotePublicRoutes(v1 chi.Router, d *Deps) {
 	noteH := d.Note
 	v1.Route("/notes", func(r chi.Router) {
 		r.With(d.cachePublic()).Get("/", noteH.BrowsePublished)
+		r.With(d.cachePublic()).Get("/sidebar", noteH.Sidebar)
+		r.With(d.cachePublic()).Get("/books/{id}", noteH.GetPublicBook)
 		r.With(d.cachePublic()).Get("/{id}", noteH.GetPublished)
 	})
 }
