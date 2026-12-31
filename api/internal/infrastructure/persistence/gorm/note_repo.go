@@ -199,8 +199,6 @@ func (r *NoteRepository) FindPublishedByID(ctx context.Context, id shared.ID) (d
 }
 
 const (
-	// maxNotebookPublicNotes 公开笔记本目录单次返回上限，避免超大笔记本拖慢接口与 SSR。
-	maxNotebookPublicNotes = 200
 	// notebookExcerptPrefixChars 数据库层截断的 Markdown 前缀长度，避免读取超大完整正文。
 	notebookExcerptPrefixChars = 600
 	// notebookExcerptRunes 目录卡片展示的纯文本摘要上限。
@@ -224,7 +222,6 @@ func (r *NoteRepository) FindPublishedByNotebook(ctx context.Context, notebookID
 		).
 		Where("status = ? AND notebook_id = ?", domainnote.StatusPublished, notebookID.UUID()).
 		Order("notebook_order ASC, published_at ASC, id ASC").
-		Limit(maxNotebookPublicNotes).
 		Scan(&rows).Error
 	if err != nil {
 		return nil, shared.Internal("查询笔记本笔记列表失败", err)
