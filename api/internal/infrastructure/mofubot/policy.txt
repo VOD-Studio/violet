@@ -391,6 +391,7 @@ public   GET    /friend-links
 confirm  POST   /friend-links
 none     POST   /friend-links/code  # 凭据
 public   GET    /galleries
+public   GET    /galleries/search
 public   GET    /galleries/{slug}
 public   GET    /gallery-summary
 public   GET    /github/contributions
@@ -501,6 +502,7 @@ danger   DELETE /tweets/external/{externalId}
 none     GET    /tweets/external/{externalId}/media/{index}/video  # 文件
 confirm  POST   /tweets/external/{externalId}/refresh
 public   GET    /tweets/pinned
+public   GET    /tweets/search
 public   GET    /tweets/sidebar
 public   GET    /tweets/topics/{tag}
 public   GET    /tweets/{id}
