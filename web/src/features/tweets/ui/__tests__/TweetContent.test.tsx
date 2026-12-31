@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TweetContent } from "../TweetContent";
+
+afterEach(cleanup);
 
 interface LinkProps extends ComponentProps<"a"> {
 	to?: string;
@@ -98,5 +100,23 @@ describe("TweetContent URL 链接", () => {
 		expect(a.getAttribute("href")).toBe(long);
 		expect(a.textContent).toContain("…");
 		expect((a.textContent ?? "").length).toBeLessThan(long.length);
+	});
+});
+
+describe("TweetContent 长推文折叠", () => {
+	it("collapsible 开启且超出标准 280 权重时折叠并支持原地展开与收起", () => {
+		const longText = "推".repeat(141);
+		render(<TweetContent content={longText} collapsible />);
+		const toggle = screen.getByRole("button", { name: "显示更多" });
+		expect(toggle).toBeTruthy();
+		fireEvent.click(toggle);
+		expect(screen.getByRole("button", { name: "收起" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "收起" }));
+		expect(screen.getByRole("button", { name: "显示更多" })).toBeTruthy();
+	});
+
+	it("未开启 collapsible 时不折叠", () => {
+		render(<TweetContent content={"推".repeat(141)} />);
+		expect(screen.queryByRole("button", { name: "显示更多" })).toBeNull();
 	});
 });

@@ -13,7 +13,12 @@ interface ProjectSearch {
 export const Route = createFileRoute("/projects/")({
 	validateSearch: (search: Record<string, unknown>): ProjectSearch => {
 		const { status } = search;
-		return { status: status === "active" || status === "archived" ? status : undefined };
+		return {
+			status:
+				status === "active" || status === "archived" || status === "progress"
+					? status
+					: undefined,
+		};
 	},
 	// SSR 预取项目列表，首屏直出；列表同时作为组件的首帧数据
 	loader: ({ context }) => context.queryClient.ensureQueryData(projectsQueryOptions()),

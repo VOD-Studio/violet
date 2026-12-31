@@ -1,5 +1,6 @@
 import type {
 	AdminNote,
+	AdminNotebook,
 	AdminNoteListQuery,
 	AdminNoteSummary,
 	AdminNoteTypeCounts,
@@ -32,6 +33,14 @@ export function useAdminNoteCounts(status?: NoteStatus) {
 		queryKey: adminNoteKeys.counts(status ?? ""),
 		queryFn: ({ signal }) =>
 			apiGet<AdminNoteTypeCounts>("/admin/notes/counts", { params: { status }, signal }),
+	});
+}
+
+/** 读取后台笔记本列表。 */
+export function useAdminNotebooks() {
+	return useQuery({
+		queryKey: adminNoteKeys.notebooks(),
+		queryFn: ({ signal }) => apiGet<AdminNotebook[]>("/admin/notebooks", { signal }),
 	});
 }
 

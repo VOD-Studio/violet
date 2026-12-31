@@ -1,4 +1,4 @@
-// Package note 提供笔记的 HTTP adapter。
+// Package note 提供笔记与轻量笔记本的 HTTP adapter。
 package note
 
 import (
@@ -23,6 +23,17 @@ type noteService interface {
 	Delete(ctx context.Context, noteID string) error
 	BrowsePublished(ctx context.Context, query appnote.BrowseQuery) ([]appnote.PublicNoteDTO, string, error)
 	GetPublished(ctx context.Context, noteID string) (appnote.PublicNoteDTO, error)
+	GetSidebar(ctx context.Context) (appnote.SidebarDTO, error)
+}
+
+type notebookService interface {
+	ListAdmin(ctx context.Context) ([]appnote.NotebookAdminDTO, error)
+	Create(ctx context.Context, in appnote.CreateNotebookInput) (appnote.NotebookAdminDTO, error)
+	Update(ctx context.Context, in appnote.UpdateNotebookInput) (appnote.NotebookAdminDTO, error)
+	Delete(ctx context.Context, notebookID string) error
+	ReorderNotebooks(ctx context.Context, orderedIDs []string) error
+	ReorderNotes(ctx context.Context, notebookID string, orderedNoteIDs []string) error
+	GetPublicBook(ctx context.Context, notebookID string) (appnote.PublicNotebookDetailDTO, error)
 }
 
 type postDraftService interface {
@@ -31,8 +42,9 @@ type postDraftService interface {
 }
 
 type Handler struct {
-	service noteService
-	drafts  postDraftService
+	service   noteService
+	drafts    postDraftService
+	notebooks notebookService
 }
 
 func NewHandler(service *appnote.Service) *Handler { return &Handler{service: service} }
@@ -40,6 +52,12 @@ func NewHandler(service *appnote.Service) *Handler { return &Handler{service: se
 // WithPostDrafts 注入手记转文章草稿用例。
 func (h *Handler) WithPostDrafts(drafts *appnote.PostDraftService) *Handler {
 	h.drafts = drafts
+	return h
+}
+
+// WithNotebooks 注入轻量笔记本管理与公开阅读用例。
+func (h *Handler) WithNotebooks(notebooks *appnote.NotebookService) *Handler {
+	h.notebooks = notebooks
 	return h
 }
 
@@ -151,12 +169,14 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	page, limit := response.ParsePaging(r)
+	q := r.URL.Query()
 	items, total, err := h.service.List(r.Context(), appnote.ListQuery{
-		Status:  r.URL.Query().Get("status"),
-		Type:    r.URL.Query().Get("type"),
-		Keyword: r.URL.Query().Get("keyword"),
-		Page:    page,
-		Limit:   limit,
+		Status:     q.Get("status"),
+		Type:       q.Get("type"),
+		NotebookID: q.Get("notebook_id"),
+		Keyword:    q.Get("keyword"),
+		Page:       page,
+		Limit:      limit,
 	})
 	if err != nil {
 		response.RespondError(w, r, err)
@@ -195,9 +215,18 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) BrowsePublished(w http.ResponseWriter, r *http.Request) {
 	cursor, limit := response.ParseCursor(r)
 	search := r.URL.Query()
+	keyword := search.Get("q")
+	if keyword == "" {
+		keyword = search.Get("keyword")
+	}
 	items, next, err := h.service.BrowsePublished(r.Context(), appnote.BrowseQuery{
-		Cursor: cursor, Limit: limit, TagSlug: search.Get("tag"),
-		Type: domainnote.Type(search.Get("type")), ProjectID: search.Get("project_id"),
+		Cursor:     cursor,
+		Limit:      limit,
+		TagSlug:    search.Get("tag"),
+		Type:       domainnote.Type(search.Get("type")),
+		ProjectID:  search.Get("project_id"),
+		NotebookID: search.Get("notebook_id"),
+		Keyword:    keyword,
 	})
 	if err != nil {
 		response.RespondError(w, r, err)
@@ -213,4 +242,118 @@ func (h *Handler) GetPublished(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondOK(w, dto)
+}
+
+// Sidebar 返回公开笔记页左侧筛选侧栏聚合：GET /api/v1/notes/sidebar
+func (h *Handler) Sidebar(w http.ResponseWriter, r *http.Request) {
+	dto, err := h.service.GetSidebar(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
+}
+
+// GetPublicBook 返回公开笔记本概览与按阅读顺序排列的笔记：GET /api/v1/notes/books/{id}
+func (h *Handler) GetPublicBook(w http.ResponseWriter, r *http.Request) {
+	dto, err := h.notebooks.GetPublicBook(r.Context(), r.PathValue("id"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
+}
+
+// ListNotebooks 返回后台笔记本列表：GET /api/v1/admin/notebooks
+func (h *Handler) ListNotebooks(w http.ResponseWriter, r *http.Request) {
+	items, err := h.notebooks.ListAdmin(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, items)
+}
+
+type notebookSaveRequest struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+}
+
+// CreateNotebook 新建笔记本：POST /api/v1/admin/notebooks
+func (h *Handler) CreateNotebook(w http.ResponseWriter, r *http.Request) {
+	var req notebookSaveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	dto, err := h.notebooks.Create(r.Context(), appnote.CreateNotebookInput{
+		UserID:      ifmw.GetUserIDFromContext(r),
+		Title:       req.Title,
+		Description: req.Description,
+	})
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondCreated(w, dto)
+}
+
+// UpdateNotebook 编辑笔记本：PUT /api/v1/admin/notebooks/{id}
+func (h *Handler) UpdateNotebook(w http.ResponseWriter, r *http.Request) {
+	var req notebookSaveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	dto, err := h.notebooks.Update(r.Context(), appnote.UpdateNotebookInput{
+		NotebookID:  r.PathValue("id"),
+		Title:       req.Title,
+		Description: req.Description,
+	})
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
+}
+
+// DeleteNotebook 删除笔记本：DELETE /api/v1/admin/notebooks/{id}
+func (h *Handler) DeleteNotebook(w http.ResponseWriter, r *http.Request) {
+	if err := h.notebooks.Delete(r.Context(), r.PathValue("id")); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondNoContent(w)
+}
+
+type reorderIDsRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// ReorderNotebooks 调整笔记本侧栏排序：PUT /api/v1/admin/notebooks/order
+func (h *Handler) ReorderNotebooks(w http.ResponseWriter, r *http.Request) {
+	var req reorderIDsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.notebooks.ReorderNotebooks(r.Context(), req.IDs); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondNoContent(w)
+}
+
+// ReorderNotebookNotes 调整笔记本内笔记顺序：PUT /api/v1/admin/notebooks/{id}/notes/order
+func (h *Handler) ReorderNotebookNotes(w http.ResponseWriter, r *http.Request) {
+	var req reorderIDsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.notebooks.ReorderNotes(r.Context(), r.PathValue("id"), req.IDs); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondNoContent(w)
 }

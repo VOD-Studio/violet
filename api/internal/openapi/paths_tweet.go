@@ -46,7 +46,7 @@ func registerTweetPaths(t *openapi3.T) {
 	registerSchema(t, "TweetDTO", openapi3.Schemas{
 		"id":             reqStr("推文 ID（UUID）"),
 		"author":         optRef("作者", "TweetAuthorDTO"),
-		"content":        reqStr("正文（≤500 字）"),
+		"content":        reqStr("正文（按 Twitter/X 权重计字，标准 280 / 长推上限 25000）"),
 		"images":         refArray("配图（≤4 张）", "TweetImageDTO"),
 		"link_cards":     refArray("正文链接卡片（按 URL 出现顺序，可为空数组）", "LinkCardDTO"),
 		"like_count":     optInt("点赞数"),
@@ -139,7 +139,7 @@ func registerTweetPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "CreateTweetRequest", openapi3.Schemas{
-		"content":                optStr("正文或转发感想（content/images/quote_of/external_preview_token 至少一项，≤500 字）"),
+		"content":                optStr("正文或转发感想（content/images/quote_of/external_preview_token 至少一项，按 Twitter/X 权重计字，标准 280 / 长推上限 25000）"),
 		"images":                 strArray("配图 URL（≤4 张，须归当前用户）"),
 		"quote_of":               nullableStr("被引用推文 ID（无引用时缺省）"),
 		"external_preview_token": optStr("服务端预览凭证，与 quote_of 互斥"),

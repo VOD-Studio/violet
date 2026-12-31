@@ -3,6 +3,7 @@ package gorm
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ func newNoteTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "note.db")), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.Note{}, &model.Tag{}))
+	require.NoError(t, db.AutoMigrate(&model.NoteNotebook{}, &model.Note{}, &model.Tag{}))
 	for _, name := range []string{"redis", "css", "deploy"} {
 		require.NoError(t, db.Create(&model.Tag{Name: name, Slug: name}).Error)
 	}
@@ -194,3 +195,93 @@ func TestNoteRepositoryFindPageTypeFilterAndCounts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domainnote.TypeCounts{All: 2, Unclassified: 1, Idea: 1}, counts)
 }
+
+func TestNoteRepositorySidebarNotebooksAndSearch(t *testing.T) {
+	db := newNoteTestDB(t)
+	repo := NewNoteRepository(db)
+	nbRepo := NewNotebookRepository(db)
+	author := shared.NewID()
+	now := time.Now().UTC()
+
+	nb, err := domainnote.NewNotebook(shared.NewID(), author, "Skills", "工具与技巧整理", 1, now)
+	require.NoError(t, err)
+	require.NoError(t, nbRepo.Create(context.Background(), nb))
+	nbID := nb.ID()
+
+	topic := domainnote.Reconstruct(
+		shared.NewID(), author, "Go 并发模式", "## 通道\n\n### 退出", "<h2>通道</h2><h3>退出</h3>",
+		domainnote.StatusPublished, &now, now, now, []string{"redis"},
+		domainnote.Journal{Type: domainnote.TypeTopic, NotebookID: &nbID, NotebookOrder: 2},
+	)
+	quick := domainnote.Reconstruct(
+		shared.NewID(), author, "", "随手记一条 CSS 技巧", "<p>随手记一条 CSS 技巧</p>",
+		domainnote.StatusPublished, &now, now, now, []string{"css"},
+		domainnote.Journal{Type: domainnote.TypeQuick, NotebookID: &nbID, NotebookOrder: 1},
+	)
+	legacyIdea := domainnote.Reconstruct(
+		shared.NewID(), author, "", "历史想法也归随记", "<p>历史想法也归随记</p>",
+		domainnote.StatusPublished, &now, now, now, nil,
+		domainnote.Journal{Type: domainnote.TypeIdea},
+	)
+	pitfall := domainnote.Reconstruct(
+		shared.NewID(), author, "端口冲突", "重启解决", "<p>重启解决</p>",
+		domainnote.StatusPublished, &now, now, now, []string{"deploy"},
+		domainnote.Journal{Type: domainnote.TypePitfall, Pitfall: &domainnote.Pitfall{Symptom: "bind failed", Resolved: true}},
+	)
+	for _, n := range []*domainnote.Note{topic, quick, legacyIdea, pitfall} {
+		require.NoError(t, repo.Create(context.Background(), n))
+	}
+
+	// 侧栏统计：随记含 quick + legacy idea
+	sidebar, err := repo.SidebarSummary(context.Background())
+	require.NoError(t, err)
+	assert.EqualValues(t, 4, sidebar.Total)
+	assert.EqualValues(t, 2, sidebar.Quick)
+	assert.EqualValues(t, 1, sidebar.Topic)
+	assert.EqualValues(t, 1, sidebar.Pitfall)
+	require.Len(t, sidebar.Notebooks, 1)
+	assert.Equal(t, "Skills", sidebar.Notebooks[0].Title)
+	assert.EqualValues(t, 2, sidebar.Notebooks[0].NoteCount)
+	require.Len(t, sidebar.Tags, 3)
+
+	// 公开筛选 type=quick 覆盖 quick + 历史 idea
+	quicks, err := repo.FindPublishedPage(context.Background(), nil, domainnote.BrowseFilter{Type: domainnote.TypeQuick}, 10)
+	require.NoError(t, err)
+	assert.Len(t, quicks, 2)
+
+	// 关键词搜索
+	searched, err := repo.FindPublishedPage(context.Background(), nil, domainnote.BrowseFilter{Keyword: "并发"}, 10)
+	require.NoError(t, err)
+	require.Len(t, searched, 1)
+	assert.Equal(t, topic.ID(), searched[0].ID)
+
+	// 笔记本内按 notebook_order 升序读取，并支持重新排序
+	bookNotes, err := repo.FindPublishedByNotebook(context.Background(), nbID)
+	require.NoError(t, err)
+	require.Len(t, bookNotes, 2)
+	assert.Equal(t, quick.ID(), bookNotes[0].ID)
+	assert.Equal(t, topic.ID(), bookNotes[1].ID)
+
+	require.NoError(t, nbRepo.ReorderNotes(context.Background(), nbID, []shared.ID{topic.ID(), quick.ID()}))
+	reordered, err := repo.FindPublishedByNotebook(context.Background(), nbID)
+	require.NoError(t, err)
+	assert.Equal(t, topic.ID(), reordered[0].ID)
+	assert.Equal(t, quick.ID(), reordered[1].ID)
+
+	// 超大正文在笔记本目录中只返回轻量摘要，不透传完整 HTML 正文
+	hugeMD := strings.Repeat("很长的笔记正文内容。", 500)
+	later := now.Add(5 * time.Minute)
+	huge := domainnote.Reconstruct(
+		shared.NewID(), author, "超长篇", hugeMD, "<p>"+hugeMD+"</p>",
+		domainnote.StatusPublished, &later, later, later, nil,
+		domainnote.Journal{Type: domainnote.TypeTopic, NotebookID: &nbID, NotebookOrder: 3},
+	)
+	require.NoError(t, repo.Create(context.Background(), huge))
+
+	projected, err := repo.FindPublishedByNotebook(context.Background(), nbID)
+	require.NoError(t, err)
+	require.Len(t, projected, 3)
+	assert.Less(t, len(projected[2].ContentHTML), 1000)
+	assert.Contains(t, projected[2].ContentHTML, "很长的笔记正文内容")
+}
+

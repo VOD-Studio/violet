@@ -186,14 +186,21 @@ func listFilter(query ListQuery) (domainnote.ListFilter, error) {
 	if raw := strings.TrimSpace(query.Type); raw != "" {
 		t := domainnote.Type(raw)
 		if !t.IsValid() {
-			return domainnote.ListFilter{}, shared.BadRequest("手记类型无效")
+			return domainnote.ListFilter{}, shared.BadRequest("笔记类型无效")
 		}
 		filter.Type = t
+	}
+	if raw := strings.TrimSpace(query.NotebookID); raw != "" {
+		id, err := shared.ParseID(raw)
+		if err != nil {
+			return domainnote.ListFilter{}, shared.BadRequest("笔记本 ID 无效")
+		}
+		filter.NotebookID = &id
 	}
 	return filter, nil
 }
 
-// List 按作者、状态与类型筛选分页读取管理列表，created_at 倒序。
+// List 按作者、状态、类型与笔记本筛选分页读取管理列表，created_at 倒序。
 func (s *Service) List(ctx context.Context, query ListQuery) ([]NoteSummaryDTO, int64, error) {
 	q := shared.PageQuery{Page: query.Page, Limit: query.Limit}.Normalize()
 	filter, err := listFilter(query)
@@ -215,6 +222,7 @@ func (s *Service) List(ctx context.Context, query ListQuery) ([]NoteSummaryDTO, 
 func (s *Service) CountByType(ctx context.Context, query ListQuery) (domainnote.TypeCounts, error) {
 	query.Type = ""
 	query.Keyword = ""
+	query.NotebookID = ""
 	filter, err := listFilter(query)
 	if err != nil {
 		return domainnote.TypeCounts{}, err
@@ -279,22 +287,30 @@ func (s *Service) saveWithPublication(ctx context.Context, n *domainnote.Note, r
 	})
 }
 
-// BrowsePublished 按首次发布日期及 ID 倒序，叠加分类、项目与标签筛选。
+// BrowsePublished 按首次发布日期及 ID 倒序，叠加形态、笔记本、项目、标签与关键词筛选。
 func (s *Service) BrowsePublished(ctx context.Context, query BrowseQuery) ([]PublicNoteDTO, string, error) {
 	cursor, err := decodePublishedCursor(query.Cursor)
 	if err != nil {
 		return nil, "", err
 	}
 	if query.Type != "" && !query.Type.IsValid() {
-		return nil, "", shared.BadRequest("手记类型无效")
+		return nil, "", shared.BadRequest("笔记类型无效")
 	}
 	projectID, err := parseJournalProject(query.ProjectID)
 	if err != nil {
 		return nil, "", err
 	}
+	notebookID, err := parseOptionalNotebookID(query.NotebookID)
+	if err != nil {
+		return nil, "", err
+	}
 	limit := normalizePublicLimit(query.Limit)
 	rows, err := s.repo.FindPublishedPage(ctx, cursor, domainnote.BrowseFilter{
-		TagSlug: strings.TrimSpace(query.TagSlug), Type: query.Type, ProjectID: projectID,
+		TagSlug:    strings.TrimSpace(query.TagSlug),
+		Type:       query.Type,
+		ProjectID:  projectID,
+		NotebookID: notebookID,
+		Keyword:    strings.TrimSpace(query.Keyword),
 	}, limit+1)
 	if err != nil {
 		return nil, "", err
@@ -314,6 +330,41 @@ func (s *Service) BrowsePublished(ctx context.Context, query BrowseQuery) ([]Pub
 		})
 	}
 	return items, next, nil
+}
+
+// GetSidebar 聚合公开笔记页左侧筛选侧栏的类型计数、笔记本目录与标签列表。
+func (s *Service) GetSidebar(ctx context.Context) (SidebarDTO, error) {
+	summary, err := s.repo.SidebarSummary(ctx)
+	if err != nil {
+		return SidebarDTO{}, err
+	}
+	notebooks := make([]PublicNotebookDTO, 0, len(summary.Notebooks))
+	for _, nb := range summary.Notebooks {
+		notebooks = append(notebooks, PublicNotebookDTO{
+			ID:          nb.ID.String(),
+			Title:       nb.Title,
+			Description: nb.Description,
+			NoteCount:   nb.NoteCount,
+		})
+	}
+	tags := make([]PublicTagCountDTO, 0, len(summary.Tags))
+	for _, tag := range summary.Tags {
+		tags = append(tags, PublicTagCountDTO{
+			Name:  tag.Name,
+			Slug:  tag.Slug,
+			Count: tag.Count,
+		})
+	}
+	return SidebarDTO{
+		Counts: SidebarCountsDTO{
+			All:     summary.Total,
+			Quick:   summary.Quick,
+			Topic:   summary.Topic,
+			Pitfall: summary.Pitfall,
+		},
+		Notebooks: notebooks,
+		Tags:      tags,
+	}, nil
 }
 
 // GetPublished 只读取已发布笔记；草稿与无效 ID 一律按不存在处理。
@@ -344,8 +395,23 @@ func parseJournal(input *JournalDTO) (*domainnote.Journal, error) {
 		}
 		projectID = id
 	}
+	var notebookID *shared.ID
+	if input.NotebookID != nil {
+		id, err := parseOptionalNotebookID(*input.NotebookID)
+		if err != nil {
+			return nil, err
+		}
+		if id == nil {
+			return nil, shared.BadRequest("所属笔记本 ID 无效")
+		}
+		notebookID = id
+	}
 	return &domainnote.Journal{
-		Type: input.Type, ProjectID: projectID, Pitfall: (*domainnote.Pitfall)(input.Pitfall),
+		Type:          input.Type,
+		ProjectID:     projectID,
+		NotebookID:    notebookID,
+		NotebookOrder: input.NotebookOrder,
+		Pitfall:       (*domainnote.Pitfall)(input.Pitfall),
 	}, nil
 }
 
@@ -356,6 +422,18 @@ func parseJournalProject(raw string) (*shared.ID, error) {
 	id, err := shared.ParseID(raw)
 	if err != nil {
 		return nil, shared.BadRequest("关联项目 ID 无效")
+	}
+	return &id, nil
+}
+
+func parseOptionalNotebookID(raw string) (*shared.ID, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := shared.ParseID(raw)
+	if err != nil {
+		return nil, shared.BadRequest("笔记本 ID 无效")
 	}
 	return &id, nil
 }

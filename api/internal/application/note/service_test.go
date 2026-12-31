@@ -165,8 +165,48 @@ func (f *fakeNoteRepo) FindPublishedByID(_ context.Context, id shared.ID) (domai
 	}
 	return domainnote.PublishedNote{
 		ID: n.ID(), Title: n.Title(), ContentHTML: n.ContentHTML(),
-		Tags: n.Tags(), PublishedAt: *n.PublishedAt(),
+		Tags: n.Tags(), PublishedAt: *n.PublishedAt(), UpdatedAt: n.UpdatedAt(), Type: n.Journal().Type,
 	}, nil
+}
+
+func (f *fakeNoteRepo) FindPublishedByNotebook(_ context.Context, notebookID shared.ID) ([]domainnote.PublishedNote, error) {
+	out := make([]domainnote.PublishedNote, 0)
+	for _, n := range f.notes {
+		if !n.IsPublished() || n.PublishedAt() == nil || n.Journal().NotebookID == nil || !n.Journal().NotebookID.Equal(notebookID) {
+			continue
+		}
+		out = append(out, domainnote.PublishedNote{
+			ID: n.ID(), Title: n.Title(), ContentHTML: n.ContentHTML(),
+			Tags: n.Tags(), PublishedAt: *n.PublishedAt(), UpdatedAt: n.UpdatedAt(),
+			Type: n.Journal().Type, NotebookOrder: n.Journal().NotebookOrder,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].NotebookOrder != out[j].NotebookOrder {
+			return out[i].NotebookOrder < out[j].NotebookOrder
+		}
+		return out[i].PublishedAt.Before(out[j].PublishedAt)
+	})
+	return out, nil
+}
+
+func (f *fakeNoteRepo) SidebarSummary(_ context.Context) (domainnote.SidebarSummary, error) {
+	var summary domainnote.SidebarSummary
+	for _, n := range f.notes {
+		if !n.IsPublished() {
+			continue
+		}
+		summary.Total++
+		switch {
+		case n.Journal().Type == domainnote.TypeTopic:
+			summary.Topic++
+		case n.Journal().Type == domainnote.TypePitfall:
+			summary.Pitfall++
+		default:
+			summary.Quick++
+		}
+	}
+	return summary, nil
 }
 
 // hasTagSlug fake 简化：标签名与 slug 视为同名匹配。
@@ -354,6 +394,31 @@ func TestSummaryExcerpt_TruncatesByRune(t *testing.T) {
 	assert.Equal(t, "一二三…", summaryExcerpt("一二三四五", 3))
 	assert.Equal(t, "一二三", summaryExcerpt("> 一二三", 3))
 	assert.Empty(t, summaryExcerpt("![图](a.png)", 10))
+}
+
+func TestPublicDTO_CountsH2H3SectionsAndSidebar(t *testing.T) {
+	svc, _ := newService(t)
+	author := seedAuthor(t)
+
+	topic, err := svc.Create(context.Background(), CreateInput{
+		UserID:    author,
+		Title:     "主题笔记",
+		ContentMD: "## 第一节\n\n内容\n\n### 小节\n\n## 第二节\n\n收尾",
+		Journal:   &JournalDTO{Type: domainnote.TypeTopic},
+	})
+	require.NoError(t, err)
+	_, err = svc.Publish(context.Background(), topic.ID)
+	require.NoError(t, err)
+
+	pub, err := svc.GetPublished(context.Background(), topic.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 3, pub.SectionCount)
+	assert.Equal(t, domainnote.TypeTopic, pub.Type)
+
+	sidebar, err := svc.GetSidebar(context.Background())
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, sidebar.Counts.All)
+	assert.EqualValues(t, 1, sidebar.Counts.Topic)
 }
 
 func mustID(t *testing.T, s string) shared.ID {

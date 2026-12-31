@@ -16,8 +16,10 @@ import (
 	"github.com/rs/zerolog/log"
 
 	appchat "violet-api/internal/application/chat"
+	appdiary "violet-api/internal/application/diary"
 	appmedia "violet-api/internal/application/media"
 	apppost "violet-api/internal/application/post"
+	appseries "violet-api/internal/application/series"
 	apptweet "violet-api/internal/application/tweet"
 	domainchat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
@@ -53,6 +55,8 @@ type RoomPorts struct {
 	Images   ImageReader
 	Pictures PictureCompressor
 	Posts    RoomPosts
+	Series   RoomSeries
+	Diaries  RoomDiaries
 	// IsAdmin 判断用户能否进入后台。
 	IsAdmin func(*domainuser.User) bool
 	// CanRedact 判断用户能否撤回别人的聊天消息，与删除消息的接口要求相同。
@@ -96,6 +100,17 @@ type RoomPosts interface {
 	Create(ctx context.Context, in apppost.CreateInput) (apppost.PostDTO, error)
 	Publish(ctx context.Context, id string) error
 	Delete(ctx context.Context, id string) error
+}
+
+type RoomSeries interface {
+	ListAdmin(ctx context.Context, page, limit int) ([]appseries.SeriesAdminDTO, int64, error)
+	Create(ctx context.Context, in appseries.CreateInput) (appseries.SeriesAdminDTO, error)
+	Update(ctx context.Context, id string, in appseries.UpdateInput) (appseries.SeriesAdminDTO, error)
+	AttachChapters(ctx context.Context, seriesID string, in appseries.AttachInput) (appseries.SeriesDetailDTO, error)
+}
+
+type RoomDiaries interface {
+	Create(ctx context.Context, in appdiary.CreateInput) (appdiary.DiaryDTO, error)
 }
 
 type RoomMedia interface {

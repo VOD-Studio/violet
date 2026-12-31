@@ -25,6 +25,7 @@ import (
 	crhttp "violet-api/internal/interfaces/http/handler/commentreaction"
 	contenthttp "violet-api/internal/interfaces/http/handler/content"
 	customemojihttp "violet-api/internal/interfaces/http/handler/customemoji"
+	diaryhttp "violet-api/internal/interfaces/http/handler/diary"
 	drawpresethttp "violet-api/internal/interfaces/http/handler/drawpreset"
 	friendlinkhttp "violet-api/internal/interfaces/http/handler/friendlink"
 	galleryhttp "violet-api/internal/interfaces/http/handler/gallery"
@@ -137,6 +138,7 @@ type Deps struct {
 	Series                 *serieshttp.Handler
 	Gallery                *galleryhttp.Handler
 	Note                   *notehttp.Handler
+	Diary                  *diaryhttp.Handler
 	Journal                *journalhttp.Handler
 	Publication            *publicationhttp.Handler
 	Persona                *personahttp.Handler

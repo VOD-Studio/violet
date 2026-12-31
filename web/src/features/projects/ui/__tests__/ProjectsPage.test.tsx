@@ -1,7 +1,8 @@
+import { useJournalFeed } from "@entities/note/api/queries";
 import type { Project, ProjectStatus } from "@entities/project/model/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ProjectFilter, ProjectsPage } from "../ProjectsPage";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -9,6 +10,18 @@ vi.mock("@tanstack/react-router", () => ({
 		<a href={`/projects/${params?.slug}`}>{children}</a>
 	),
 }));
+
+vi.mock("@entities/note/api/queries", () => ({
+	useJournalFeed: vi.fn(),
+	journalDayQueryOptions: (projectId: string, day: string) => ({
+		queryKey: ["journal-day", projectId, day],
+		queryFn: vi.fn(),
+	}),
+}));
+
+const mockJournalFeed = vi.mocked(useJournalFeed);
+
+afterEach(cleanup);
 
 const project = (id: string, title: string, status: ProjectStatus = "active"): Project => ({
 	id,
@@ -79,5 +92,56 @@ describe("ProjectsPage", () => {
 		renderPage([project("a", "Alpha")]);
 
 		expect(screen.getByRole("heading", { level: 1, name: "项目" })).toBeTruthy();
+	});
+
+	it("仓库进展分页展示公开项目的每日提交与发布卡片", () => {
+		mockJournalFeed.mockReturnValue({
+			entries: [
+				{
+					kind: "progress",
+					progress: {
+						day: "2026-09-02",
+						project: { id: "p1", title: "violet", slug: "violet" },
+						first_at: "2026-09-01T16:24:00Z",
+						last_at: "2026-09-02T10:24:00Z",
+						commit_count: 2,
+						release_count: 1,
+						summary: "实时状态接入，发布 2.20.0",
+						commits: [
+							{
+								sha: "a1",
+								title: "feat(nowbeam): 实现实时状态接收端",
+								url: "https://github.com/x/violet/commit/a1",
+								occurred_at: "2026-09-02T01:00:00Z",
+							},
+						],
+						releases: [
+							{
+								tag: "v2.20.0",
+								title: "2.20.0",
+								url: "https://github.com/x/violet/releases/tag/v2.20.0",
+								occurred_at: "2026-09-02T10:24:00Z",
+							},
+						],
+					},
+				},
+			],
+			progress: { state: "ready", reason: null, last_synced_at: null },
+			isLoading: false,
+			isError: false,
+			refetch: vi.fn(),
+			hasMore: false,
+			loadingMore: false,
+			loadMoreFailed: false,
+			loadMore: vi.fn(),
+		});
+
+		renderPage([project("violet", "violet")], "progress");
+		expect(screen.getByRole("radio", { name: "仓库进展", checked: true })).toBeTruthy();
+		expect(screen.getByText("实时状态接入，发布 2.20.0")).toBeTruthy();
+		expect(screen.getByText("2 个提交 · 1 次发布")).toBeTruthy();
+		expect(screen.getByRole("link", { name: "v2.20.0" }).getAttribute("href")).toBe(
+			"https://github.com/x/violet/releases/tag/v2.20.0",
+		);
 	});
 });

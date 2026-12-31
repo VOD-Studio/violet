@@ -19,11 +19,13 @@ const {
 	mockJournalFeed,
 	mockToggleResolved,
 	mockConvert,
+	mockCreateNotebook,
 } = vi.hoisted(() => ({
 	mockToggleResolved: vi.fn(),
 	mockConvert: vi.fn(),
 	mockQuick: vi.fn(),
 	mockJournalFeed: vi.fn(),
+	mockCreateNotebook: vi.fn(),
 	mockAdminNote: vi.fn<() => { data?: AdminNote; isLoading: boolean }>(),
 	mockCreate: vi.fn<(request: NoteSaveRequest) => Promise<AdminNote>>(),
 	mockSave: vi.fn<(request: NoteSaveRequest) => Promise<AdminNote>>(),
@@ -55,7 +57,34 @@ vi.mock("@violet/ui", async (importOriginal) => ({
 vi.mock("@features/admin-notes/api/queries", () => ({
 	useAdminNotes: vi.fn(),
 	useAdminNoteCounts: () => ({
-		data: { all: 5, unclassified: 2, pitfall: 1, idea: 1, excerpt: 1, today: 2 },
+		data: {
+			all: 5,
+			quick: 2,
+			topic: 1,
+			pitfall: 1,
+			unclassified: 0,
+			idea: 1,
+			excerpt: 0,
+			today: 2,
+		},
+	}),
+	useAdminNotebooks: () => ({
+		data: [
+			{
+				id: "b-1",
+				author_id: "u-1",
+				title: "Rust 笔记本",
+				description: "所有权与并发笔记",
+				sort_order: 0,
+				note_count: 2,
+				published_count: 1,
+				created_at: "2026-09-01T00:00:00Z",
+				updated_at: "2026-09-01T00:00:00Z",
+			},
+		],
+		isLoading: false,
+		isError: false,
+		refetch: vi.fn(),
 	}),
 	useAdminNote: mockAdminNote,
 	useNotePostDraft: () => ({ data: null, isLoading: false }),
@@ -66,6 +95,9 @@ vi.mock("@features/admin-notes/api/mutations", () => ({
 	useSaveNote: () => ({ mutateAsync: mockSave, isPending: false }),
 	usePublishNote: () => ({ mutateAsync: mockPublish, isPending: false }),
 	useDeleteNote: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useCreateNotebook: () => ({ mutateAsync: mockCreateNotebook, isPending: false }),
+	useUpdateNotebook: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useDeleteNotebook: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useConvertNoteToPostDraft: () => ({ mutate: vi.fn(), isPending: false }),
 	useQuickNote: () => ({ mutate: mockQuick, isPending: false }),
 	useTogglePitfallResolved: () => ({ mutate: mockToggleResolved, isPending: false }),
@@ -144,7 +176,13 @@ function summary(overrides: Partial<AdminNoteSummary>): AdminNoteSummary {
 		updated_at: "2026-09-02T00:00:00Z",
 		published_at: "2026-09-02T00:00:00Z",
 		excerpt: "",
-		journal: { type: "unclassified", project_id: null, pitfall: null },
+		journal: {
+			type: "quick",
+			project_id: null,
+			notebook_id: null,
+			notebook_order: 0,
+			pitfall: null,
+		},
 		...overrides,
 	};
 }
@@ -171,6 +209,7 @@ beforeEach(() => {
 	mockSave.mockReset();
 	mockPublish.mockReset();
 	mockQuick.mockReset();
+	mockCreateNotebook.mockReset();
 	mockJournalFeed.mockReset().mockReturnValue({
 		entries: [],
 		progress: null,
@@ -185,16 +224,19 @@ beforeEach(() => {
 });
 
 describe("NotesAdminListPage", () => {
-	it("渲染页头、快记卡与按类型计数的筛选", () => {
+	it("渲染页头、快记卡与按形态计数的筛选", () => {
 		setPaged([]);
 		render(<NotesAdminListPage />);
-		expect(screen.getByRole("heading", { name: "手记" })).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "笔记" })).toBeTruthy();
 		expect(screen.getByRole("region", { name: "快记" })).toBeTruthy();
-		expect(screen.getByRole("searchbox", { name: "搜索手记" })).toBeTruthy();
+		expect(screen.getByRole("searchbox", { name: "搜索笔记" })).toBeTruthy();
 		expect(screen.queryByRole("combobox", { name: "状态筛选" })).toBeNull();
 		expect(screen.getByText("今天已经记了 2 条")).toBeTruthy();
 		expect(screen.getByRole("tab", { name: /全部\s*5/ })).toBeTruthy();
+		expect(screen.getByRole("tab", { name: /随记\s*2/ })).toBeTruthy();
+		expect(screen.getByRole("tab", { name: /主题笔记\s*1/ })).toBeTruthy();
 		expect(screen.getByRole("tab", { name: /踩坑\s*1/ })).toBeTruthy();
+		expect(screen.getByRole("tab", { name: /笔记本\s*1/ })).toBeTruthy();
 	});
 
 	it("快记一条关联项目的踩坑：存草稿只创建不发布，记下会发布", () => {
@@ -203,7 +245,7 @@ describe("NotesAdminListPage", () => {
 		const save = screen.getByRole("button", { name: "存草稿" });
 		expect(save.hasAttribute("disabled")).toBe(true);
 		expect(screen.getByRole("textbox", { name: "快记正文" }).getAttribute("placeholder")).toBe(
-			"今天做成了什么",
+			"记一句想法、摘录或随手灵感",
 		);
 		fireEvent.click(screen.getByRole("button", { name: "踩坑" }));
 		expect(screen.getByRole("textbox", { name: "快记正文" }).getAttribute("placeholder")).toBe(
@@ -224,6 +266,8 @@ describe("NotesAdminListPage", () => {
 					journal: {
 						type: "pitfall",
 						project_id: "675a602f-f596-4f71-b8c5-80627c78d202",
+						notebook_id: null,
+						notebook_order: 0,
 						pitfall: { symptom: "", cause: "", remedy: "", resolved: false, code: "" },
 					},
 				},
@@ -238,7 +282,7 @@ describe("NotesAdminListPage", () => {
 		);
 	});
 
-	it("清单展示摘要、类型与解决状态、关联项目", () => {
+	it("清单展示摘要、类型与解决状态、归属笔记本与关联项目", () => {
 		setPaged([
 			summary({
 				id: "p1",
@@ -248,6 +292,8 @@ describe("NotesAdminListPage", () => {
 				journal: {
 					type: "pitfall",
 					project_id: "675a602f-f596-4f71-b8c5-80627c78d202",
+					notebook_id: "b-1",
+					notebook_order: 0,
 					pitfall: { symptom: "", cause: "", remedy: "", resolved: false, code: "" },
 				},
 			}),
@@ -257,10 +303,43 @@ describe("NotesAdminListPage", () => {
 		expect(screen.getByText("未解决")).toBeTruthy();
 		expect(screen.getAllByText("踩坑").length).toBeGreaterThan(1);
 		expect(screen.getByText("草稿")).toBeTruthy();
+		expect(screen.getAllByText("Rust 笔记本").length).toBeGreaterThan(0);
 		expect(screen.getAllByText("Violet").length).toBeGreaterThan(0);
 	});
 
-	it("仓库进展是只读视图，注明来源且不显示状态筛选", () => {
+	it("切换到笔记本标签页可展示与新建笔记本", async () => {
+		setPaged([]);
+		mockCreateNotebook.mockResolvedValue({
+			id: "b-2",
+			author_id: "u-1",
+			title: "Go 笔记",
+			description: "",
+			sort_order: 1,
+			note_count: 0,
+			published_count: 0,
+			created_at: "2026-09-02T00:00:00Z",
+			updated_at: "2026-09-02T00:00:00Z",
+		});
+		render(<NotesAdminListPage />);
+		const tab = screen.getByRole("tab", { name: /笔记本/ });
+		fireEvent.mouseDown(tab);
+		fireEvent.click(tab);
+		expect(screen.getByText("Rust 笔记本")).toBeTruthy();
+		expect(screen.getByText("1/2 篇")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "新建笔记本" }));
+		fireEvent.change(screen.getByRole("textbox", { name: "名称" }), {
+			target: { value: "Go 笔记" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "创建" }));
+		await waitFor(() =>
+			expect(mockCreateNotebook).toHaveBeenCalledWith({
+				title: "Go 笔记",
+				description: "",
+			}),
+		);
+	});
+
+	it("仓库进展是只读视图，注明来源且不显示搜索框", () => {
 		setPaged([]);
 		mockJournalFeed.mockReturnValue({
 			entries: [
@@ -294,7 +373,7 @@ describe("NotesAdminListPage", () => {
 		expect(screen.getByText(/按项目和日期自动汇总。只读/)).toBeTruthy();
 		expect(screen.getByText("补齐手记快记")).toBeTruthy();
 		expect(screen.getByText(/3 个提交/)).toBeTruthy();
-		expect(screen.queryByRole("searchbox", { name: "搜索手记" })).toBeNull();
+		expect(screen.queryByRole("searchbox", { name: "搜索笔记" })).toBeNull();
 		expect(mockJournalFeed).toHaveBeenCalledWith({ type: "progress" });
 		const tab = screen.getByRole("tab", { name: "仓库进展" });
 		const panel = screen.getByRole("tabpanel");
@@ -310,13 +389,21 @@ describe("NotesAdminListPage", () => {
 				journal: {
 					type: "pitfall",
 					project_id: null,
+					notebook_id: null,
+					notebook_order: 0,
 					pitfall: { symptom: "", cause: "", remedy: "", resolved: false, code: "" },
 				},
 			}),
 			summary({
 				id: "i1",
 				title: "点子",
-				journal: { type: "idea", project_id: null, pitfall: null },
+				journal: {
+					type: "idea",
+					project_id: null,
+					notebook_id: null,
+					notebook_order: 0,
+					pitfall: null,
+				},
 			}),
 		]);
 		const user = userEvent.setup();
@@ -331,13 +418,19 @@ describe("NotesAdminListPage", () => {
 		expect(mockConvert).toHaveBeenCalledWith("i1", expect.anything());
 	});
 
-	it("转成文章只看接口要的查看手记与新建文章两项权限", async () => {
+	it("转成文章只看接口要的查看笔记与新建文章两项权限", async () => {
 		denied.add("note:manage");
 		setPaged([
 			summary({
 				id: "i1",
 				title: "点子",
-				journal: { type: "idea", project_id: null, pitfall: null },
+				journal: {
+					type: "idea",
+					project_id: null,
+					notebook_id: null,
+					notebook_order: 0,
+					pitfall: null,
+				},
 			}),
 		]);
 		const user = userEvent.setup();
@@ -366,7 +459,7 @@ describe("NotesAdminListPage", () => {
 			loadMore: vi.fn(),
 		});
 		render(<NotesAdminListPage />);
-		const search = screen.getByRole("searchbox", { name: "搜索手记" });
+		const search = screen.getByRole("searchbox", { name: "搜索笔记" });
 		fireEvent.change(search, { target: { value: "连接池" } });
 		fireEvent.keyDown(search, { key: "Enter" });
 		for (const name of ["仓库进展", /全部/]) {
@@ -375,7 +468,7 @@ describe("NotesAdminListPage", () => {
 			fireEvent.click(tab);
 		}
 		expect(
-			(screen.getByRole("searchbox", { name: "搜索手记" }) as HTMLInputElement).value,
+			(screen.getByRole("searchbox", { name: "搜索笔记" }) as HTMLInputElement).value,
 		).toBe("连接池");
 	});
 
@@ -402,6 +495,8 @@ describe("NotesAdminListPage", () => {
 		const journal = {
 			type: "pitfall",
 			project_id: "675a602f-f596-4f71-b8c5-80627c78d202",
+			notebook_id: null,
+			notebook_order: 0,
 			pitfall: {
 				symptom: "请求超时",
 				cause: "连接池耗尽",
@@ -420,14 +515,14 @@ describe("NotesAdminListPage", () => {
 		mockCreate.mockResolvedValue(saved);
 		const page = render(<NotesAdminListPage />);
 		fireEvent.click(screen.getByRole("button", { name: "完整编辑" }));
-		expect(screen.getByRole("combobox", { name: "类型" }).textContent).toBe("未分类");
+		expect(screen.getByRole("combobox", { name: "形态" }).textContent).toBe("随记");
 		fireEvent.change(screen.getByRole("textbox", { name: "笔记标题" }), {
 			target: { value: "连接池" },
 		});
 		fireEvent.change(screen.getByRole("textbox", { name: "正文" }), {
 			target: { value: "正文" },
 		});
-		selectOption("类型", "踩坑");
+		selectOption("形态", "踩坑");
 		selectOption("关联项目", "Violet");
 		fireEvent.change(screen.getByRole("textbox", { name: "现象" }), {
 			target: { value: "请求超时" },
@@ -463,13 +558,13 @@ describe("NotesAdminListPage", () => {
 			screen.getByRole("textbox", { name: "代码" }),
 		);
 		expect(screen.getByRole("link", { name: "查看前台公开页" }).getAttribute("href")).toBe(
-			"/journal/n-1",
+			"/notes/n-1",
 		);
 	});
 });
 
 describe("NoteEditor", () => {
-	it("切换类型和清除关联后保存空值，并允许发布", async () => {
+	it("切换形态和清除关联后保存空值，并允许发布", async () => {
 		const note: AdminNote = {
 			...summary({ status: "draft", published_at: null }),
 			content_md: "正文",
@@ -477,6 +572,8 @@ describe("NoteEditor", () => {
 			journal: {
 				type: "pitfall",
 				project_id: "675a602f-f596-4f71-b8c5-80627c78d202",
+				notebook_id: null,
+				notebook_order: 0,
 				pitfall: {
 					symptom: "旧现象",
 					cause: "",
@@ -491,20 +588,26 @@ describe("NoteEditor", () => {
 		expect(screen.getByDisplayValue("旧现象")).toBe(
 			screen.getByRole("textbox", { name: "现象" }),
 		);
-		selectOption("类型", "想法");
+		selectOption("形态", "主题笔记");
 		selectOption("关联项目", "不关联项目");
 		expect(screen.queryByRole("textbox", { name: "现象" })).toBeNull();
-		selectOption("类型", "踩坑");
+		selectOption("形态", "踩坑");
 		expect(screen.queryByDisplayValue("旧现象")).toBeNull();
-		selectOption("类型", "想法");
+		selectOption("形态", "主题笔记");
 		expect(screen.getByText(/未保存/)).toBeTruthy();
 
-		// 同一笔记的后台刷新不能覆盖编辑中的类型或项目。
+		// 同一笔记的后台刷新不能覆盖编辑中的形态或项目。
 		mockAdminNote.mockReturnValue({ data: { ...note }, isLoading: false });
 		editor.rerender(<NoteEditor id={note.id} />);
-		expect(screen.getByRole("combobox", { name: "类型" }).textContent).toBe("想法");
+		expect(screen.getByRole("combobox", { name: "形态" }).textContent).toBe("主题笔记");
 
-		const journal = { type: "idea", project_id: null, pitfall: null } as const;
+		const journal = {
+			type: "topic",
+			project_id: null,
+			notebook_id: null,
+			notebook_order: 0,
+			pitfall: null,
+		} as const;
 		mockSave.mockResolvedValue({ ...note, journal });
 		mockPublish.mockResolvedValue({ ...note, journal, status: "published" });
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));

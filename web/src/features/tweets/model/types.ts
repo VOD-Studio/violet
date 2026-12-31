@@ -9,8 +9,13 @@ import type { CommentSort } from "@entities/comment/model/types";
 import type { TweetImageRef } from "@entities/tweet/model/types";
 import type { PictureInput } from "@shared/ui/rich-text-input/RichTextInput";
 
-/** 正文长度上限（rune 计，对齐后端聚合根不变量 content ≤500） */
-export const MAX_TWEET_LENGTH = 500;
+import { MAX_TWEET_WEIGHT, STANDARD_TWEET_WEIGHT } from "../lib/tweet-weight";
+
+/** 标准短推文权重阈值（Twitter/X 标准 280） */
+export { MAX_TWEET_WEIGHT, STANDARD_TWEET_WEIGHT };
+
+/** 推文正文权重上限（对齐后端聚合根不变量 MaxWeightedLength = 25000） */
+export const MAX_TWEET_LENGTH = MAX_TWEET_WEIGHT;
 
 /** 单条推文图片数量上限（对齐后端聚合根不变量 images ≤4） */
 export const MAX_TWEET_IMAGES = 4;

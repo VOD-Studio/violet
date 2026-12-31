@@ -9,6 +9,7 @@ import (
 	appshared "violet-api/internal/application/shared"
 	domainsettings "violet-api/internal/domain/settings"
 	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 	infrallm "violet-api/internal/infrastructure/llm"
 	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
 	serieshttp "violet-api/internal/interfaces/http/handler/series"
@@ -21,13 +22,25 @@ type SeriesContainer struct {
 	SeriesService *appseries.Service
 }
 
+type siteBotChecker struct{ users domainuser.UserRepository }
+
+func (c siteBotChecker) IsSiteBot(ctx context.Context, userID shared.ID) (bool, error) {
+	list, err := c.users.FindByIDs(ctx, []shared.ID{userID})
+	if err != nil || len(list) != 1 {
+		return false, err
+	}
+	return list[0].IsBot() && !list[0].IsShadow(), nil
+}
+
 // NewSeriesContainer 装配系列书模块（PRD-0021）。
 //
 // 章节归属直接落在 posts 三列（migration 102），仓储跨表读写，
 // 不依赖 post 域应用层；bus 发布 series.* 事件（审计订阅者消费）。
 func NewSeriesContainer(db *gorm.DB, bus appshared.EventBus, settingsStore domainsettings.SettingsStore, uploadSvc *appmedia.UploadService) *SeriesContainer {
 	repo := gormrepo.NewSeriesRepository(db)
-	svc := appseries.NewService(repo, bus).WithUnitOfWork(gormrepo.NewSeriesUnitOfWork(db))
+	svc := appseries.NewService(repo, bus).
+		WithUnitOfWork(gormrepo.NewSeriesUnitOfWork(db)).
+		WithBotAuthorChecker(siteBotChecker{users: gormrepo.NewUserRepository(db)})
 	// AI 封面依赖可空注入：站点未配 llm_* 时 GenerateCoverSuggestions 降级置灰。
 	if settingsStore != nil && uploadSvc != nil {
 		svc.SetCoverDeps(
