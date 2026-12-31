@@ -256,13 +256,14 @@ func registerPostPaths(t *openapi3.T) {
 		Tags:    []string{"文章"},
 		Summary: "已发布文章列表",
 		Description: "获取已发布文章列表（offset 分页）。前台 limit 上限为 50。" +
-			"可按 tag slug 与 source 联合过滤，仅返回未软删除文章，精选（置顶）优先，再按 sort_order ASC,published_at DESC,id DESC 排序。公开文章不含后台系列归属。",
+			"可按 tag slug 与 source 联合过滤，仅返回未软删除文章。默认精选（置顶）优先，再按 sort_order ASC,published_at DESC,id DESC 排序；sort=latest 只按 published_at DESC,id DESC。公开文章不含后台系列归属。",
 		Parameters: openapi3.Parameters{
 			pageParam(), limitParam(50), queryStrParam("tag", "按标签 slug 过滤"), postSourceParam(),
+			queryStrParam("sort", "latest 按发布时间倒序；省略时按置顶和手动顺序"),
 		},
 		Responses: responses(
 			200, dataArrayResponse("PostListItemDTO", "已发布文章列表", 200, true),
-			400, errorResponse("无效的文章来源"),
+			400, errorResponse("无效的文章来源或排序"),
 		),
 	})
 

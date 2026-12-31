@@ -66,7 +66,8 @@ func (h *Handler) ListViews(w http.ResponseWriter, r *http.Request) {
 
 // ListPublished 列出已发布文章（前台公开）
 func (h *Handler) ListPublished(w http.ResponseWriter, r *http.Request) {
-	filter := domainpost.BrowseFilter{Tag: r.URL.Query().Get("tag"), Source: r.URL.Query().Get("source")}
+	query := r.URL.Query()
+	filter := domainpost.BrowseFilter{Tag: query.Get("tag"), Source: query.Get("source"), Sort: query.Get("sort")}
 	page, limit := response.ParsePagingWithMax(r, 50)
 	result, err := h.svc.ListPublished(r.Context(), filter, domainshared.PageQuery{Page: page, Limit: limit})
 	if err != nil {

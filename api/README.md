@@ -221,7 +221,7 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 | GET 路径 | 筛选与响应 |
 | --- | --- |
-| `/posts` | `page/limit/tag/source`；未软删除的已发布文章，精选（置顶）优先，再按持久化 `sort_order ASC,published_at DESC,id DESC`。列表项透出可选 `canonical_url`，缺省/空串为原创 |
+| `/posts` | `page/limit/tag/source/sort`；未软删除的已发布文章，默认精选（置顶）优先，再按持久化 `sort_order ASC,published_at DESC,id DESC`；`sort=latest` 只按 `published_at DESC,id DESC`，其他非空值返回 400。列表项透出可选 `canonical_url`，缺省/空串为原创 |
 | `/posts/filters/tags` | 仅按 `source` 聚合，忽略当前 `tag`；`data` 为 `{slug,name,count}[]`，按 `count DESC,slug ASC` 排序，零计数不返回 |
 | `/posts/archive` | `tag/source`；返回 `{years: number[]}`，仅含匹配公开文章的年份，倒序 |
 | `/posts/archive/{year}` | `tag/source`；返回原 `{year,count,items}`，仅含匹配公开文章，按 `published_at DESC,id DESC` |

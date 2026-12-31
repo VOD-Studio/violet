@@ -3,6 +3,7 @@ package post
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -382,7 +383,7 @@ func (s *Service) detailDTO(ctx context.Context, p *domain.Post) PostDTO {
 }
 
 // ListPublished 分页列出已发布文章（前台），返回不含正文的列表项，避免响应过大。
-// filter 只影响候选文章；精选（置顶）优先，再按持久化手动顺序。
+// 默认精选（置顶）优先，再按持久化手动顺序；filter.Sort 可改为按发布时间。
 func (s *Service) ListPublished(ctx context.Context, filter domain.BrowseFilter, q shared.PageQuery) (shared.PageResult[PostListItemDTO], error) {
 	if err := filter.Validate(); err != nil {
 		return shared.PageResult[PostListItemDTO]{}, err
@@ -392,7 +393,7 @@ func (s *Service) ListPublished(ctx context.Context, filter domain.BrowseFilter,
 		tags = []string{filter.Tag}
 	}
 	return s.listPage(ctx, domain.ListFilter{
-		Status: domain.StatusPublished, Tags: tags, Source: filter.Source, Sort: domain.SortPublished,
+		Status: domain.StatusPublished, Tags: tags, Source: filter.Source, Sort: cmp.Or(filter.Sort, domain.SortPublished),
 	}, q, false)
 }
 

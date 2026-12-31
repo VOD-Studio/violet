@@ -232,6 +232,8 @@ func postPageOrder(sortKey, order string) string {
 	switch sortKey {
 	case post.SortPublished, post.SortManual:
 		return "is_featured DESC, sort_order ASC, published_at DESC, id DESC"
+	case post.SortLatest:
+		return "published_at DESC, id DESC"
 	case post.SortUpdated:
 		return "updated_at " + dir + ", " + tie
 	case post.SortViews:
