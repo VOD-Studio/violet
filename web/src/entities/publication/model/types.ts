@@ -21,5 +21,7 @@ export interface PublicationQuery {
 	/** 发布时间的 RFC3339 半开区间。 */
 	from?: string;
 	to?: string;
+	/** 省略时不限类型。 */
+	kind?: PublicationKind;
 	featured?: boolean;
 }

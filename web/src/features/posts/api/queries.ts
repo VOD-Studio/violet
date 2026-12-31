@@ -1,7 +1,7 @@
 import type { PostBrowseFilter } from "@entities/post/model/types";
 import { apiGet, apiGetPaged } from "@shared/api/request";
 import type { PagedResponse } from "@shared/api/types";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import type {
 	Post,
 	PostDetail,
@@ -63,15 +63,13 @@ export const fetchSearchPosts = async (
 ): Promise<PagedResponse<PostSearchResult>> =>
 	apiGetPaged<PostSearchResult>("/posts/search", { params: { q, limit } });
 
-/**
- * useSearchPosts - 前台公开搜索 hook
- *
- * q 去空格后长度 < 2 时不启用查询（避免单字符噪音）。
- */
-export const useSearchPosts = (q: string) =>
-	useQuery({
+/** 前台公开搜索；q 去空格后不足两个字时不查，避免单字符噪音。 */
+export const searchPostsOptions = (q: string) =>
+	queryOptions({
 		queryKey: postKeys.search(q),
 		queryFn: () => fetchSearchPosts(q),
 		enabled: q.trim().length >= 2,
 		staleTime: 60_000,
 	});
+
+export const useSearchPosts = (q: string) => useQuery(searchPostsOptions(q));

@@ -38,8 +38,8 @@ export const timelineOptions = (
 	});
 
 /** 按关键词搜索推文，新的在前。关键词为空时不查。 */
-export const useSearchTweets = (query: string, limit: number) =>
-	useQuery({
+export const searchTweetsOptions = (query: string, limit: number) =>
+	queryOptions({
 		queryKey: tweetKeys.searchOf(query, limit),
 		meta: { viewerDependent: true },
 		queryFn: ({ signal }) =>

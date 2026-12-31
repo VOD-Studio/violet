@@ -5,7 +5,7 @@ import type {
 } from "@entities/gallery/model/types";
 import { apiGet, apiGetPaged } from "@shared/api/request";
 import type { PagedResponse } from "@shared/api/types";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { publishedGalleryKeys } from "./keys";
 
@@ -36,8 +36,8 @@ export function usePublishedGalleries(query: PublishedGalleryListQuery = {}) {
 }
 
 /** 按关键词搜索公开图集。关键词为空时不查。 */
-export function useSearchGalleries(query: string, limit: number) {
-	return useQuery({
+export function searchGalleriesOptions(query: string, limit: number) {
+	return queryOptions({
 		queryKey: publishedGalleryKeys.search(query, limit),
 		queryFn: ({ signal }) =>
 			apiGet<PublishedGallery[]>("/galleries/search", {
