@@ -2,6 +2,7 @@ import { settingsOptions } from "@features/settings/api/queries";
 import { timelineOptions } from "@features/tweets/api/queries";
 import { SITE_URL } from "@shared/config/env";
 import { getForwardedCookie } from "@shared/server/cookies";
+import { settlePrefetches } from "@shared/server/prefetch";
 import { useAppearanceFade } from "@shared/ui/appearance-transition";
 import { LakeBackground, WaterStageProvider } from "@shared/ui/water-stage";
 import { createFileRoute } from "@tanstack/react-router";
@@ -16,6 +17,9 @@ import {
 } from "@widgets/Home/api/queries";
 import { Home } from "@widgets/Home/Home";
 import { useRef } from "react";
+
+/** 文章以外的几块最多让首帧等多久，单位毫秒。 */
+const SECTION_WAIT = 1000;
 
 const requestCookie = createServerOnlyFn(() => getForwardedCookie());
 
@@ -36,8 +40,8 @@ function HomePage() {
 export const Route = createFileRoute("/")({
 	loader: async ({ context: { queryClient } }) => {
 		const server = typeof window === "undefined";
-		const loading = [
-			queryClient.prefetchQuery(homePostsOptions()),
+		const posts = queryClient.prefetchQuery(homePostsOptions());
+		const sections = [
 			queryClient.prefetchInfiniteQuery(
 				timelineOptions("latest", TWEET_COUNT, server ? requestCookie() : undefined),
 			),
@@ -46,7 +50,7 @@ export const Route = createFileRoute("/")({
 			queryClient.prefetchQuery(settingsOptions()),
 		];
 		// 站内跳转不等数据，各块自己显示加载中；某一块没读到也只影响它自己
-		if (server) await Promise.all(loading);
+		if (server) await settlePrefetches(queryClient, posts, sections, SECTION_WAIT);
 	},
 	head: () => ({
 		meta: [

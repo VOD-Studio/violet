@@ -36,11 +36,9 @@ export const homePostsOptions = () =>
 
 /** 最近有新章节的那个系列；一个有章节的系列都没有时为 null。 */
 async function fetchLatestSeries(): Promise<SeriesDetail | null> {
-	const { data } = await fetchSeries({ limit: 50 });
-	const [latest] = data
-		.filter((series) => series.chapter_count > 0)
-		.sort((a, b) => b.latest_chapter_at.localeCompare(a.latest_chapter_at));
-	return latest ? fetchSeriesBySlug(latest.slug) : null;
+	const { data } = await fetchSeries({ limit: 1, sort: "latest" });
+	const latest = data.at(0);
+	return latest?.chapter_count ? fetchSeriesBySlug(latest.slug) : null;
 }
 
 export const homeSeriesOptions = () =>
