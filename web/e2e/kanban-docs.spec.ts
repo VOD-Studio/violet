@@ -46,8 +46,8 @@ test.describe("/projects/kanban/docs 看板文档与演示", () => {
 	});
 
 	test("导航「更多」里有「看板」入口，进入文档页", async ({ page }) => {
-		// 在「更多」的子页上，该按钮换成子页名，所以从首页进入
-		await openClientPage(page, "/");
+		// 在「更多」的子页上，该按钮换成子页名，所以从文章页进入
+		await openClientPage(page, "/blog");
 		await page.getByRole("button", { name: "更多" }).click();
 		await page.getByRole("link", { name: /看板/ }).click();
 

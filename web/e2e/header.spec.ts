@@ -84,19 +84,14 @@ test("Header logo 药丸点击展开站长卡片，Esc 与点外面收起并归�
 	await expect(card).toHaveCount(0);
 });
 
-test("站长药丸、资料卡与首页缺图时使用同一姓名首字和中性底色", async ({ page, context }) => {
+test("站长药丸与资料卡缺图时使用同一姓名首字和中性底色", async ({ page, context }) => {
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await openClientPage(page, "/");
+	await openClientPage(page, "/blog");
 	const trigger = page.getByRole("button", { name: /站长档案/ });
 	const brandAvatar = trigger.locator('[data-slot="brand-avatar"]');
-	const homeAvatar = page.getByRole("region", { name: "首页序章" }).getByRole("img", {
-		name: "contract",
-		exact: true,
-	});
 	await expect(brandAvatar).toHaveText("C");
-	await expect(homeAvatar).toHaveText("C");
 	await trigger.click();
 	const profileAvatar = page
 		.getByRole("dialog", { name: "站长与此刻" })
@@ -104,9 +99,8 @@ test("站长药丸、资料卡与首页缺图时使用同一姓名首字和中�
 	await expect(profileAvatar).toHaveText("C");
 	const backgroundOf = (element: HTMLElement) =>
 		getComputedStyle(element, "::before").backgroundColor;
-	const background = await homeAvatar.evaluate(backgroundOf);
+	const background = await brandAvatar.evaluate(backgroundOf);
 	expect(background).not.toBe("rgba(0, 0, 0, 0)");
-	expect(await brandAvatar.evaluate(backgroundOf)).toBe(background);
 	expect(await profileAvatar.evaluate(backgroundOf)).toBe(background);
 });
 
@@ -141,17 +135,17 @@ test("Header 一级入口随登录态：聊天在 SSR 首帧就已确定，水�
 	const navOf = (html: string) =>
 		html.match(/<nav[^>]*aria-label="主导航"[\s\S]*?<\/nav>/)?.[0] ?? "";
 
-	const guest = await context.request.get("/");
+	const guest = await context.request.get("/blog");
 	expect(navOf(await guest.text())).not.toContain("聊天");
 
 	await context.addCookies([
 		{ name: "contract_admin", value: "1", url: "http://127.0.0.1:4173" },
 	]);
-	const member = await context.request.get("/");
+	const member = await context.request.get("/blog");
 	expect(navOf(await member.text())).toContain("聊天");
 
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/");
+	await page.goto("/blog");
 	await page.waitForLoadState("networkidle");
 	await expect(
 		page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "聊天" }),
@@ -172,7 +166,7 @@ test("Header 在已登录页面登出后，导航立即回到游客入口", asyn
 		}),
 	);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/");
+	await page.goto("/blog");
 	await page.waitForLoadState("networkidle");
 	const nav = page.getByRole("navigation", { name: "主导航" });
 	await expect(nav.getByRole("link", { name: "聊天" })).toBeVisible();
@@ -192,7 +186,7 @@ test("Header 在已登录页面登出后，导航立即回到游客入口", asyn
 test("Header 向下滚动后导航收起，往回滚恢复", async ({ page, context }) => {
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/");
+	await page.goto("/blog");
 	await page.waitForLoadState("networkidle");
 	const bar = page.locator('[data-slot="site-navbar"]');
 	const right = page.locator('[data-slot="navbar-right"]');
@@ -216,7 +210,7 @@ test("Header 路由切换超过 300ms 才在导航下沿显示加载进度线，
 }) => {
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/");
+	await page.goto("/blog");
 	await page.waitForLoadState("networkidle");
 	const line = page.getByRole("progressbar", { name: "页面加载" });
 
@@ -372,7 +366,7 @@ test("Header 消息铃铛：从整枚右胶囊展开，通知与聊天两个标�
 		}, CLAUDE.id);
 	};
 
-	await page.goto("/");
+	await page.goto("/blog");
 	await page.waitForLoadState("networkidle");
 	const header = page.locator("header").first();
 	const bell = header.getByRole("button", { name: /^消息/ });
@@ -454,7 +448,7 @@ test("Header 账号面板可按 Tab 操作，Esc 回到头像后可打开消息�
 		json(route, { data: { unread_count: 0 } }),
 	);
 
-	await page.goto("/");
+	await page.goto("/blog");
 	await page.waitForLoadState("networkidle");
 	const header = page.locator("header").first();
 	const account = header.getByRole("button", { name: "用户菜单" });
@@ -497,7 +491,7 @@ test("Header 右药丸分隔线居中，未读 9、99、99+ 不遮挡头像", as
 		await page.setViewportSize({ width, height: 900 });
 		for (const count of [9, 99, 100]) {
 			unread = count;
-			await page.goto("/");
+			await page.goto("/blog");
 			const right = page.locator('header [data-slot="navbar-right"]');
 			const bell = right.getByRole("button", { name: `消息，${count} 条未读` });
 			await expect(bell).toBeVisible();

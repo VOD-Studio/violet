@@ -20,9 +20,9 @@ const SCENARIOS: HydrationScenario[] = [
 	{
 		name: "首页近稿",
 		path: "/",
-		apiPaths: ["/api/v1/site-identity", "/api/v1/publications"],
-		selector: "#recent ol",
-		text: "契约样例文章 1",
+		apiPaths: ["/api/v1/posts", "/api/v1/tweets"],
+		selector: "main",
+		text: "壳层契约文章 1",
 	},
 	{
 		name: "文章列表",

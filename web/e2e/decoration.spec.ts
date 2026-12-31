@@ -32,7 +32,7 @@ for (const { name, expected, ...options } of CASES) {
 			...options,
 		});
 		const firstPage = await firstContext.newPage();
-		await firstPage.goto("/", { waitUntil: "load" });
+		await firstPage.goto("/blog", { waitUntil: "load" });
 		await expect(firstPage.locator("html")).toHaveAttribute("data-decoration", expected);
 		await firstContext.close();
 
@@ -43,7 +43,7 @@ for (const { name, expected, ...options } of CASES) {
 			if (/hydration|hydrated|React error #418/i.test(error.message))
 				hydrationErrors.push(error.message);
 		});
-		await page.goto("/", { waitUntil: "load" });
+		await page.goto("/blog", { waitUntil: "load" });
 		await expect(page.locator("html"), "水合后保持首帧装饰").toHaveAttribute(
 			"data-decoration",
 			expected,
@@ -62,7 +62,7 @@ test("非法的装饰 cookie 回落为跟随主题", async ({ browser }) => {
 		{ name: "decoration-preference", value: "sakura", url: CONTRACT_ORIGIN },
 	]);
 	const page = await context.newPage();
-	await page.goto("/", { waitUntil: "load" });
+	await page.goto("/blog", { waitUntil: "load" });
 	await expect(page.locator("html")).toHaveAttribute("data-decoration", "winter");
 	await context.close();
 });
@@ -81,13 +81,12 @@ for (const appearance of ["light", "dark"] as const) {
 			const context = await appearanceContext(browser, appearance, { decoration });
 			const page = await context.newPage();
 			await page.setViewportSize({ width: 1440, height: 900 });
-			await page.goto("/", { waitUntil: "load" });
+			await page.goto("/blog", { waitUntil: "load" });
 			await expect(page.locator("[data-season-backdrop]")).toHaveAttribute(
 				"data-season-backdrop",
 				decoration,
 			);
 			await expect(page.locator("[data-season-particles]")).toBeVisible();
-			await expect(page.locator("[data-decoration-slot='accent'] svg")).toBeVisible();
 			await expect(page.locator("header [data-season-ornament]")).toHaveCount(3);
 			const menu = await openDecorationPanel(page);
 			await page.evaluate(() => document.fonts.ready);
@@ -115,31 +114,6 @@ for (const appearance of ["light", "dark"] as const) {
 	}
 }
 
-test("首页四季收尾插画的图形均处于画布内，不裁切末端花叶", async ({ browser }) => {
-	for (const decoration of ["spring", "summer", "autumn", "winter"] as const) {
-		const context = await appearanceContext(browser, "light", { decoration });
-		const page = await context.newPage();
-		await page.emulateMedia({ reducedMotion: "reduce" });
-		await page.goto("/", { waitUntil: "load" });
-		const scene = page.locator("[data-decoration-slot='accent'] svg");
-		await scene.scrollIntoViewIfNeeded();
-		const bounds = await scene.evaluate((node: SVGSVGElement) => {
-			const drawing = node.getBBox();
-			const viewport = node.viewBox.baseVal;
-			return {
-				left: drawing.x - viewport.x,
-				top: drawing.y - viewport.y,
-				right: viewport.x + viewport.width - drawing.x - drawing.width,
-				bottom: viewport.y + viewport.height - drawing.y - drawing.height,
-			};
-		});
-		for (const [edge, margin] of Object.entries(bounds)) {
-			expect(margin, `${decoration} ${edge} 仍应留有描边余量`).toBeGreaterThan(2);
-		}
-		await context.close();
-	}
-});
-
 test("SSR 首帧按图层开关卸载插画与粒子，不留下空背景", async ({ browser }) => {
 	const context = await appearanceContext(browser, "light", {
 		blockScripts: true,
@@ -147,10 +121,9 @@ test("SSR 首帧按图层开关卸载插画与粒子，不留下空背景", asyn
 		decorationLayers: { illustration: false, particles: false, ornaments: true },
 	});
 	const page = await context.newPage();
-	await page.goto("/", { waitUntil: "load" });
+	await page.goto("/blog", { waitUntil: "load" });
 	await expect(page.locator("html")).toHaveAttribute("data-decoration-layers", "ornaments");
 	await expect(page.locator("[data-season-backdrop]")).toHaveCount(0);
-	await expect(page.locator("[data-decoration-slot='accent']")).toHaveCount(0);
 	await expect(page.locator("header [data-season-ornament]")).toHaveCount(3);
 	await context.close();
 });
@@ -178,7 +151,7 @@ test("工具页面不显示背景与插画装饰，页头药丸装饰仍属导�
 test("减弱动态时粒子有静态画面且不持续重绘", async ({ browser }) => {
 	const context = await appearanceContext(browser, "light", { decoration: "winter" });
 	const page = await context.newPage();
-	await page.goto("/", { waitUntil: "load" });
+	await page.goto("/blog", { waitUntil: "load" });
 	await expect(page.locator("[data-season-particles]")).toBeVisible();
 	await page.waitForTimeout(300);
 	const { still, hasInk } = await page.evaluate(async () => {
@@ -220,7 +193,7 @@ test("延迟 CookieStore 时连续关闭图层，刷新禁用脚本仍保持全�
 		};
 	});
 	const page = await context.newPage();
-	await page.goto("/", { waitUntil: "load" });
+	await page.goto("/blog", { waitUntil: "load" });
 	const menu = await openDecorationPanel(page);
 	for (const name of ["插画", "飘落", "挂件"]) {
 		await menu.getByRole("switch", { name, exact: true }).click();
@@ -261,7 +234,7 @@ test("移动端季节与图层可独立配置并持久化", async ({ browser }) 
 	});
 	const page = await context.newPage();
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/", { waitUntil: "load" });
+	await page.goto("/blog", { waitUntil: "load" });
 	await page.getByRole("button", { name: "展开全部导航", exact: true }).click();
 	const group = page.getByRole("radiogroup", { name: "装饰季节", exact: true });
 	await group.getByRole("radio", { name: "春 · 花朝", exact: true }).click();
@@ -286,7 +259,7 @@ test("切换配色后可立即恢复装饰跟随", async ({ browser }) => {
 	});
 	const page = await context.newPage();
 	await page.emulateMedia({ reducedMotion: "no-preference" });
-	await page.goto("/", { waitUntil: "load" });
+	await page.goto("/blog", { waitUntil: "load" });
 	// 若回归为整页转场，延长快照以稳定暴露被吞掉的点击。
 	await page.addStyleTag({
 		content: "::view-transition-new(root) { animation-duration: 60s; }",
@@ -324,7 +297,7 @@ test("命令面板切换装饰不改变主题", async ({ browser }) => {
 		decoration: "spring",
 	});
 	const page = await context.newPage();
-	await page.goto("/", { waitUntil: "load" });
+	await page.goto("/blog", { waitUntil: "load" });
 	const header = page.locator("header").first();
 	await header.getByRole("button", { name: /^搜索/ }).click();
 	const dialog = page.getByRole("dialog");
