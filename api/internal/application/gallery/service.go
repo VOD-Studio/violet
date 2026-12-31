@@ -491,27 +491,48 @@ func (s *Service) BrowsePublished(ctx context.Context, encodedCursor string, lim
 	if hasMore {
 		rows = rows[:limit]
 	}
-	ids := make([]shared.ID, 0)
-	for _, row := range rows {
-		ids = append(ids, fileIDs(row.Revision.Items())...)
-	}
-	assets, err := s.assets.FindByIDs(ctx, sortedIDUnion(ids))
+	items, err := s.publicDTOs(ctx, rows)
 	if err != nil {
 		return nil, "", err
-	}
-	items := make([]PublicGalleryDTO, 0, len(rows))
-	for _, row := range rows {
-		dto, err := toPublicDTO(row, assets)
-		if err != nil {
-			return nil, "", err
-		}
-		items = append(items, dto)
 	}
 	next := ""
 	if hasMore && len(rows) > 0 {
 		next = encodePublishedCursor(domaingallery.PublishedCursor{PublishedAt: rows[len(rows)-1].PublishedAt, ID: rows[len(rows)-1].ID})
 	}
 	return items, next, nil
+}
+
+// SearchPublished 在公开图集里检索；关键词为空时返回空列表。
+func (s *Service) SearchPublished(ctx context.Context, keyword string, limit int) ([]PublicGalleryDTO, error) {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return []PublicGalleryDTO{}, nil
+	}
+	rows, err := s.repo.SearchPublished(ctx, keyword, normalizePublicLimit(limit))
+	if err != nil {
+		return nil, err
+	}
+	return s.publicDTOs(ctx, rows)
+}
+
+func (s *Service) publicDTOs(ctx context.Context, rows []domaingallery.PublishedGallery) ([]PublicGalleryDTO, error) {
+	ids := make([]shared.ID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, fileIDs(row.Revision.Items())...)
+	}
+	assets, err := s.assets.FindByIDs(ctx, sortedIDUnion(ids))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]PublicGalleryDTO, 0, len(rows))
+	for _, row := range rows {
+		dto, err := toPublicDTO(row, assets)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, dto)
+	}
+	return items, nil
 }
 
 // GetPublished 只读取 slug 当前指向的公开快照。

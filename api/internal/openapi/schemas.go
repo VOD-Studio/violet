@@ -102,6 +102,15 @@ func queryStrParam(name, desc string) *openapi3.ParameterRef {
 	}}
 }
 
+// queryIntParam 整数 query 参数
+func queryIntParam(name, desc string) *openapi3.ParameterRef {
+	return &openapi3.ParameterRef{Value: &openapi3.Parameter{
+		Name: name, In: openapi3.ParameterInQuery,
+		Schema:      &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeInteger}}},
+		Description: desc,
+	}}
+}
+
 // cursorParam cursor 模式分页游标参数（空=第一页）
 func cursorParam() *openapi3.ParameterRef {
 	return &openapi3.ParameterRef{Value: &openapi3.Parameter{

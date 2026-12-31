@@ -2,7 +2,10 @@ import type { TweetEmoteRef } from "@entities/tweet/model/types";
 import { displayUrl, tokenizeLinks } from "@shared/lib/linkify";
 import { EmojiText } from "@shared/ui/emoji-text";
 import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import type React from "react";
+import { useState } from "react";
+import { shouldCollapseTweet } from "../lib/tweet-weight";
 
 export const HASHTAG_REGEX = /#([^#\r\n]{1,50})#/g;
 
@@ -12,6 +15,11 @@ export interface TweetContentProps {
 	/** 表情映射表，key 为 [name]，value 为表情图片 URL */
 	emote?: Record<string, TweetEmoteRef>;
 	className?: string;
+	/**
+	 * 时间线超出 Twitter 标准短推阈值时折叠，点击原地展开或收起。
+	 * @default false
+	 */
+	collapsible?: boolean;
 }
 
 /**
@@ -20,7 +28,14 @@ export interface TweetContentProps {
  * 先切 URL（fragment 里的 `#` 不被话题吞并），URL 之外的文本块再走话题切分，
  * 话题之外的纯文本交给 EmojiText 做表情替换。
  */
-export function TweetContent({ content, emote, className }: TweetContentProps) {
+export function TweetContent({
+	content,
+	emote,
+	className,
+	collapsible = false,
+}: TweetContentProps) {
+	const [expanded, setExpanded] = useState(false);
+
 	if (!content) return null;
 
 	const elements: React.ReactNode[] = [];
@@ -47,12 +62,32 @@ export function TweetContent({ content, emote, className }: TweetContentProps) {
 		elements.push(...renderChunk(content.slice(cursor), cursor, emote));
 	}
 
+	const canCollapse = collapsible && shouldCollapseTweet(content);
+
 	return (
-		<p
-			className={`whitespace-pre-wrap wrap-break-word text-sm leading-relaxed text-foreground ${className ?? ""}`}
-		>
-			{elements}
-		</p>
+		<div>
+			<p
+				className={cn(
+					"whitespace-pre-wrap wrap-break-word text-sm leading-relaxed text-foreground",
+					canCollapse && !expanded && "line-clamp-6",
+					className,
+				)}
+			>
+				{elements}
+			</p>
+			{canCollapse && (
+				<button
+					type="button"
+					onClick={(event) => {
+						event.stopPropagation();
+						setExpanded((prev) => !prev);
+					}}
+					className="mt-1.5 text-sm font-medium text-link transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					{expanded ? "收起" : "显示更多"}
+				</button>
+			)}
+		</div>
 	);
 }
 

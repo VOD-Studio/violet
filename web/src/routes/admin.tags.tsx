@@ -59,7 +59,7 @@ function formatLastPublished(value: string | null): string {
 /** 用量计数单元格的链接目标。 */
 interface CountLinkProps {
 	count: number;
-	to: "/blog" | "/journal" | "/tweets/topics/$tag";
+	to: "/blog" | "/notes" | "/tweets/topics/$tag";
 	search?: { tag: string };
 	params?: { tag: string };
 	/** 读屏与悬停提示，说明数字指什么、链接去哪 */
@@ -185,7 +185,7 @@ function AdminTagsPage() {
 			cell: (row) => (
 				<CountLink
 					count={row.note_count}
-					to="/journal"
+					to="/notes"
 					search={{ tag: row.slug }}
 					label={`在前台查看 ${row.note_count} 则带「${row.name}」的已发布手记`}
 				/>

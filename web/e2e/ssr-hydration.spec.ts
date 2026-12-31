@@ -20,9 +20,9 @@ const SCENARIOS: HydrationScenario[] = [
 	{
 		name: "首页近稿",
 		path: "/",
-		apiPaths: ["/api/v1/site-identity", "/api/v1/publications"],
-		selector: "#recent ol",
-		text: "契约样例文章 1",
+		apiPaths: ["/api/v1/posts", "/api/v1/tweets"],
+		selector: "main",
+		text: "壳层契约文章 1",
 	},
 	{
 		name: "文章列表",
@@ -149,10 +149,10 @@ test("旧手记列表与详情以 301 保留原始查询串", async ({ request }
 	const id = "41000000-0000-0000-0000-000000000001";
 	const query = "?tag=1e3&ref=a%20b&ref=c%2Bd";
 	for (const suffix of ["", `/${id}`]) {
-		const response = await request.get(`/notes${suffix}${query}`, { maxRedirects: 0 });
+		const response = await request.get(`/journal${suffix}${query}`, { maxRedirects: 0 });
 		expect(response.status()).toBe(301);
 		const target = new URL(response.headers().location, response.url());
-		expect(`${target.pathname}${target.search}`).toBe(`/journal${suffix}${query}`);
+		expect(`${target.pathname}${target.search}`).toBe(`/notes${suffix}${query}`);
 		expect((await request.get(target.href)).status()).toBe(200);
 	}
 });

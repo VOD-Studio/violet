@@ -1,5 +1,5 @@
 import { apiGet } from "@shared/api/request";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { Announcement, SiteSettings } from "../model/types";
 import { settingsKeys } from "./keys";
 
@@ -27,16 +27,18 @@ export const useAnnouncement = (id: string) =>
 export const fetchSettings = async (): Promise<SiteSettings> => apiGet<SiteSettings>("/settings");
 
 /**
- * useSettings - 站点配置 hook
+ * settingsOptions - 站点配置
  *
  * staleTime 10 分钟，站点配置更新频率低。
  */
-export const useSettings = () =>
-	useQuery({
+export const settingsOptions = () =>
+	queryOptions({
 		queryKey: settingsKeys.public(),
 		queryFn: fetchSettings,
 		staleTime: 10 * 60 * 1000,
 	});
+
+export const useSettings = () => useQuery(settingsOptions());
 
 /**
  * fetchAnnouncements - 调 GET /api/v1/announcements 拉取生效公告

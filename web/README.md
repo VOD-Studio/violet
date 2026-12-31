@@ -186,7 +186,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 灵伴 MofuBot | `widgets/MofuBot` 加载聊天窗口脚本，接入身份、操作确认、站内跳转与明暗外观，并把站点配色交给窗口；`entities/mofubot` 的确认卡片用于聊天室代办，聊天里的 `/chat/confirm/{id}` 链接会显示成它；`features/admin-chat` 的 `MofuPage` 是后台的连接状态与站内账号页。窗口自身的源码在 [`mofubot/web`](../mofubot/web) |
 | 设置分类 | `features/admin-settings/model/categories.ts` 把现有子路由与实时状态、MCP 接入映射到八个分类，`ui/SettingsFrame` 渲染左侧分类与分类内页签；凭据字段用 `CredentialField`，只显示是否已配置，留空保留、开关清除；各页改动后底部出现 `ui/SettingsSaveBar`（几项没保存、放弃、保存，⌘S 保存），不再在标题区放保存按钮 |
 | 公开站点身份模型与查询 | `entities/site-identity` |
-| 首页与阅读页组合 | `widgets/` |
+| 首页与阅读页组合 | `widgets/`；首页是 `widgets/Home`、`Header/LakeBar` 与 `Footer/LakeFooter` |
 | 顶栏、移动端底部岛与页脚 | 展示层在 `shared/ui/site-navbar`、`site-island`、`site-footer`（props 驱动），接线层在 `widgets/Header`、`widgets/Footer`；一级入口与登录态可见性在 `shared/config/nav.ts` 的 `getNavItems` |
 | 消息铃铛（通知与聊天面板、新消息轻提示） | 展示层在 `shared/ui/message-panel`（面板、通知行、聊天行、轻提示）；`features/notifications` 取通知并整理成行（`lib/notice-entry`），`features/chat` 提供会话行与新消息提示的数据；`widgets/Header/HeaderMessages` 把两边合流进铃铛，`HeaderChatToast` 挂提示，后台顶栏的铃铛只有通知 |
 
@@ -204,7 +204,9 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 
 博客瀑布流按卡片实测高度填入最短列，桌面、平板、手机分别使用三列、两列、一列；宽度、图片或字体变化后重新测量，不改变文章的 DOM 与键盘阅读顺序。SSR 与禁用 JavaScript 时保留可读的响应式网格。
 
-首页印记在服务端确认后显示情感色实心爱心，并播放心形与粒子反馈；已留下印记时再次点击或按键只重播反馈，不重复请求或累计。读取、提交期间禁止重复提交，失败保留重试入口；系统或宿主开启减弱动态时只更新静态颜色和计数。
+首页由 `widgets/Home` 组合：四块内容各自查询，首屏和「最近写的」从同一页文章里取。服务端把数据都取好再出首帧，站内跳转不等数据；一块没读到只在原处提示并重试。首页自带顶栏 `widgets/Header/LakeBar` 和页脚 `widgets/Footer/LakeFooter`，根布局不再给它套公共页头和页脚；两种顶栏共用 `use-header-session` 的事件流、未读与登出，同一页只能挂一份。首页的 ⌘K 打开顶栏里的搜索，其他页面仍打开命令面板。
+
+首页的几块水面都放在 `WaterStageProvider` 里，共用一个时钟、天色和水波：湖面垫在整页后面，首屏封面的倒影和页脚各是一块画布。盖住湖面的内容滚到顶、标签页隐藏时停止绘制，减弱动态时只画静止的一帧。页脚离视口两屏多才下载画面和文章。
 
 链接预览先显示 SSR 快照；客户端按规范 URL 共用缓存，只轮询服务端明确标记为 pending 的链接，完成、失败或离开页面后停止。首个消费方是推文；其他 feature 复用 `entities/link-preview`，不要在 `shared` 里导入推文 DTO。
 
@@ -387,7 +389,7 @@ CLI fixture 使用临时 Git 仓库，可通过 `pnpm test scripts/check-colors.
 
 插画、飘落与挂件的开关保存在独立的 `decoration-layers` cookie，SSR 输出 `data-decoration-layers`。关闭的图层卸载对应内容；插画与飘落同时关闭时，不保留空背景插槽。
 
-装饰内容统一由 `@features/seasonal-decor` 投放：背景层是视口角落插画与飘落画布，点缀位是首页收尾寄语上方的小幅插画，组件挂件保留在顶栏三个胶囊与页脚。角落插画按自身边界径向淡出，飘落画布避开正文阅读带；点缀位采用绝对定位，不参与布局，并按四季图形分别设置包含花叶末端、描边与摆动余量的 SVG viewBox，避免春枝右缘被裁切。插画用主题 token 混色、固定随机种子保证 SSR 与客户端一致；粒子先画进离屏精灵再贴图。背景仅在桌面公开页显示；隐藏、零尺寸、窄屏或离屏时停止逐帧绘制，减弱动态时仅显示静态画面。工具与沉浸方言不显示装饰，`@violet/ui` 不依赖装饰实现。
+装饰内容统一由 `@features/seasonal-decor` 投放：背景层是视口角落插画与飘落画布，组件挂件保留在顶栏三个胶囊与页脚。角落插画按自身边界径向淡出，飘落画布避开正文阅读带。插画用主题 token 混色、固定随机种子保证 SSR 与客户端一致；粒子先画进离屏精灵再贴图。背景仅在桌面公开页显示；隐藏、零尺寸、窄屏或离屏时停止逐帧绘制，减弱动态时仅显示静态画面。首页、工具与沉浸方言不显示装饰，`@violet/ui` 不依赖装饰实现。
 
 桌面与移动端共用 `DecorationPicker`：先选择跟随主题、关闭或独立设置，仅独立模式展开四季。重新进入独立模式时恢复本次面板内最近的显式季节；首次使用取有效季节，没有有效季节时取日历季节。插画、飘落与挂件逐行配置；关闭装饰时禁用图层控件但保留偏好。命令面板仍可直接指定季节或关闭。各入口共用 `useDecorationSwitcher`，装饰变化不改主题；`e2e/decoration.spec.ts` 覆盖首帧、水合、偏好持久化、正文与页脚不位移、插画取景，以及换色后立即继续操作。
 

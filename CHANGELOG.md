@@ -7,6 +7,106 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.5](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.4...v3.0.0-beta.5) (2026-12-31)
+
+
+### 修复
+
+* **home:** 封面加载失败时换成写着标题的水色封面 ([3dd1d03](https://github.com/VOD-Studio/violet/commit/3dd1d033bc180a213dbfb4c1e8ad2b61b37d51fa))
+* **home:** 封面读不到时不再露出破图标，主脚本减小 140 KB ([dabb6a5](https://github.com/VOD-Studio/violet/commit/dabb6a505bff475273c04b083cd54084acc1775a))
+
+
+### 性能优化
+
+* **web:** 域名表不再进全站主脚本 ([14cd0bb](https://github.com/VOD-Studio/violet/commit/14cd0bb8bb0a7cc76676b86f6bda8acf7edf7bc9))
+
+## [3.0.0-beta.4](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.3...v3.0.0-beta.4) (2026-12-31)
+
+
+### 新增
+
+* **appearance:** 换深浅支持整张淡过去 ([b94edaa](https://github.com/VOD-Studio/violet/commit/b94edaa8533d0f15f57187fe904614ef53994981))
+* **chat:** 发视频前先压缩，表情面板改用缩图 ([44638c7](https://github.com/VOD-Studio/violet/commit/44638c7e8625d7282fdc597cb1fafdc5e9802cbd))
+* **chat:** 发视频前先压缩，默认 720p ([2bce5ad](https://github.com/VOD-Studio/violet/commit/2bce5ad733e70e3d69e71694826b799560000c47))
+* **content:** 重构笔记推文体系并接入莫芙日记与系列能力 ([61ac4ea](https://github.com/VOD-Studio/violet/commit/61ac4ea7608781f56ea659c7697a6b029c0c773b))
+* **diary:** 新增 MofuBot 专属日记域与发布接入 ([6d6f16b](https://github.com/VOD-Studio/violet/commit/6d6f16be3ee8a9b79e47c567c571a148ce55ad40))
+* **diary:** 新增莫芙日记公开浏览与详情页 ([a53ba5a](https://github.com/VOD-Studio/violet/commit/a53ba5a3a5a29b7ff278aef9fe96bd3acc23af99))
+* **footer:** 前台新页脚 ([283c1cb](https://github.com/VOD-Studio/violet/commit/283c1cbb0fde3e9ae707dc245f5d6243f2c64fb7))
+* **header:** 前台新顶栏 ([6e563da](https://github.com/VOD-Studio/violet/commit/6e563daf28ec8ef827a748da0d033f3a10d11865))
+* **home:** 首页换成湖面新设计 ([35735b0](https://github.com/VOD-Studio/violet/commit/35735b04b20e691bb5c3684af183920c339e9604))
+* **home:** 首页换成湖面新设计 ([97590c7](https://github.com/VOD-Studio/violet/commit/97590c7e80a555f632f4766159b0a083f11991d3))
+* **media:** 上传任务能报告分步进度和线路速度 ([d1835b7](https://github.com/VOD-Studio/violet/commit/d1835b7d832b3cd3aac6c46ff7606526778c6d60))
+* **mofubot:** 补齐 MofuBot 系列管理能力并放行本站 Bot 文章挂章 ([cb4b8b9](https://github.com/VOD-Studio/violet/commit/cb4b8b99c7630096622c77da1c50f08d94ff496f))
+* **nav:** 统一全站笔记路径并接入莫芙日记导航 ([d540fea](https://github.com/VOD-Studio/violet/commit/d540fea1e6d07e70cdd4e4145499f453d1540ce7))
+* **notes:** 升级笔记形态分类与轻量笔记本支持 ([e71cdbe](https://github.com/VOD-Studio/violet/commit/e71cdbec89e6d2dd3ead590713168c7abaaee5c4))
+* **notes:** 重构笔记侧栏筛选与笔记本阅读体验 ([6aa9409](https://github.com/VOD-Studio/violet/commit/6aa9409d1fccc70338e2b4963a0495f7e225c216))
+* **post:** 列表与章节返回阅读时长 ([8de345c](https://github.com/VOD-Studio/violet/commit/8de345c2817ab34070d0d944059c83c22b6ebfeb))
+* **post:** 文章列表可按发布时间排 ([23d9b6c](https://github.com/VOD-Studio/violet/commit/23d9b6c7cb77af2a16e53f04b59e62969d6f2b44))
+* **publication:** 发布记录按类型筛选 ([fa0cf16](https://github.com/VOD-Studio/violet/commit/fa0cf1623ff4b49251639c3c959ff414a92e8304))
+* **search:** 公开搜索推文和图集 ([b4130de](https://github.com/VOD-Studio/violet/commit/b4130de34ec41b65bb29ab0a1ee30873b6270920))
+* **series:** 书架可按最近更新排 ([17bc4f4](https://github.com/VOD-Studio/violet/commit/17bc4f475bb9bf503b538846886fedef6340b8b4))
+* **tweets:** 接入 Twitter 标准权重计数与时间线长推折叠 ([e87a9c0](https://github.com/VOD-Studio/violet/commit/e87a9c07efea68baa46f7ecbf3f465c8768243a7))
+* **tweet:** 按 Twitter 标准重构推文权重计字与长度上限 ([e698f97](https://github.com/VOD-Studio/violet/commit/e698f976b9690fb659644397997c3ddb4aa6c5f5))
+* **water:** 整页的湖面背景和手写站名 ([2571aab](https://github.com/VOD-Studio/violet/commit/2571aabd5c14e84bdaaccc712ec30fac4255d42c))
+* **web:** 前台首页要用的查询 ([df7da99](https://github.com/VOD-Studio/violet/commit/df7da990f3be2a3a6e4296c524e9db63fb4642d6))
+
+
+### 修复
+
+* **chat:** 上传文件时发消息不再误报没发出去 ([05975b4](https://github.com/VOD-Studio/violet/commit/05975b459e75738544752cfcf364646f0e86c4ce))
+* **chat:** 会话列表的滚动条不再画在选中行的凹口上 ([2ab159f](https://github.com/VOD-Studio/violet/commit/2ab159f96a2c12a01808be9d3f66ca23311edeb5))
+* **chat:** 传视频时不再堵住文字，重发不再多出一条 ([077fddc](https://github.com/VOD-Studio/violet/commit/077fddc109f88ea0fd82c257c77f7d925d76a8e4))
+* **chat:** 修正未读定位、回到底部、消息菜单等显示问题，减少掉帧 ([c917885](https://github.com/VOD-Studio/violet/commit/c917885ac0b4cfa08d504c90468accbc8fad4f8d))
+* **chat:** 回应比消息宽时接缝不再飘在外面 ([9991e3e](https://github.com/VOD-Studio/violet/commit/9991e3e97556a5183a32bb9c41d98c90c01d94d5))
+* **chat:** 有视频超过上限时整批不能选原画 ([1c261a5](https://github.com/VOD-Studio/violet/commit/1c261a5a5cb11863353cc8166f310e6f47bfbf7f))
+* **chat:** 来新消息时正在播的视频不再从头开始 ([9d29f09](https://github.com/VOD-Studio/violet/commit/9d29f09d517f073881d5ea084548de3a1790aec2))
+* **chat:** 没有宽高的图片加载前先占好位置 ([736e12d](https://github.com/VOD-Studio/violet/commit/736e12d871c99eac8794d6f91079d21366f95691))
+* **chat:** 滑动途中按键或拖滚动条时让开 ([f69f303](https://github.com/VOD-Studio/violet/commit/f69f303d9b1acd275657c0ed5b340ced3b9cada3))
+* **chat:** 缓存还新鲜但缺了末条时补取一次再定未读 ([8445b81](https://github.com/VOD-Studio/violet/commit/8445b81c45c4d653e574c2cdc06e5caac5234066))
+* **chat:** 菜单开着时消息留在原处，全部表情一次到位 ([951d13e](https://github.com/VOD-Studio/violet/commit/951d13e1f3b3ff1a231cd383c8f4219d1bd4bd53))
+* **chat:** 超过上限的视频读完信息之前不发出 ([65d94e6](https://github.com/VOD-Studio/violet/commit/65d94e6834d951a4137d8d95c147f21a832662ff))
+* **chat:** 输入框获得焦点时不再闪出方框 ([feda94c](https://github.com/VOD-Studio/violet/commit/feda94c5bb621185b29eae48f6c25d7e7a2c1a14))
+* **chat:** 进入会话直接停在第一条未读，回到底部只滑最后一屏 ([b7d84bf](https://github.com/VOD-Studio/violet/commit/b7d84bf782f52b650d87a68b1641ac96ea579573))
+* **chat:** 重发或撤回后不再多出一条残影 ([a74ace0](https://github.com/VOD-Studio/violet/commit/a74ace019d65a25a4f2933ad87addd1aae99919d))
+* **footer:** 键盘走到水里的文章时显示题目 ([d1c40da](https://github.com/VOD-Studio/violet/commit/d1c40da88a5eccbd0be96830277165693077b3f5))
+* **gallery:** 按图集数预分配编号 ([7361655](https://github.com/VOD-Studio/violet/commit/7361655a8edfe957067b8fbc964474a0c9f194ef))
+* **header:** 搜索框里最近的文章按发布时间取 ([26f88ef](https://github.com/VOD-Studio/violet/commit/26f88ef17170db6bfaff8de61dccdd05470a9d05))
+* **home:** 最近写的按发布时间取 ([824a6e4](https://github.com/VOD-Studio/violet/commit/824a6e48a418057700b910cceb57f9169ae87f41))
+* **home:** 次要板块慢时不拖住首页 ([1240582](https://github.com/VOD-Studio/violet/commit/1240582c90c9b8613c39d23dc7f17f3e8342e29d))
+* **mofubot:** 登记推文和图集检索接口 ([db59659](https://github.com/VOD-Studio/violet/commit/db59659902964b03f7323668da5767671620cfb7))
+* **mofubot:** 翻页遍历全量系列后再按机器人归属过滤 ([d7e9ca1](https://github.com/VOD-Studio/violet/commit/d7e9ca168e8c64c14830d0ac52186febf5ab3372))
+* **mofubot:** 脱敏发布挂章失败提示并单独记录内部错误 ([f616837](https://github.com/VOD-Studio/violet/commit/f6168379f1286d23d59eabae707dc03e0e3f0795))
+* **notes:** 保留轻量摘要投影并移除笔记本目录截断上限 ([abaa823](https://github.com/VOD-Studio/violet/commit/abaa8234ccc1f5c83f8491cbf2586e7204860326))
+* **notes:** 历史进展链接重定向至项目仓库进展页 ([608644d](https://github.com/VOD-Studio/violet/commit/608644d1bc756cb5c11cd5c9549a75c3e10b2359))
+* **notes:** 新建笔记本按现有最大序号追加排序 ([001a1ef](https://github.com/VOD-Studio/violet/commit/001a1ef46b0648a9099fb2bdaa00892f8f54c0b3))
+* **notes:** 笔记本公开目录改用轻量摘要投影与条数上限 ([217690e](https://github.com/VOD-Studio/violet/commit/217690ea503d8e715e76a06f5344db63be1181e7))
+* **routing:** 文件分片单独计算上传额度 ([bd9af43](https://github.com/VOD-Studio/violet/commit/bd9af433dc4b05c2ade0800899d66f3a2bd80c48))
+* **tweets:** 仅在连接 Emoji 时合并零宽连接符权重 ([6f03ec5](https://github.com/VOD-Studio/violet/commit/6f03ec51789c07bce9d21e95fcf2353d0f35f63b))
+* **tweets:** 仅对依附合法序列的 Emoji 修饰符免计权重 ([1808bee](https://github.com/VOD-Studio/violet/commit/1808beef3336c5bd072880aa5221e03e812380ca))
+* **tweet:** 仅在连接 Emoji 时合并零宽连接符权重 ([6e7afc4](https://github.com/VOD-Studio/violet/commit/6e7afc4e19442546fb36082d0859b5a2e9ebbabb))
+* **tweet:** 仅对依附合法序列的 Emoji 修饰符免计权重 ([bcc188e](https://github.com/VOD-Studio/violet/commit/bcc188e87854054a17f1e5ffef0a23e87080ea2f))
+* **tweet:** 移除标签序列计数中的冗余赋值 ([44d2946](https://github.com/VOD-Studio/violet/commit/44d2946cf9c1f5f2d083bd797a12dad31c2a0d63))
+
+
+### 性能优化
+
+* **chat:** 换会话时少算一遍全部消息的样式 ([4621606](https://github.com/VOD-Studio/violet/commit/462160647631859bdb948653d02c3e1bcfd75d8a))
+* **emojis:** 表情面板按格子大小加载缩图 ([1e72731](https://github.com/VOD-Studio/violet/commit/1e72731b2a77aed74e6e074620ab7c953e901754))
+* **home:** 封面按展示宽度选图 ([8cf566b](https://github.com/VOD-Studio/violet/commit/8cf566bab63dde16a88b930fd988eec5e778cab6))
+* **image-preview:** 开关预览时整页不再重算样式 ([79b39d7](https://github.com/VOD-Studio/violet/commit/79b39d773f23bded6fb5c6be9a915e0df652d1e9))
+* **image:** 表情缩图和原图一样长期缓存 ([50f2e63](https://github.com/VOD-Studio/violet/commit/50f2e63b7bc49d5204aeaf24a406ff0d4bd3c07a))
+* **media:** 上传改用小分片并按线路快慢并行 ([084f33a](https://github.com/VOD-Studio/violet/commit/084f33a3ddd0fd8054b85bea65d19cdc523bad3f))
+* **ui:** ScrollArea 悬停不再让整片内容重算样式 ([8555985](https://github.com/VOD-Studio/violet/commit/85559853e36aa1853b32302fb5ca1839365dde95))
+
+
+### 重构
+
+* **header:** 会话逻辑抽成共用的 hook ([6935cde](https://github.com/VOD-Studio/violet/commit/6935cde3a829abc583bcffd464534e74e88d6314))
+* **theme:** 湖面底图移到全站样式目录 ([bbf9560](https://github.com/VOD-Studio/violet/commit/bbf9560e1296ccfd342bcb41a1eb9b3a37c285c7))
+* **theme:** 湖面配色抽成聊天和前台共用的一份 ([26e88a4](https://github.com/VOD-Studio/violet/commit/26e88a4e98c573a3c5c701c0b4a47396560d907d))
+* **water:** 水形、湖面网格和显卡工具上提到 shared ([eaade0e](https://github.com/VOD-Studio/violet/commit/eaade0e9f0bd8021e740fab73e1fa450409783b1))
+* **web:** 查询拆出可预取的选项 ([8c3f44e](https://github.com/VOD-Studio/violet/commit/8c3f44ea8b8592c669e69200366082d846f7ef18))
+
 ## [3.0.0-beta.3](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.2...v3.0.0-beta.3) (2026-12-30)
 
 

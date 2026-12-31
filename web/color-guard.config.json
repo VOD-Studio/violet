@@ -10,6 +10,10 @@
 		{ "pattern": "**/*.generated.css", "reason": "生成的颜色 CSS" },
 		{ "pattern": "packages/ui/src/classes.css", "reason": "组件清单生成的 CSS 入口" },
 		{
+			"pattern": "src/styles/lake-palette.css",
+			"reason": "「湖面」配色的定义处，聊天和前台新页面只引用这里的变量"
+		},
+		{
 			"pattern": "src/features/chat/ui/lake/lake-theme.css",
 			"reason": "聊天「湖面」配色的定义处，其他文件只引用这里的变量"
 		},

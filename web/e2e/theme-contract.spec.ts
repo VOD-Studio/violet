@@ -60,7 +60,7 @@ for (const theme of SEASONS) {
 	for (const viewport of VIEWPORTS) {
 		for (const appearance of ["light", "dark", "system"] as const) {
 			for (const contrast of ["no-preference", "more"] as const) {
-				test(`首页主题契约：${theme} / ${appearance} / ${contrast} @ ${viewport.width}`, async ({
+				test(`前台主题契约：${theme} / ${appearance} / ${contrast} @ ${viewport.width}`, async ({
 					browser,
 				}) => {
 					test.setTimeout(90_000);
@@ -71,7 +71,7 @@ for (const theme of SEASONS) {
 					});
 					const firstPage = await firstContext.newPage();
 					await firstPage.setViewportSize(viewport);
-					await firstPage.goto("/", { waitUntil: "load" });
+					await firstPage.goto("/blog", { waitUntil: "load" });
 					const resolved = appearance === "system" ? "dark" : appearance;
 					await expect(firstPage.locator("html")).toHaveClass(
 						new RegExp(`\\b${resolved}\\b`),
@@ -122,7 +122,7 @@ for (const theme of SEASONS) {
 							hydrationErrors.push(error.message);
 					});
 					await page.setViewportSize(viewport);
-					await page.goto("/", { waitUntil: "load" });
+					await page.goto("/blog", { waitUntil: "load" });
 					const label =
 						appearance === "system"
 							? "跟随系统"

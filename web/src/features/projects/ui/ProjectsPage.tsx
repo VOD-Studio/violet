@@ -1,10 +1,14 @@
+import { useJournalFeed } from "@entities/note/api/queries";
+import type { JournalProgressHealth } from "@entities/note/model/journal";
+import { JournalProgressCard } from "@entities/note/ui/JournalProgressCard";
 import { useProjects } from "@entities/project/api/queries";
 import { PROJECT_STATUS_LABELS, type Project } from "@entities/project/model/types";
+import { formatDate } from "@shared/lib/date";
 import { Button, Empty, PageShell, Segmented, Skeleton, TooltipProvider } from "@violet/ui";
 import { ProjectCard } from "./ProjectCard";
 
-/** 项目总览的筛选口径；稳定迭代与进行中的项目同组。 */
-export type ProjectFilter = "all" | "active" | "archived";
+/** 项目总览的筛选口径；稳定迭代与进行中的项目同组，progress 展示仓库日常进展。 */
+export type ProjectFilter = "all" | "active" | "archived" | "progress";
 
 /** 项目总览数据及由路由控制的筛选。 */
 export interface ProjectsPageProps {
@@ -48,11 +52,11 @@ function ProjectListSkeleton() {
 	);
 }
 
-/** 项目总览保留后端展示顺序，筛选只使用已加载的列表。 */
+/** 项目总览保留后端展示顺序，筛选只使用已加载的列表；仓库进展视图承接全站公开项目的提交与版本流。 */
 export function ProjectsPage({ initialData, filter, onFilterChange }: ProjectsPageProps) {
 	const { data: projects, isError, refetch } = useProjects({}, initialData);
 	let visible = projects;
-	if (filter !== "all") {
+	if (filter !== "all" && filter !== "progress") {
 		visible = projects?.filter(({ status }) => {
 			if (filter === "archived") return status === "archived";
 			return status === "active" || status === "stable";
@@ -76,10 +80,13 @@ export function ProjectsPage({ initialData, filter, onFilterChange }: ProjectsPa
 						},
 						{ value: "active", label: PROJECT_STATUS_LABELS.active },
 						{ value: "archived", label: PROJECT_STATUS_LABELS.archived },
+						{ value: "progress", label: "仓库进展" },
 					]}
 				/>
 			</div>
-			{visible === undefined ? (
+			{filter === "progress" ? (
+				<ProjectProgressFeed />
+			) : visible === undefined ? (
 				isError ? (
 					<ProjectListError onRetry={() => void refetch()} />
 				) : (
@@ -101,5 +108,84 @@ export function ProjectsPage({ initialData, filter, onFilterChange }: ProjectsPa
 				</TooltipProvider>
 			)}
 		</PageShell>
+	);
+}
+
+function progressHealthText(health: JournalProgressHealth | null): string | null {
+	if (!health || health.state === "ready") return null;
+	if (health.state === "unconfigured") return "还没有公开项目绑定仓库。";
+	if (health.state === "syncing") return "仓库进展正在首次同步，稍后会补全。";
+	return "仓库进展暂时没有同步到最新，最近几天可能不全。";
+}
+
+function ProjectProgressFeed() {
+	const feed = useJournalFeed({ type: "progress", limit: 24 });
+	const days = feed.entries.filter((entry) => entry.kind === "progress");
+	const healthText = progressHealthText(feed.progress);
+
+	if (feed.isLoading) {
+		return (
+			<div aria-busy="true" className="space-y-4">
+				<Skeleton className="h-28 rounded-xl" />
+				<Skeleton className="h-36 rounded-xl" />
+			</div>
+		);
+	}
+	if (feed.isError) {
+		return (
+			<Empty
+				title="仓库进展加载失败"
+				description="暂时无法读取公开项目的提交与发布记录，请重试。"
+				action={<Button onClick={() => void feed.refetch()}>重试</Button>}
+				className="py-20"
+			/>
+		);
+	}
+	if (days.length === 0 && !feed.hasMore) {
+		return (
+			<Empty
+				title="暂无仓库进展"
+				description={healthText ?? "公开项目的提交和发布会按天汇总在这里。"}
+				className="py-20"
+			/>
+		);
+	}
+
+	return (
+		<div className="space-y-5">
+			{healthText && (
+				<p role="status" className="text-sm text-muted-foreground">
+					{healthText}
+				</p>
+			)}
+			<div className="space-y-4">
+				{days.map(({ progress }) => (
+					<div
+						key={`${progress.day}:${progress.project.id}`}
+						className="grid grid-cols-1 gap-2 md:grid-cols-[6.5rem_minmax(0,1fr)] md:gap-4"
+					>
+						<time
+							dateTime={progress.day}
+							className="font-mono text-xs text-muted-foreground tabular-nums md:pt-4"
+						>
+							{formatDate(progress.day, "dotted-date")}
+						</time>
+						<JournalProgressCard progress={progress} />
+					</div>
+				))}
+			</div>
+			{feed.hasMore && (
+				<div className="pt-4 text-center">
+					{feed.loadMoreFailed && (
+						<p role="status" className="mb-2 text-sm text-muted-foreground">
+							下一页加载失败，已保留当前进展。
+						</p>
+					)}
+					<Button variant="outline" loading={feed.loadingMore} onClick={feed.loadMore}>
+						{feed.loadMoreFailed ? "重试加载更多" : "加载更多进展"}
+					</Button>
+				</div>
+			)}
+		</div>
 	);
 }

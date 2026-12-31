@@ -73,6 +73,8 @@ type SidebarTopic struct {
 // FeedRepository 查询匿名可见的公开时间线投影。
 type FeedRepository interface {
 	FindImageTimeline(context.Context, *Cursor, int) ([]*Tweet, error)
+	// SearchPublic 在公开推文正文里按空白分词取交集，时间倒序；关键词中的通配符按字面匹配。
+	SearchPublic(ctx context.Context, keyword string, cursor *Cursor, limit int) ([]*Tweet, error)
 	RankHotTimeline(context.Context, time.Time, time.Time) ([]shared.ID, error)
 	FindSidebarAuthors(context.Context, time.Time, time.Time, int) ([]SidebarAuthor, error)
 	FindSidebarTopics(context.Context, time.Time, time.Time, int) ([]SidebarTopic, error)

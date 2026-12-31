@@ -46,7 +46,7 @@ func registerTweetPaths(t *openapi3.T) {
 	registerSchema(t, "TweetDTO", openapi3.Schemas{
 		"id":             reqStr("推文 ID（UUID）"),
 		"author":         optRef("作者", "TweetAuthorDTO"),
-		"content":        reqStr("正文（≤500 字）"),
+		"content":        reqStr("正文（按 Twitter/X 权重计字，标准 280 / 长推上限 25000）"),
 		"images":         refArray("配图（≤4 张）", "TweetImageDTO"),
 		"link_cards":     refArray("正文链接卡片（按 URL 出现顺序，可为空数组）", "LinkCardDTO"),
 		"like_count":     optInt("点赞数"),
@@ -139,7 +139,7 @@ func registerTweetPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "CreateTweetRequest", openapi3.Schemas{
-		"content":                optStr("正文或转发感想（content/images/quote_of/external_preview_token 至少一项，≤500 字）"),
+		"content":                optStr("正文或转发感想（content/images/quote_of/external_preview_token 至少一项，按 Twitter/X 权重计字，标准 280 / 长推上限 25000）"),
 		"images":                 strArray("配图 URL（≤4 张，须归当前用户）"),
 		"quote_of":               nullableStr("被引用推文 ID（无引用时缺省）"),
 		"external_preview_token": optStr("服务端预览凭证，与 quote_of 互斥"),
@@ -236,6 +236,17 @@ func registerTweetPaths(t *openapi3.T) {
 			200, dataResponse("TweetDetailContextDTO", "作者资料、累计统计与最近直接引用", 200),
 			400, errorResponse("ID 格式非法"),
 			404, errorResponse("推文不存在或不可公开访问"),
+		),
+	})
+
+	get(t, "/tweets/search", &openapi3.Operation{
+		Tags:        []string{"推文"},
+		Summary:     "搜索推文",
+		Description: "在公开推文的正文里检索，空格分词取交集，时间倒序，cursor 分页；q 为空时返回空列表。",
+		Parameters:  append(openapi3.Parameters{queryStrParam("q", "关键词")}, tweetPageParams()...),
+		Responses: responses(
+			200, dataArrayResponse("TweetDTO", "命中的推文", 200, true),
+			400, errorResponse("分页游标非法"),
 		),
 	})
 

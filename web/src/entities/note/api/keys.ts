@@ -6,6 +6,9 @@ export const publishedNoteKeys = {
 	all: ["published-notes"] as const,
 	lists: () => [...publishedNoteKeys.all, "list"] as const,
 	list: (query: PublicNoteListQuery) => [...publishedNoteKeys.lists(), query] as const,
+	sidebar: () => [...publishedNoteKeys.all, "sidebar"] as const,
+	books: () => [...publishedNoteKeys.all, "books"] as const,
+	book: (id: string) => [...publishedNoteKeys.books(), id] as const,
 	/** 挂在 all 之下，后台改手记后的整体失效能同时刷新时间线。 */
 	journal: (query: JournalQuery) => [...publishedNoteKeys.all, "journal", query] as const,
 	journalDay: (projectId: string, day: string) =>

@@ -93,6 +93,15 @@ func TestGalleryPublishedSummaryAndPagesIgnoreWorkingAndWithdrawnRevisions(t *te
 		require.NoError(t, err)
 		assert.Equal(t, row.Revision.Location(), detail.Revision.Location())
 	}
+	for keyword, want := range map[string]int{"公开标题": 2, "公开地点 公开说明": 2, "公开标题 不存在": 0, "维护中": 0, "%": 0} {
+		found, err := repo.SearchPublished(ctx, keyword, 10)
+		require.NoError(t, err)
+		assert.Len(t, found, want, "搜索 %q", keyword)
+	}
+	limited, err := repo.SearchPublished(ctx, "公开", 1)
+	require.NoError(t, err)
+	require.Len(t, limited, 1)
+	assert.Equal(t, publishedIDs[0], limited[0].ID.String(), "按首发时间倒序截取")
 	afterPaging, err := repo.PublishedSummary(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, summary, afterPaging, "总数不依赖当前游标页")

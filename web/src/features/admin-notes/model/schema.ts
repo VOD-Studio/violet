@@ -23,6 +23,8 @@ export const noteSchema = z.object({
 	journal: z.object({
 		type: z.enum(NOTE_TYPES),
 		project_id: z.string().nullable(),
+		notebook_id: z.string().nullable(),
+		notebook_order: z.number().int(),
 		pitfall: z.object({
 			symptom: z.string(),
 			cause: z.string(),
@@ -42,7 +44,13 @@ export const NOTE_FORM_DEFAULTS: NoteForm = {
 	title: "",
 	contentMD: "",
 	tagsText: "",
-	journal: { type: "unclassified", project_id: null, pitfall: EMPTY_PITFALL },
+	journal: {
+		type: "quick",
+		project_id: null,
+		notebook_id: null,
+		notebook_order: 0,
+		pitfall: EMPTY_PITFALL,
+	},
 };
 
 /**
@@ -55,22 +63,33 @@ export function noteToForm(note: AdminNote): NoteForm {
 		title: note.title,
 		contentMD: note.content_md,
 		tagsText: note.tags.join(", "),
-		journal: { ...note.journal, pitfall: note.journal.pitfall ?? EMPTY_PITFALL },
+		journal: {
+			...note.journal,
+			notebook_id: note.journal.notebook_id ?? null,
+			notebook_order: note.journal.notebook_order ?? 0,
+			pitfall: note.journal.pitfall ?? EMPTY_PITFALL,
+		},
 	};
 }
 
 /**
  * 将已校验的表单映射为保存请求。
  *
- * @returns 包含手记属性全量替换数据的请求，非踩坑类型显式清除踩坑信息
+ * @returns 包含笔记属性全量替换数据的请求，非踩坑类型显式清除踩坑信息
  */
 export function noteToSaveRequest(values: NoteForm): NoteSaveRequest {
-	const { type, project_id, pitfall } = values.journal;
+	const { type, project_id, notebook_id, notebook_order, pitfall } = values.journal;
 	return {
 		title: values.title.trim(),
 		content_md: values.contentMD,
 		tags: parseTagsText(values.tagsText),
-		journal: { type, project_id, pitfall: type === "pitfall" ? pitfall : null },
+		journal: {
+			type,
+			project_id,
+			notebook_id,
+			notebook_order,
+			pitfall: type === "pitfall" ? pitfall : null,
+		},
 	};
 }
 

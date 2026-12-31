@@ -100,6 +100,10 @@ func (s *stubNoteService) GetPublished(_ context.Context, id string) (appnote.Pu
 	return appnote.PublicNoteDTO{ID: id}, nil
 }
 
+func (s *stubNoteService) GetSidebar(_ context.Context) (appnote.SidebarDTO, error) {
+	return appnote.SidebarDTO{Notebooks: []appnote.PublicNotebookDTO{}, Tags: []appnote.PublicTagCountDTO{}}, nil
+}
+
 func newHandlerFor(s *stubNoteService) *Handler { return &Handler{service: s} }
 
 func perform(handler http.HandlerFunc, method, target string, body any) *httptest.ResponseRecorder {

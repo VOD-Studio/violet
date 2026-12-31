@@ -2,7 +2,7 @@ import { parseCrop } from "@shared/lib/crop-url";
 import { contentImageSources, contentImageUrl } from "@shared/lib/image-url";
 import { cn } from "cn";
 import { ImageOff } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { coverCropFrame, type Size } from "./lib/crop-display";
 
 interface LoadedImage extends Size {
@@ -176,6 +176,19 @@ export function CroppedImage({
 		const image = imgRef.current;
 		if (image?.complete && image.naturalWidth > 0) captureImage(image);
 	}, [captureImage]);
+
+	// 接管前就失败的图片不会再触发 error 事件，只能在挂载时补查。
+	const reportFailure = useEffectEvent(() => {
+		setFailedFor(displaySrc);
+		onError?.();
+	});
+	useEffect(() => {
+		const image = imgRef.current;
+		// 没写尺寸的 SVG 宽度也可能是 0，解码失败才算坏图
+		if (image?.complete && image.currentSrc && image.naturalWidth === 0) {
+			image.decode().catch(reportFailure);
+		}
+	}, []);
 
 	// 失败兜底：容器尺寸照旧（调用方 className 撑住布局），灰底 + 图标占位
 	if (failed) {

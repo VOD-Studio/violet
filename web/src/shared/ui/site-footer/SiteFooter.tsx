@@ -33,7 +33,8 @@ const SECTIONS: { title: string; links: { label: string; href: string }[] }[] = 
 		title: "著述",
 		links: [
 			{ label: "文心长墨", href: "/blog" },
-			{ label: "求索札记", href: "/journal" },
+			{ label: "求索札记", href: "/notes" },
+			{ label: "莫芙日记", href: "/diary" },
 			{ label: "长卷连载", href: "/blog/series" },
 			{ label: "光影撷影", href: "/galleries" },
 		],
@@ -47,11 +48,11 @@ const BEIAN_ICON_CLASS =
 	"shrink-0 opacity-65 transition-opacity group-hover/beian:opacity-100 group-focus-visible/beian:opacity-100";
 const BEIAN_TEXT_CLASS =
 	"tabular-nums underline-offset-4 group-hover/beian:underline group-hover/beian:decoration-muted-foreground/45";
-const DEFAULT_ICP_HREF = "https://beian.miit.gov.cn/";
+export const DEFAULT_ICP_HREF = "https://beian.miit.gov.cn/";
 const DEFAULT_POLICE_BEIAN_HREF = "https://beian.mps.gov.cn/";
 
 /** 从公安联网备案号提取数字编号拼装核验链接；无数字时回退官网首页。 */
-function resolvePoliceBeianHref(beian: string, explicitHref?: string): string {
+export function resolvePoliceBeianHref(beian: string, explicitHref?: string): string {
 	const custom = explicitHref?.trim();
 	if (custom) return custom;
 	const digits = beian.match(/\d+/)?.[0];

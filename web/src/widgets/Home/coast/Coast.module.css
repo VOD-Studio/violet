@@ -1,0 +1,273 @@
+.coast {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 420px;
+	gap: 96px;
+	max-width: 1200px;
+	margin: 0 auto;
+	padding-bottom: 120px;
+}
+
+.heading {
+	font-weight: 700;
+	font-size: 30px;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+}
+
+.shore {
+	position: relative;
+	padding: 92px 0 76px;
+}
+
+.shore > * {
+	position: relative;
+}
+
+/* 岸线画好以前先有一张平直的纸 */
+.shore:not([data-drawn])::before {
+	position: absolute;
+	inset: 0 -34px 0 -100vw;
+	background: var(--card);
+	border-radius: 32px;
+	content: "";
+}
+
+.sheet,
+.skin {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.shore > .sheet {
+	position: absolute;
+	filter: drop-shadow(0 8px 30px var(--lake-shade));
+}
+
+.sheet path {
+	fill: var(--card);
+}
+
+.posts {
+	margin: 18px 0 26px;
+}
+
+.post {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 20px;
+	width: calc(100% + 24px);
+	height: 92px;
+	margin-left: -24px;
+	padding-left: 24px;
+	border-radius: 24px;
+}
+
+.post:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -4px;
+}
+
+.title,
+.excerpt {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.title {
+	font-weight: 600;
+	font-size: 19px;
+	line-height: 1.45;
+}
+
+.excerpt {
+	margin-top: 3px;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1.5;
+}
+
+.date {
+	flex: none;
+	width: 96px;
+	margin-right: 8px;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	text-align: right;
+}
+
+.thumb {
+	display: none;
+	flex: none;
+	width: 92px;
+	height: 64px;
+	overflow: hidden;
+	border-radius: 14px;
+}
+
+.shore > .drift {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 4;
+	width: 136px;
+	height: 88px;
+	overflow: hidden;
+	border-radius: 18px;
+	box-shadow: 0 8px 24px var(--lake-shade);
+	opacity: 0;
+	pointer-events: none;
+}
+
+.drift > span {
+	position: absolute;
+	inset: 0;
+	visibility: hidden;
+}
+
+.drift > span[data-on] {
+	visibility: visible;
+}
+
+.murmurs {
+	--selected: var(--lake-float);
+
+	padding-top: 120px;
+}
+
+.murmurs .heading {
+	font-size: 24px;
+}
+
+.talk {
+	position: relative;
+	padding-left: 52px;
+}
+
+.skin path {
+	fill: var(--lake-bubble);
+}
+
+.avatar {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+}
+
+.bubble {
+	position: relative;
+	display: block;
+	padding: 14px 19px 15px;
+	border-radius: 20px;
+	font-size: 16px;
+	line-height: 1.75;
+}
+
+.bubble:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -3px;
+}
+
+.bubble + .bubble {
+	margin-top: 4px;
+}
+
+.talk:not([data-drawn]) .bubble {
+	background: var(--lake-bubble);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	padding: 20px 0 0 52px;
+}
+
+@media (max-width: 1260px) {
+	.coast {
+		grid-template-columns: minmax(0, 1fr) 360px;
+		gap: 72px;
+		margin: 0 28px;
+	}
+}
+
+@media (max-width: 1080px) {
+	.coast {
+		grid-template-columns: minmax(0, 1fr) 320px;
+		gap: 60px;
+	}
+
+	.date {
+		display: none;
+	}
+}
+
+@media (max-width: 899px) {
+	.coast {
+		display: block;
+		margin: 0;
+		padding-bottom: 56px;
+	}
+
+	.shore {
+		padding: 44px 20px 40px;
+	}
+
+	.shore:not([data-drawn])::before {
+		inset: 0;
+	}
+
+	.heading {
+		font-size: 24px;
+	}
+
+	.posts {
+		margin-top: 8px;
+	}
+
+	.post {
+		gap: 14px;
+		width: 100%;
+		height: auto;
+		margin: 0;
+		padding: 13px 0;
+	}
+
+	.title {
+		font-size: 17px;
+		white-space: normal;
+	}
+
+	.excerpt {
+		font-size: 14px;
+	}
+
+	.thumb {
+		display: block;
+	}
+
+	.shore > .drift {
+		display: none;
+	}
+
+	.murmurs {
+		padding: 52px 20px 0;
+	}
+
+	.talk,
+	.actions {
+		padding-left: 46px;
+	}
+
+	.bubble {
+		padding: 12px 16px 13px;
+	}
+}

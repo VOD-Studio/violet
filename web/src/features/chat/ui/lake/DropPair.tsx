@@ -1,5 +1,5 @@
+import { dropPath, linkPath } from "@shared/lib/water/water-path";
 import { cn } from "cn";
-import { dropPath, linkPath } from "./bubble-path";
 
 const LEFT = { x: 34, y: 40, radius: 22 };
 const RIGHT = { x: 78, y: 34, radius: 26 };

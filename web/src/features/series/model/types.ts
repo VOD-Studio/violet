@@ -2,7 +2,10 @@ import type { PostBrowseFilter } from "@entities/post/model/types";
 import type { PageQuery } from "@shared/api/types";
 
 /** 有筛选时仅列出包含匹配公开章节的系列；章节总数仍按全书计算。 */
-export interface SeriesListQuery extends PageQuery, PostBrowseFilter {}
+export interface SeriesListQuery extends PageQuery, PostBrowseFilter {
+	/** `latest` 最近有新章节的在前，没有章节的在最后；省略时新建的在前。 */
+	sort?: "latest";
+}
 
 /** 书架项（GET /series） */
 export interface SeriesSummary {
@@ -33,6 +36,10 @@ export interface SeriesChapter {
 	title: string;
 	/** 全书展示序号（1 起，按可见章节连续编号） */
 	chapter_no: number;
+	/** 摘要；未填写时为空串 */
+	excerpt: string;
+	/** 按正文字数估算的阅读时长，分钟，至少 1 */
+	reading_minutes: number;
 	/** RFC3339 */
 	published_at: string;
 }

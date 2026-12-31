@@ -82,7 +82,7 @@ export function NoteEditorToolbar({
 				{note?.status === "published" ? (
 					<Button variant="ghost" size="sm" asChild>
 						<a
-							href={`/journal/${note.id}`}
+							href={`/notes/${note.id}`}
 							target="_blank"
 							rel="noreferrer"
 							title="在新标签页查看公开笔记"

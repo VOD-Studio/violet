@@ -53,7 +53,7 @@ func TestListReturnsStableSignedCursor(t *testing.T) {
 	assert.Equal(t, rows[1].PublishedAt, repo.lastQuery.Cursor.PublishedAt)
 }
 
-func TestListValidatesTimeBoundsAndFeaturedFilter(t *testing.T) {
+func TestListValidatesFilters(t *testing.T) {
 	repo := &fakeRepository{}
 	service := NewService(repo, []byte("cursor-secret"))
 
@@ -71,6 +71,14 @@ func TestListValidatesTimeBoundsAndFeaturedFilter(t *testing.T) {
 	_, err = service.List(context.Background(), ListQuery{Featured: "true"})
 	require.NoError(t, err)
 	assert.True(t, repo.lastQuery.FeaturedOnly)
+
+	_, err = service.List(context.Background(), ListQuery{Kind: "note"})
+	require.NoError(t, err)
+	assert.Equal(t, domainpublication.KindNote, repo.lastQuery.Kind)
+
+	_, err = service.List(context.Background(), ListQuery{Kind: "tweet"})
+	require.Error(t, err)
+	assert.True(t, shared.IsDomainError(err, shared.CodeBadRequest))
 
 	for _, featured := range []string{"yes", "1", "TRUE"} {
 		_, err = service.List(context.Background(), ListQuery{Featured: featured})

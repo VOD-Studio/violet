@@ -1,22 +1,15 @@
 import { getDisplayName } from "@entities/user/model/display-name";
 import type { UserDTO } from "@entities/user/model/types";
 import { AppearanceToggle } from "@features/appearance";
-import { useLogout } from "@features/auth/api/mutations";
-import { useHasPermission } from "@features/auth/hooks/usePermissions";
-import { useChatUnreadCount } from "@features/chat/api/queries";
-import { useChatUnreadTitle } from "@features/chat/hooks/use-chat-unread-title";
-import { useChatStream } from "@features/chat/hooks/useChatStream";
-import { useChatAlertStore } from "@features/chat/model/chat-alert-store";
 import type { NotificationPanelData } from "@features/notifications/hooks/use-notification-panel";
 import { ThemePanel, useThemeSwitcher } from "@features/theme-switcher";
 import { CustomThemeDialog } from "@features/theme-switcher/ui/CustomThemeDialog";
-import { ApiError } from "@shared/api/error";
 import { avatarUrl } from "@shared/lib/image-url";
 import { THEME_PRESETS } from "@shared/lib/theme-presets";
 import { SeasonGlyph } from "@shared/ui/icons";
 import { MessagePanel, type MessageTab } from "@shared/ui/message-panel";
 import { NAVBAR_PILL_CLASS } from "@shared/ui/site-navbar";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
 	BadgeAnchor,
 	Count,
@@ -34,9 +27,9 @@ import {
 } from "@violet/ui";
 import { cn } from "cn";
 import { Bell, BellRing, CircleCheck, LayoutDashboard, LogOut, User } from "lucide-react";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import HeaderMessages from "./HeaderMessages";
+import { useHeaderSession } from "./use-header-session";
 
 const ICON_BUTTON =
 	"flex size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -54,58 +47,16 @@ export interface HeaderActionsProps {
  * 主动登录跳转到 /login；LoginDialog 只接收受保护请求的 401。
  */
 const HeaderActions = ({ user }: HeaderActionsProps) => {
-	const logout = useLogout();
-	const navigate = useNavigate();
-	const pathname = useRouterState({ select: (s) => s.location.pathname });
 	const [panel, setPanel] = useState<"appearance" | "messages" | "account">("appearance");
 	const [open, setOpen] = useState(false);
 	const [customOpen, setCustomOpen] = useState(false);
 	const [messageTab, setMessageTab] = useState<MessageTab>("notice");
 	const { preset, custom } = useThemeSwitcher();
-	const { data: chatUnread } = useChatUnreadCount(Boolean(user));
-	const unreadChatCount = chatUnread?.unread_count ?? 0;
-	const storeUnreadMention = useChatAlertStore((state) => state.hasUnreadMention);
-	const hasUnreadMention = (chatUnread?.unread_mention_count ?? 0) > 0 || storeUnreadMention;
-	useEffect(() => {
-		if (!user || unreadChatCount <= 0 || chatUnread?.unread_mention_count === 0) {
-			useChatAlertStore.getState().setHasUnreadMention(false);
-		}
-	}, [user, unreadChatCount, chatUnread?.unread_mention_count]);
-	useChatUnreadTitle(user ? unreadChatCount : 0, user ? hasUnreadMention : false);
-	useChatStream();
-	useEffect(() => {
-		if (user) return;
-		const handler = (e: KeyboardEvent) => {
-			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "l") {
-				e.preventDefault();
-				navigate({ to: "/login" }).catch(() => {});
-			}
-		};
-		window.addEventListener("keydown", handler);
-		return () => window.removeEventListener("keydown", handler);
-	}, [user, navigate]);
-
+	const { isAdmin, logout, loggingOut } = useHeaderSession(user);
 	const handleLogout = () => {
 		setOpen(false);
-		logout.mutate(undefined, {
-			onSuccess: () => {
-				toast.success("已登出");
-				// 登出后离开受保护页：卸载 profile/admin 的 useMe 观察者，
-				// 避免缓存陈旧后 refetch → 401 → 误弹登录窗。
-				const onProtected = pathname === "/settings" || pathname.startsWith("/admin");
-				if (onProtected) {
-					navigate({ to: "/", replace: true }).catch(() => {});
-				}
-			},
-			onError: (err) => {
-				const msg =
-					err instanceof ApiError ? err.message : err.message || "登出失败，请稍后再试";
-				toast.error(msg);
-			},
-		});
+		logout();
 	};
-
-	const isAdmin = useHasPermission("admin:access");
 
 	const renderActions = (messages?: NotificationPanelData) => {
 		const unread = messages?.unread ?? 0;
@@ -309,16 +260,13 @@ const HeaderActions = ({ user }: HeaderActionsProps) => {
 									<Separator className="bg-border/40" />
 
 									<List aria-label="账号操作" density="compact" className="p-1.5">
-										<ListItem
-											onClick={handleLogout}
-											disabled={logout.isPending}
-										>
+										<ListItem onClick={handleLogout} disabled={loggingOut}>
 											<ListItemIcon>
 												<LogOut {...iconProps(14)} />
 											</ListItemIcon>
 											<ListItemContent>
 												<ListItemTitle>
-													{logout.isPending ? "登出中..." : "登出"}
+													{loggingOut ? "登出中..." : "登出"}
 												</ListItemTitle>
 											</ListItemContent>
 										</ListItem>

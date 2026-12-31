@@ -3,14 +3,14 @@
  *
  * 跨 feature 复用的读模型归 entities/tweet；本文件放 feature 私有的
  * 查询参数、请求体与领域边界常量。
+ *
+ * 读推文的查询引用本文件，会进全站入口包：不要在这里引用 lib/tweet-weight，
+ * 它带着整张域名表。
  */
 
 import type { CommentSort } from "@entities/comment/model/types";
 import type { TweetImageRef } from "@entities/tweet/model/types";
 import type { PictureInput } from "@shared/ui/rich-text-input/RichTextInput";
-
-/** 正文长度上限（rune 计，对齐后端聚合根不变量 content ≤500） */
-export const MAX_TWEET_LENGTH = 500;
 
 /** 单条推文图片数量上限（对齐后端聚合根不变量 images ≤4） */
 export const MAX_TWEET_IMAGES = 4;

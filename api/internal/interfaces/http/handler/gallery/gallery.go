@@ -22,6 +22,7 @@ type galleryService interface {
 	Unpublish(ctx context.Context, input appgallery.VersionInput) (appgallery.GalleryDetailDTO, error)
 	Delete(ctx context.Context, input appgallery.VersionInput) error
 	BrowsePublished(ctx context.Context, cursor string, limit int) ([]appgallery.PublicGalleryDTO, string, error)
+	SearchPublished(ctx context.Context, keyword string, limit int) ([]appgallery.PublicGalleryDTO, error)
 	PublishedSummary(ctx context.Context) (appgallery.PublicGallerySummaryDTO, error)
 	GetPublished(ctx context.Context, slug string) (appgallery.PublicGalleryDTO, error)
 }
@@ -204,6 +205,17 @@ func (h *Handler) BrowsePublished(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondCursor(w, items, limit, nextCursor != "", nextCursor)
+}
+
+// SearchPublished 公开搜索图集：GET /galleries/search?q=&limit=
+func (h *Handler) SearchPublished(w http.ResponseWriter, r *http.Request) {
+	_, limit := response.ParseCursor(r)
+	items, err := h.service.SearchPublished(r.Context(), r.URL.Query().Get("q"), limit)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, items)
 }
 
 func (h *Handler) GetPublished(w http.ResponseWriter, r *http.Request) {

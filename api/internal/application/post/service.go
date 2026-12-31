@@ -3,6 +3,7 @@ package post
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -130,6 +131,10 @@ type PostListItemDTO struct {
 	IsFeatured    bool           `json:"is_featured"`
 	ViewCount     int            `json:"view_count"`
 	CommentCount  int64          `json:"comment_count"`
+
+	// ReadingMinutes 按正文字数估算的阅读分钟数。
+	ReadingMinutes int `json:"reading_minutes"`
+
 	PublishedAt   string         `json:"published_at,omitempty"`
 	ScheduledAt   string         `json:"scheduled_at,omitempty"`
 	UpdatedAt     string         `json:"updated_at,omitempty"`
@@ -378,7 +383,7 @@ func (s *Service) detailDTO(ctx context.Context, p *domain.Post) PostDTO {
 }
 
 // ListPublished 分页列出已发布文章（前台），返回不含正文的列表项，避免响应过大。
-// filter 只影响候选文章；精选（置顶）优先，再按持久化手动顺序。
+// 默认精选（置顶）优先，再按持久化手动顺序；filter.Sort 可改为按发布时间。
 func (s *Service) ListPublished(ctx context.Context, filter domain.BrowseFilter, q shared.PageQuery) (shared.PageResult[PostListItemDTO], error) {
 	if err := filter.Validate(); err != nil {
 		return shared.PageResult[PostListItemDTO]{}, err
@@ -388,7 +393,7 @@ func (s *Service) ListPublished(ctx context.Context, filter domain.BrowseFilter,
 		tags = []string{filter.Tag}
 	}
 	return s.listPage(ctx, domain.ListFilter{
-		Status: domain.StatusPublished, Tags: tags, Source: filter.Source, Sort: domain.SortPublished,
+		Status: domain.StatusPublished, Tags: tags, Source: filter.Source, Sort: cmp.Or(filter.Sort, domain.SortPublished),
 	}, q, false)
 }
 
@@ -1473,6 +1478,13 @@ func (s *Service) fillListItemMeta(ctx context.Context, items []*domain.Post, dt
 	if counts, err := adminRepo.FindCommentCountsByPostIDs(ctx, ids); err == nil {
 		for i := range dtos {
 			dtos[i].CommentCount = counts[dtos[i].ID]
+		}
+	}
+	if reading, ok := s.repo.(domain.ReadingRepository); ok {
+		if lengths, err := reading.FindContentLengths(ctx, ids); err == nil {
+			for i := range dtos {
+				dtos[i].ReadingMinutes = domain.ReadingMinutes(lengths[dtos[i].ID])
+			}
 		}
 	}
 	if !includeAdminSeries {

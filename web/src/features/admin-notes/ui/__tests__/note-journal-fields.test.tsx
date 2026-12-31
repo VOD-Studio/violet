@@ -15,6 +15,13 @@ vi.mock("@entities/note/api/queries", () => ({
 vi.mock("@entities/project/api/queries", () => ({
 	useProjects: () => ({ data: [{ id: "p1", title: "violet" }], isLoading: false }),
 }));
+vi.mock("@features/admin-notes/api/queries", () => ({
+	useAdminNotebooks: () => ({
+		data: [{ id: "b1", title: "Go 笔记" }],
+		isLoading: false,
+		isError: false,
+	}),
+}));
 
 afterEach(cleanup);
 

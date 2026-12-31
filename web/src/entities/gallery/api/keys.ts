@@ -6,6 +6,8 @@ export const publishedGalleryKeys = {
 	summary: () => [...publishedGalleryKeys.all, "summary"] as const,
 	lists: () => [...publishedGalleryKeys.all, "list"] as const,
 	list: (query: PublishedGalleryListQuery) => [...publishedGalleryKeys.lists(), query] as const,
+	search: (query: string, limit: number) =>
+		[...publishedGalleryKeys.all, "search", query, { limit }] as const,
 	details: () => [...publishedGalleryKeys.all, "detail"] as const,
 	detail: (slug: string) => [...publishedGalleryKeys.details(), slug] as const,
 };

@@ -248,6 +248,8 @@ jobs:
           POSTGRES_USER: violet_ci
           POSTGRES_PASSWORD: violet_ci
           POSTGRES_DB: violet_test
+          # 默认的预写日志上限是 1GB，和下面的内存盘一样大，反复建库跑迁移时会写满
+          POSTGRES_INITDB_ARGS: "-c max_wal_size=256MB"
         ports:
           - 5432/tcp
         options: >-

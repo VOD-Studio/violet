@@ -1,4 +1,4 @@
-import { dropPath, linkPath } from "@features/chat/ui/lake/bubble-path";
+import { dropPath, linkPath } from "@shared/lib/water/water-path";
 import { cn } from "cn";
 
 export type PeerLink = "joined" | "plain" | "blocked";

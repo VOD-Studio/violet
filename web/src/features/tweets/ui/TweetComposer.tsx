@@ -10,7 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useExternalTweetPreview } from "../hooks/useExternalTweetPreview";
 import { useTweetComposerImages } from "../hooks/useTweetComposerImages";
 import { useTweetComposerSubmit } from "../hooks/useTweetComposerSubmit";
-import { MAX_TWEET_LENGTH } from "../model/types";
+import { countTweetWeight, isTweetOverLimit, MAX_TWEET_WEIGHT } from "../lib/tweet-weight";
 import { ExternalTweetPreviewPanel } from "./ExternalTweetPreviewPanel";
 import styles from "./TweetComposer.module.css";
 import { TweetComposerAttachments } from "./TweetComposerAttachments";
@@ -76,8 +76,8 @@ export function TweetComposer({
 			onSuccess?.();
 		},
 	});
-	const charCount = [...content].length;
-	const overLimit = charCount > MAX_TWEET_LENGTH;
+	const charCount = countTweetWeight(content);
+	const overLimit = isTweetOverLimit(content);
 	const changeMode = (next: "write" | "external") => {
 		if (submission.isPending || next === mode) return;
 		external.reset();
@@ -200,7 +200,7 @@ export function TweetComposer({
 					className={`${styles.status} text-sm text-destructive`}
 				>
 					{overLimit
-						? `正文不能超过 ${MAX_TWEET_LENGTH} 字，请精简后发布。`
+						? `正文不能超过 ${MAX_TWEET_WEIGHT} 权重字符，请精简后发布。`
 						: submission.error}
 				</p>
 			)}

@@ -20,6 +20,7 @@ const (
 	RefOwnerChatMessage    = "chat_message"
 	RefOwnerChatBot        = "chat_bot"
 	RefOwnerNote           = "note"
+	RefOwnerDiary          = "diary"
 	RefOwnerGallery        = "gallery"
 	RefOwnerPersona        = "persona"
 	RefOwnerUser           = "user"
@@ -328,6 +329,8 @@ func ReferenceKindLabel(ownerType, field string) string {
 		return "Bot 头像"
 	case RefOwnerNote:
 		return "手记正文"
+	case RefOwnerDiary:
+		return "莫芙日记"
 	case RefOwnerGallery:
 		switch field {
 		case "working_item":

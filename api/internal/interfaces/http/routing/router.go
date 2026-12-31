@@ -109,6 +109,8 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 
 		// 笔记（前台公开：知识笔记流 + 详情）
 		registerNotePublicRoutes(v1, d)
+		// 莫芙日记（前台公开：MofuBot 专属每日日记流 + 详情）
+		registerDiaryPublicRoutes(v1, d)
 		v1.With(d.cachePublic()).Get("/journal", d.Journal.Browse)
 		v1.With(d.cachePublic()).Get("/journal/growth", d.Journal.Growth)
 		v1.Get("/journal/progress/{projectId}/{day}", d.Journal.GetDay)
@@ -212,7 +214,19 @@ func registerNotePublicRoutes(v1 chi.Router, d *Deps) {
 	noteH := d.Note
 	v1.Route("/notes", func(r chi.Router) {
 		r.With(d.cachePublic()).Get("/", noteH.BrowsePublished)
+		r.With(d.cachePublic()).Get("/sidebar", noteH.Sidebar)
+		r.With(d.cachePublic()).Get("/books/{id}", noteH.GetPublicBook)
 		r.With(d.cachePublic()).Get("/{id}", noteH.GetPublished)
+	})
+}
+
+func registerDiaryPublicRoutes(v1 chi.Router, d *Deps) {
+	if d.Diary == nil {
+		return
+	}
+	v1.Route("/diaries", func(r chi.Router) {
+		r.With(d.cachePublic()).Get("/", d.Diary.ListPublic)
+		r.With(d.cachePublic()).Get("/{id}", d.Diary.GetPublic)
 	})
 }
 func registerPersonaPublicRoute(v1 chi.Router, d *Deps) {
@@ -224,6 +238,7 @@ func registerGalleryPublicRoutes(v1 chi.Router, d *Deps) {
 	v1.With(d.cachePublic()).Get("/gallery-summary", galleryH.PublishedSummary)
 	v1.Route("/galleries", func(r chi.Router) {
 		r.With(d.cachePublic()).Get("/", galleryH.BrowsePublished)
+		r.Get("/search", galleryH.SearchPublished)
 		r.With(d.cachePublic()).Get("/{slug}", galleryH.GetPublished)
 	})
 }
@@ -383,6 +398,7 @@ func registerTweetRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.limit("x-video", "GET /api/v1/tweets/external/{externalId}/media/{index}/video")).Get("/external/{externalId}/media/{index}/video", tweetH.ExternalVideo)
 		r.With(d.OptionalAuth).Get("/", tweetH.ListTimeline)
 		r.Get("/sidebar", tweetH.Sidebar)
+		r.With(d.OptionalAuth).Get("/search", tweetH.Search)
 		// 置顶卡片也要带当前访客的点赞状态，与时间线一致。
 		r.With(d.OptionalAuth).Get("/pinned", tweetH.Pinned)
 		r.With(d.OptionalAuth).Get("/{id}", tweetH.Get)

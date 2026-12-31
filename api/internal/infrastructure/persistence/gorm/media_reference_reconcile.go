@@ -486,6 +486,11 @@ func allSourceScanners() []sourceScanner {
 			scan:       scanNotes,
 		},
 		{
+			name:       "diaries",
+			ownerTypes: []string{upload.RefOwnerDiary},
+			scan:       scanDiaries,
+		},
+		{
 			name:       "galleries",
 			ownerTypes: []string{upload.RefOwnerGallery},
 			scan:       scanGalleries,
@@ -826,6 +831,30 @@ func scanNotes(ctx context.Context, db *gorm.DB, col *reconcileCollector) error 
 			OwnerTitle: title,
 			OwnerHref:  "/admin/notes",
 		}, nil, []string{row.ContentMD, row.ContentHTML, row.PitfallSymptom, row.PitfallCause, row.PitfallRemedy})
+	}
+	return nil
+}
+
+func scanDiaries(ctx context.Context, db *gorm.DB, col *reconcileCollector) error {
+	var rows []model.Diary
+	if err := db.WithContext(ctx).
+		Select("id, diary_date, title, content_md, content_html, images").
+		Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, row := range rows {
+		title := row.Title
+		if title == "" {
+			title = "莫芙日记 " + row.DiaryDate
+		}
+		col.addFromURLsAndTexts(upload.ReferenceSource{
+			OwnerType:  upload.RefOwnerDiary,
+			OwnerID:    row.ID.String(),
+			Field:      "content",
+			Protection: upload.RefProtectionPublished,
+			OwnerTitle: title,
+			OwnerHref:  "/diary/" + row.ID.String(),
+		}, []string(row.Images), []string{row.ContentMD, row.ContentHTML})
 	}
 	return nil
 }

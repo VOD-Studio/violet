@@ -83,6 +83,9 @@ func (s *stubGalleryService) BrowsePublished(_ context.Context, cursor string, l
 	s.browseLimit = limit
 	return s.browseDTOs, s.browseNext, s.browseErr
 }
+func (s *stubGalleryService) SearchPublished(context.Context, string, int) ([]appgallery.PublicGalleryDTO, error) {
+	return s.browseDTOs, s.browseErr
+}
 func (s *stubGalleryService) GetPublished(_ context.Context, _ string) (appgallery.PublicGalleryDTO, error) {
 	s.getPublicCalls++
 	return s.getPublishedDTO, s.getPublishedErr

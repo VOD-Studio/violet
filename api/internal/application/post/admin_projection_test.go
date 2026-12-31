@@ -16,6 +16,11 @@ type fakeAdminReadRepo struct {
 	counts        domain.StatusCounts
 	commentCounts map[string]int64
 	seriesMeta    map[string]domain.PostSeriesMeta
+	lengths       map[string]int
+}
+
+func (f *fakeAdminReadRepo) FindContentLengths(context.Context, []shared.ID) (map[string]int, error) {
+	return f.lengths, nil
 }
 
 func (f *fakeAdminReadRepo) CountByStatus(context.Context) (domain.StatusCounts, error) {
@@ -37,6 +42,7 @@ func TestService_ListAllValidationAndEnrichment(t *testing.T) {
 		fakeSearchRepo: fakeSearchRepo{posts: []*domain.Post{p}, total: 1},
 		counts:         domain.StatusCounts{All: 5, Published: 3, Draft: 1, Scheduled: 1, Archived: 0, Trashed: 2},
 		commentCounts:  map[string]int64{p.ID().String(): 7},
+		lengths:        map[string]int{p.ID().String(): 2100},
 		seriesMeta: map[string]domain.PostSeriesMeta{
 			p.ID().String(): {ID: sid, Slug: "rust-book", Title: "Rust 全栈笔记", ChapterNo: 3},
 		},
@@ -60,6 +66,7 @@ func TestService_ListAllValidationAndEnrichment(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, res.Items, 1)
 		assert.Equal(t, int64(7), res.Items[0].CommentCount)
+		assert.Equal(t, 6, res.Items[0].ReadingMinutes)
 		assert.NotEmpty(t, res.Items[0].UpdatedAt)
 		require.NotNil(t, res.Items[0].Series)
 		assert.Equal(t, "Rust 全栈笔记", res.Items[0].Series.Title)

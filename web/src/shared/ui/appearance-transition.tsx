@@ -43,13 +43,25 @@ interface RippleOrigin {
 	py: number;
 }
 
+/** 页面要整张淡过去而不是圆形扩散时，在 html 上带这个标记。 */
+const FADE_ATTRIBUTE = "data-appearance-fade";
+
+/** 挂载期间，这一页换深浅时整张淡过去，页面里自己会变暗的水面接着把天色走完。 */
+export function useAppearanceFade(): void {
+	useEffect(() => {
+		const root = document.documentElement;
+		root.setAttribute(FADE_ATTRIBUTE, "");
+		return () => root.removeAttribute(FADE_ATTRIBUTE);
+	}, []);
+}
+
 /**
- * 围绕同步明暗变更播放圆形扩散，动画结束后统一重渲图块。
+ * 围绕同步明暗变更播放圆形扩散或整张淡出，动画结束后统一重渲图块。
  *
  * @remarks apply 必须同步更新 DOM；目标明暗显式传入，不等待 next-themes 的 effect。
  * 不支持 View Transition、减少动态效果或动画失败时直接切换。
  */
-export function animateAppearanceRipple(
+export function animateAppearance(
 	origin: RippleOrigin,
 	apply: () => void,
 	target: TargetAppearance,
@@ -88,7 +100,7 @@ export function animateAppearanceRipple(
 
 	// update 只同步切换并强制重算颜色；图块依赖帧调度，必须等 finished 后再渲染。
 	const transition = document.startViewTransition({
-		types: ["appearance"],
+		types: [root.hasAttribute(FADE_ATTRIBUTE) ? "appearance-fade" : "appearance"],
 		update: () => {
 			apply();
 			getComputedStyle(document.body).backgroundColor;
@@ -133,7 +145,7 @@ export function applyAppearanceClass(resolved: "light" | "dark"): void {
 }
 
 /**
- * 跟随系统时，从当前 DOM 明暗状态启动扩散，不依赖 next-themes 的异步 class 更新。
+ * 跟随系统时，从当前 DOM 明暗状态启动动画，不依赖 next-themes 的异步 class 更新。
  */
 export function useSystemAppearanceTransition(): void {
 	const { theme: appearance } = useTheme();
@@ -165,7 +177,7 @@ export function useSystemAppearanceTransition(): void {
 			}
 			// 确保旧帧就位（next-themes 异步改 class，此处同步锁定为旧值）
 			applyAppearanceClass(oldResolved);
-			animateAppearanceRipple(
+			animateAppearance(
 				{ px: window.innerWidth / 2, py: window.innerHeight / 2 },
 				() => applyAppearanceClass(newResolved),
 				newResolved,

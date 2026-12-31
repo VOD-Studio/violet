@@ -1,7 +1,13 @@
 import { noteCommitDay, useNoteDayCommits } from "@entities/note/api/queries";
-import { NOTE_TYPE_LABELS, NOTE_TYPES, type NoteType } from "@entities/note/model/types";
+import {
+	NOTE_TYPE_LABELS,
+	type NoteType,
+	PRIMARY_NOTE_TYPES,
+	type PrimaryNoteType,
+} from "@entities/note/model/types";
 import { useProjects } from "@entities/project/api/queries";
 import { useQuickNote } from "@features/admin-notes/api/mutations";
+import { useAdminNotebooks } from "@features/admin-notes/api/queries";
 import { NOTE_FORM_DEFAULTS } from "@features/admin-notes/model/schema";
 import type { NoteSaveRequest } from "@features/admin-notes/model/types";
 import {
@@ -19,18 +25,20 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { linkedCommitsHint } from "./NoteJournalFields";
 
-const NO_PROJECT = "none";
+const NONE_OPTION = "none";
 
-/** 按类型换输入提示，进展不是手写类型，未分类沿用「做成了什么」的问法。 */
+/** 按形态切换快记提示。 */
 const PLACEHOLDERS: Record<NoteType, string> = {
-	unclassified: "今天做成了什么",
+	quick: "记一句想法、摘录或随手灵感",
+	topic: "梳理一个主题：可用 ## / ### 拆小节",
 	pitfall: "现象、原因、怎么修",
+	unclassified: "记一句想法、摘录或随手灵感",
 	idea: "想到什么",
 	excerpt: "摘一句，写上出处",
 };
 
 /**
- * 清单上方的快记卡：选类型、写正文、可关联公开项目，存草稿或直接记下（发布）。
+ * 清单上方的快记卡：选形态、写正文、可归入笔记本或关联公开项目，存草稿或直接发布。
  * 标题、标签与踩坑的现象、根因、修法留给完整编辑补。
  */
 export function NoteQuickCapture({
@@ -42,9 +50,11 @@ export function NoteQuickCapture({
 	/** 打开完整编辑（新建）。 */
 	onOpenFull?: () => void;
 }) {
-	const [type, setType] = useState<NoteType>("unclassified");
+	const [type, setType] = useState<PrimaryNoteType>("quick");
 	const [body, setBody] = useState("");
+	const [notebookId, setNotebookId] = useState<string | null>(null);
 	const [projectId, setProjectId] = useState<string | null>(null);
+	const notebooks = useAdminNotebooks();
 	const projects = useProjects();
 	const linked = useNoteDayCommits(projectId, noteCommitDay());
 	const quick = useQuickNote();
@@ -59,6 +69,8 @@ export function NoteQuickCapture({
 			journal: {
 				type,
 				project_id: projectId,
+				notebook_id: notebookId,
+				notebook_order: 0,
 				pitfall: type === "pitfall" ? NOTE_FORM_DEFAULTS.journal.pitfall : null,
 			},
 		};
@@ -78,8 +90,10 @@ export function NoteQuickCapture({
 	const hint =
 		type === "pitfall"
 			? "现象、根因、修法和是否解决，可以稍后在完整编辑里补。"
-			: (linkedCommitsHint(projectId, linked.data, false) ??
-				"仓库进展按项目和日期单独汇总，不算进手写记录。");
+			: type === "topic"
+				? "主题笔记建议补充标题，并用二级/三级标题拆小节，详情页自动生成目录。"
+				: (linkedCommitsHint(projectId, linked.data, false) ??
+					"随记会在笔记流里直接展开正文，超出一段时自动折叠。");
 
 	return (
 		<section
@@ -92,11 +106,11 @@ export function NoteQuickCapture({
 					aria-label="快记类型"
 					value={type}
 					onValueChange={(next) => {
-						const picked = NOTE_TYPES.find((candidate) => candidate === next);
+						const picked = PRIMARY_NOTE_TYPES.find((candidate) => candidate === next);
 						if (picked) setType(picked);
 					}}
 				>
-					{NOTE_TYPES.map((value) => (
+					{PRIMARY_NOTE_TYPES.map((value) => (
 						<ToggleGroupItem key={value} value={value}>
 							{NOTE_TYPE_LABELS[value]}
 						</ToggleGroupItem>
@@ -124,14 +138,30 @@ export function NoteQuickCapture({
 			/>
 			<div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
 				<Select
-					value={projectId ?? NO_PROJECT}
-					onValueChange={(next) => setProjectId(next === NO_PROJECT ? null : next)}
+					value={notebookId ?? NONE_OPTION}
+					onValueChange={(next) => setNotebookId(next === NONE_OPTION ? null : next)}
+				>
+					<SelectTrigger className="h-8 w-44" aria-label="归入笔记本">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value={NONE_OPTION}>不归入笔记本</SelectItem>
+						{notebooks.data?.map((book) => (
+							<SelectItem key={book.id} value={book.id}>
+								{book.title}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<Select
+					value={projectId ?? NONE_OPTION}
+					onValueChange={(next) => setProjectId(next === NONE_OPTION ? null : next)}
 				>
 					<SelectTrigger className="h-8 w-44" aria-label="关联项目">
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem value={NO_PROJECT}>不关联项目</SelectItem>
+						<SelectItem value={NONE_OPTION}>不关联项目</SelectItem>
 						{projects.data?.map((project) => (
 							<SelectItem key={project.id} value={project.id}>
 								{project.title}
@@ -159,7 +189,7 @@ export function NoteQuickCapture({
 						variant="primary"
 						disabled={empty || quick.isPending}
 						onClick={() => submit(true)}
-						title="记下并发布到公开手记（Ctrl/⌘ + Enter）"
+						title="记下并发布到公开笔记（Ctrl/⌘ + Enter）"
 					>
 						记下
 					</Button>

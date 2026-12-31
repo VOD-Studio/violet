@@ -40,6 +40,7 @@ read     GET    /admin/comments/pending/count
 read     GET    /admin/comments/{id}
 danger   POST   /admin/comments/{id}/blacklist
 confirm  POST   /admin/comments/{id}/reply
+danger   DELETE /admin/diaries/{id}
 none     GET    /admin/emojis/bilibili/cookie  # 凭据
 none     POST   /admin/emojis/bilibili/refetch  # 凭据
 read     GET    /admin/emojis/bilibili/refetch/status
@@ -118,6 +119,12 @@ confirm  PATCH  /admin/music/playlists/{id}
 danger   DELETE /admin/music/playlists/{id}
 read     GET    /admin/music/status
 read     POST   /admin/music/verify
+read     GET    /admin/notebooks
+write    POST   /admin/notebooks
+confirm  PUT    /admin/notebooks/order
+confirm  PUT    /admin/notebooks/{id}
+danger   DELETE /admin/notebooks/{id}
+confirm  PUT    /admin/notebooks/{id}/notes/order
 read     GET    /admin/notes
 write    POST   /admin/notes
 read     GET    /admin/notes/counts
@@ -189,7 +196,7 @@ danger   PATCH  /admin/roles/{id}
 danger   DELETE /admin/roles/{id}
 danger   PUT    /admin/roles/{id}/permissions
 read     GET    /admin/series
-confirm  POST   /admin/series
+write    POST   /admin/series
 confirm  POST   /admin/series/cover/generate
 read     GET    /admin/series/{id}
 confirm  PATCH  /admin/series/{id}
@@ -384,6 +391,8 @@ read     GET    /custom-emojis/mine
 danger   DELETE /custom-emojis/{id}
 write    POST   /custom-emojis/{id}/favorite
 write    DELETE /custom-emojis/{id}/favorite
+public   GET    /diaries
+public   GET    /diaries/{id}
 confirm  POST   /draw-presets
 public   GET    /draw-presets/{code}
 public   GET    /emojis
@@ -393,6 +402,7 @@ public   GET    /friend-links
 confirm  POST   /friend-links
 none     POST   /friend-links/code  # 凭据
 public   GET    /galleries
+public   GET    /galleries/search
 public   GET    /galleries/{slug}
 public   GET    /gallery-summary
 public   GET    /github/contributions
@@ -444,6 +454,8 @@ public   GET    /music/songs/{id}/lyric
 none     GET    /music/songs/{id}/stream  # 文件
 none     GET    /music/songs/{id}/url  # 文件
 public   GET    /notes
+public   GET    /notes/books/{id}
+public   GET    /notes/sidebar
 public   GET    /notes/{id}
 read     GET    /notifications
 none     GET    /notifications/push/config  # 浏览器
@@ -503,6 +515,7 @@ danger   DELETE /tweets/external/{externalId}
 none     GET    /tweets/external/{externalId}/media/{index}/video  # 文件
 confirm  POST   /tweets/external/{externalId}/refresh
 public   GET    /tweets/pinned
+public   GET    /tweets/search
 public   GET    /tweets/sidebar
 public   GET    /tweets/topics/{tag}
 public   GET    /tweets/{id}

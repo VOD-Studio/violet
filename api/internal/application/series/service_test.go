@@ -329,6 +329,42 @@ func TestAttachForeignPostRejected(t *testing.T) {
 	}
 }
 
+type stubBotAuthorChecker struct {
+	bots map[shared.ID]bool
+}
+
+func (c stubBotAuthorChecker) IsSiteBot(_ context.Context, userID shared.ID) (bool, error) {
+	return c.bots[userID], nil
+}
+
+func TestAttachSiteBotPostAllowed(t *testing.T) {
+	svc, repo, _ := newTestService(t)
+	botID := shared.NewID()
+	otherHuman := shared.NewID()
+	svc.WithBotAuthorChecker(stubBotAuthorChecker{bots: map[shared.ID]bool{botID: true}})
+
+	book, _, _ := seedBook(t, svc, repo)
+	owner := book.AuthorID()
+
+	botPost := seedPost(t, repo, botID, "bot-ch-1")
+	detail, err := svc.AttachChapters(context.Background(), book.ID().String(), AttachInput{
+		UserID: owner.String(), PostIDs: []string{botPost.String()},
+	})
+	if err != nil {
+		t.Fatalf("本站 Bot 文章应允许挂入系列: %v", err)
+	}
+	if len(detail.RootChapters) != 1 || detail.RootChapters[0].PostID != botPost.String() {
+		t.Fatalf("unexpected chapters: %+v", detail.RootChapters)
+	}
+
+	humanPost := seedPost(t, repo, otherHuman, "other-ch")
+	if _, err := svc.AttachChapters(context.Background(), book.ID().String(), AttachInput{
+		UserID: owner.String(), PostIDs: []string{humanPost.String()},
+	}); err != ErrPostNotAttachable {
+		t.Fatalf("其他真人文章仍应拒绝，want ErrPostNotAttachable, got %v", err)
+	}
+}
+
 func TestReorderChaptersCoverage(t *testing.T) {
 	svc, repo, _ := newTestService(t)
 	book, secA, _ := seedBook(t, svc, repo)

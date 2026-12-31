@@ -32,6 +32,10 @@ func (r *TweetRepository) FindImageTimeline(ctx context.Context, cursor *domaint
 	return findTweetPage(publicTweets(r.db.WithContext(ctx)).Where(ownTweetImages), cursor, limit)
 }
 
+func (r *TweetRepository) SearchPublic(ctx context.Context, keyword string, cursor *domaintweet.Cursor, limit int) ([]*domaintweet.Tweet, error) {
+	return findTweetPage(matchKeyword(publicTweets(r.db.WithContext(ctx)), keyword, containsKeyword("tweets.content")), cursor, limit)
+}
+
 func (r *TweetRepository) RankHotTimeline(ctx context.Context, since, until time.Time) ([]shared.ID, error) {
 	db := r.db.WithContext(ctx)
 	comments := db.Model(&model.TweetComment{}).Select("COUNT(*)").
