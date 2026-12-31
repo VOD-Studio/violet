@@ -338,6 +338,8 @@ write    POST   /chat/conversations/{conversationId}/messages/{messageId}/collec
 write    POST   /chat/conversations/{conversationId}/messages/{messageId}/picks/{index}/collect
 confirm  PUT    /chat/conversations/{conversationId}/messages/{messageId}/vote
 confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/close-poll
+none     PUT    /chat/conversations/{conversationId}/messages/{messageId}/videos/{quality}  # 发视频的页面自己补
+none     DELETE /chat/conversations/{conversationId}/messages/{messageId}/videos/{quality}  # 发视频的页面自己补
 none     POST   /chat/conversations/{conversationId}/messages/{messageId}/stop  # 只能本人点
 none     POST   /chat/conversations/{conversationId}/messages/{messageId}/approvals/{approvalId}  # 只能本人点，否则它可以同意自己
 write    PATCH  /chat/conversations/{conversationId}/mute
