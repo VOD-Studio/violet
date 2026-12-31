@@ -94,6 +94,24 @@ it("换不过去时回到原来那一档并说明，不记住打不开的", () =
 	expect(localStorage.getItem("violet:video-quality")).toBeNull();
 });
 
+it("读到信息后才放不出来也能退回，已经放起来的不退", () => {
+	const { video, src } = setup();
+	fireEvent.canPlay(video);
+	video.currentTime = 5;
+	fireEvent.timeUpdate(video);
+	choose(/1080p/);
+	load(video);
+	expect(video.currentTime).toBe(5);
+	fireEvent.error(video);
+	expect(src()).toBe("/720.mp4");
+	load(video);
+	expect(video.currentTime).toBe(5);
+	fireEvent.canPlay(video);
+	fireEvent.error(video);
+	expect(src()).toBe("/720.mp4");
+	expect(screen.getByRole("alert")).toBeTruthy();
+});
+
 it("自动播放卡住时降一档，自己选的不动", () => {
 	vi.useFakeTimers();
 	const ready = sources.map((source) => ({ ...source, url: `/${source.id}.mp4` }));

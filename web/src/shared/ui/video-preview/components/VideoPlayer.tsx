@@ -316,7 +316,6 @@ export function VideoPlayer({
 					// 手机上不带时间点就不画第一帧
 					src={`${quality.src}#t=0.001`}
 					onLoadedMetadata={(event) => {
-						quality.settled();
 						player.videoProps.onLoadedMetadata(event);
 						const { videoWidth, videoHeight, duration } = event.currentTarget;
 						if (!videoWidth) return;
@@ -326,6 +325,8 @@ export function VideoPlayer({
 							Math.abs((clientHeight * videoWidth) / videoHeight - clientWidth) > 4,
 						);
 					}}
+					// 只读到信息还不算换好，之后仍可能放不出来
+					onCanPlay={quality.settled}
 					onError={(event) => {
 						if (!quality.failed()) player.videoProps.onError(event);
 					}}

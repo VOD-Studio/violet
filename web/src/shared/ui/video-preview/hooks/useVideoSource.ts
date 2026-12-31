@@ -80,6 +80,7 @@ export function useVideoSource({ url, sources, onBeforeSwitch }: UseVideoSourceO
 			const back = previous.current;
 			if (!back) return false;
 			previous.current = null;
+			onBeforeSwitch();
 			const from = current?.label;
 			const to = options?.find((source) =>
 				back.id ? source.id === back.id : source.url === url,
