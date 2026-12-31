@@ -49,6 +49,8 @@ function keepGroupKeys(units: TimelineUnit[], previous: Map<string, string>) {
 				.find((key) => key !== undefined && !used.has(key)) ??
 			members.find((member) => !used.has(member)) ??
 			unit.key;
+		// 消息挪走后原来那组仍用着它的 key，重名会让 React 把旧气泡留在页面上
+		while (used.has(unit.key)) unit.key += "'";
 		used.add(unit.key);
 		for (const member of members) next.set(member, unit.key);
 	}
@@ -199,7 +201,7 @@ export function ConversationTimeline({
 				if (unit.kind === "note") {
 					return (
 						<MessageNote
-							key={unit.message.id}
+							key={`note-${unit.message.id}`}
 							message={unit.message}
 							currentUserID={currentUserID}
 							registerNode={registerNode}
