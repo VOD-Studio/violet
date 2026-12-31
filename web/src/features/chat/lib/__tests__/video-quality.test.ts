@@ -77,6 +77,13 @@ describe("summarizeVideos", () => {
 		);
 	});
 
+	it("有一个视频超过上限，整批都不能选原画", () => {
+		expect(choices(source(38), source(186))).toEqual(["720p", "1080p", "original 不可选"]);
+		const hd = { width: 1920, height: 1080 };
+		const mixed = summarizeVideos([source(21, hd), source(60, hd)], "1080p");
+		expect(mixed.quality).toBe("720p");
+	});
+
 	it("选的档位没有了，显示实际会用的", () => {
 		const hd = source(21, { width: 1920, height: 1080 });
 		expect(summarizeVideos([hd], "1080p").quality).toBe("original");

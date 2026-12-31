@@ -118,7 +118,8 @@ export function summarizeVideos(
 	const compressed = (["720p", "1080p"] as const).filter((quality) =>
 		sources.some((source) => planVideo(source, quality).quality === quality),
 	);
-	const originalFits = sources.some(({ size }) => size <= MAX_CHAT_FILE_BYTES);
+	// 有一个只能压缩着发，就不能说整批是原画
+	const originalFits = sources.every(({ size }) => size <= MAX_CHAT_FILE_BYTES);
 	const choices: VideoChoice[] = [
 		...compressed.map((quality) => ({ quality, bytes: total(quality), disabled: false })),
 		{
@@ -133,7 +134,12 @@ export function summarizeVideos(
 	return {
 		count: sources.length,
 		choices,
-		quality: chosen ? wanted : (plans.find(({ quality }) => quality)?.quality ?? "original"),
+		quality: chosen
+			? wanted
+			: (choices.find(
+					(choice) =>
+						!choice.disabled && plans.some(({ quality }) => quality === choice.quality),
+				)?.quality ?? "original"),
 		bytes: plans.reduce((sum, { bytes }) => sum + bytes, 0),
 		tooBig: plans.some(({ quality }) => !quality),
 		unsupported: sources.some(({ info }) => !info.canCompress),
