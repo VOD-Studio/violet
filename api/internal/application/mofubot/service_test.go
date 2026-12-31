@@ -344,7 +344,7 @@ func TestSiteOffersPublicEmojis(t *testing.T) {
 func TestSyncReadsOnlyPublicContent(t *testing.T) {
 	s, site, bot := setup(t)
 	empty := Response{Status: 200, Body: []byte(`{"data":[],"meta":{}}`)}
-	for _, path := range []string{"/notes", "/series", "/galleries", "/projects", "/announcements", "/friend-links"} {
+	for _, path := range []string{"/notes", "/diaries", "/series", "/galleries", "/projects", "/announcements", "/friend-links"} {
 		site.responses["GET "+path] = empty
 	}
 	site.responses["GET /settings"] = Response{Status: 200, Body: []byte(`{"data":{"site_name":"小站","bio":"写点东西"}}`)}

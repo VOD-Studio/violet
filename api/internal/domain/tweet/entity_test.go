@@ -59,11 +59,14 @@ func TestNewTweet_ContentBoundary(t *testing.T) {
 		content string
 		wantErr bool
 	}{
-		{"500 个 ASCII 字符", strings.Repeat("a", 500), false},
-		{"501 个 ASCII 字符", strings.Repeat("a", 501), true},
-		{"500 个汉字（rune 计非字节）", strings.Repeat("推", 500), false},
-		{"501 个汉字", strings.Repeat("推", 501), true},
-		{"前后空白不计入 trim 后长度", " " + strings.Repeat("a", 500) + " ", false},
+		{"280 个 ASCII 字符（标准短推边界）", strings.Repeat("a", 280), false},
+		{"501 个汉字（支持长推文）", strings.Repeat("推", 501), false},
+		{"25000 个 ASCII 字符（长推上限）", strings.Repeat("a", MaxWeightedLength), false},
+		{"25001 个 ASCII 字符拒绝", strings.Repeat("a", MaxWeightedLength+1), true},
+		{"12500 个汉字恰好等于 25000 权重", strings.Repeat("推", MaxWeightedLength/2), false},
+		{"12501 个汉字超出 25000 权重拒绝", strings.Repeat("推", MaxWeightedLength/2+1), true},
+		{"前后空白不计入 trim 后长度", " " + strings.Repeat("a", MaxWeightedLength) + " ", false},
+		{"大量自定义表情按 2 权重计不误拦", strings.Repeat("[猫:550e8400-e29b-41d4-a716-446655440000]", 20), false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

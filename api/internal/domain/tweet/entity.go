@@ -1,6 +1,7 @@
 // Package tweet 定义推文聚合的领域模型（PRD-0013）。
 //
-// 本站正文上限 500 rune、上传图片上限 4 张；也可仅引用本站推文或共享 X 原文。
+// 本站正文按 Twitter/X 权重计字（标准短推 280，长推上限 25000，URL 固定 23，自定义表情 2）、
+// 上传图片上限 4 张；也可仅引用本站推文或共享 X 原文。
 // 三条领域规则：
 //   - 即发即出：无先审后发状态机，创建即对公众可见
 //   - 不可编辑：聚合根无 Update 路径，反悔 = 删除重发
@@ -8,6 +9,7 @@
 package tweet
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -18,8 +20,6 @@ import (
 
 // 内容不变量上限
 const (
-	// MaxContentRunes 正文上限（rune 计，非字节）
-	MaxContentRunes = 500
 	// MaxImages 图片数量上限
 	MaxImages = 4
 )
@@ -143,7 +143,7 @@ func ImageURLs(images []ImageRef) []string {
 // Tweet 推文聚合根。
 //
 // 不变量：
-//   - content trim 后 ≤500 rune；与 images 及 quoteOf 至少其一非空
+//   - content trim 后权重长度 ≤MaxWeightedLength（25000，Twitter/X 标准）且原始字符 ≤MaxRawRunes；与 images 及 quoteOf 至少其一非空
 //   - images ≤4 张，元素为上传文件的访问 URL（/uploads/...）
 //   - authorID 创建时固定，无 setter（无变更路径）
 //   - 无 Update 方法：不可编辑由聚合根层面保证（编译期无法改内容）
@@ -189,8 +189,8 @@ func NewTweet(authorID shared.ID, content string, images []ImageRef, quoteOf *sh
 	if content == "" && len(images) == 0 && quoteOf == nil && pub.ExternalTweetID == nil {
 		return nil, shared.Validation("推文内容、图片、引用与 X 原文至少包含一项")
 	}
-	if utf8.RuneCountInString(content) > MaxContentRunes {
-		return nil, shared.Validation("推文内容不能超过 500 字")
+	if WeightedLength(content) > MaxWeightedLength || utf8.RuneCountInString(content) > MaxRawRunes {
+		return nil, shared.Validation(fmt.Sprintf("推文内容不能超过 %d 权重字符", MaxWeightedLength))
 	}
 	if len(images) > MaxImages {
 		return nil, shared.Validation("推文图片最多 4 张")

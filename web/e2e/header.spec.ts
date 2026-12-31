@@ -219,7 +219,7 @@ test("Header 路由切换超过 300ms 才在导航下沿显示加载进度线，
 		release = resolve;
 	});
 	await page.route(
-		(url) => url.pathname === "/api/v1/journal",
+		(url) => url.pathname === "/api/v1/notes",
 		async (route) => {
 			await gate;
 			await route.fallback();
@@ -233,7 +233,7 @@ test("Header 路由切换超过 300ms 才在导航下沿显示加载进度线，
 	expect(Number(await line.getAttribute("aria-valuenow"))).toBeLessThan(100);
 
 	release?.();
-	await expect(page).toHaveURL(/\/journal$/);
+	await expect(page).toHaveURL(/\/notes$/);
 	await expect(line).toHaveCount(0);
 });
 

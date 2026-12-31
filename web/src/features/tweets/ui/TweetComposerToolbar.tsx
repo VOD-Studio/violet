@@ -5,7 +5,8 @@ import { Button, Input, Label, Popover, PopoverContent, PopoverTrigger } from "@
 import { Hash, ImagePlus, Link2, Smile } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ExternalTweetPreviewState } from "../hooks/useExternalTweetPreview";
-import { MAX_TWEET_IMAGES, MAX_TWEET_LENGTH } from "../model/types";
+import { MAX_TWEET_WEIGHT, STANDARD_TWEET_WEIGHT } from "../lib/tweet-weight";
+import { MAX_TWEET_IMAGES } from "../model/types";
 import { ExternalTweetPreviewPanel } from "./ExternalTweetPreviewPanel";
 import styles from "./TweetComposer.module.css";
 
@@ -169,10 +170,23 @@ export function TweetComposerToolbar({
 					/>
 					<span
 						id={countId}
-						className={`${styles.counter} ${charCount > MAX_TWEET_LENGTH ? "text-destructive" : "text-muted-foreground"}`}
+						className={`${styles.counter} ${charCount > MAX_TWEET_WEIGHT ? "text-destructive" : "text-muted-foreground"}`}
 					>
-						{MAX_TWEET_LENGTH - charCount}
-						<span className="sr-only"> 字剩余</span>
+						{charCount <= STANDARD_TWEET_WEIGHT ? (
+							<>
+								{STANDARD_TWEET_WEIGHT - charCount}
+								<span className="sr-only"> 权重字符剩余</span>
+							</>
+						) : charCount <= MAX_TWEET_WEIGHT ? (
+							<>
+								长推文 · {charCount}/{MAX_TWEET_WEIGHT}
+							</>
+						) : (
+							<>
+								-{charCount - MAX_TWEET_WEIGHT}
+								<span className="sr-only"> 超出权重字符上限</span>
+							</>
+						)}
 					</span>
 				</div>
 				<Button

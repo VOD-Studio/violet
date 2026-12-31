@@ -52,6 +52,7 @@ type Container struct {
 	Series          *SeriesContainer
 	Gallery         *GalleryContainer
 	Note            *NoteContainer
+	Diary           *DiaryContainer
 	Journal         *JournalContainer
 	Publication     *PublicationContainer
 	Persona         *PersonaContainer
@@ -142,6 +143,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	series := NewSeriesContainer(db, bus, settings.Store, media.UploadService)
 	gallery := NewGalleryContainer(db, bus, permissionChecker)
 	note := NewNoteContainer(db, post.PostService)
+	diary := NewDiaryContainer(db)
 	journal := NewJournalContainer(db, note.Service, settings.Store)
 	publication := NewPublicationContainer(db, []byte(cfg.ResourceSigningKey))
 	persona := NewPersonaContainer(db)
@@ -162,7 +164,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	chat := NewChatContainer(db, cfg, customEmoji.Service, media.ReferenceService, music.Service, permissionChecker, bus)
 	chat.ChatService.WithTweetReader(tweet.TweetService)
 	if mofuBot.Service != nil {
-		mofuBot.joinRooms(db, cfg, chat, tweet, post, media, music, permissionChecker, bus)
+		mofuBot.joinRooms(db, cfg, chat, tweet, post, series, diary, media, music, permissionChecker, bus)
 		auth.SessionStore.OnEnded(mofuBot.Service.SessionsEnded)
 	}
 
@@ -178,6 +180,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	series.SeriesService.WithMediaRefs(mediaRefs)
 	gallery.Service.WithMediaRefs(mediaRefs)
 	note.Service.WithMediaRefs(mediaRefs)
+	diary.Service.WithMediaRefs(mediaRefs)
 	persona.Service.WithMediaRefs(mediaRefs)
 	resume.Service.WithMediaRefs(mediaRefs)
 	friendLink.FriendLinkService.WithMediaRefs(mediaRefs)
@@ -194,7 +197,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		OMPUsage: ompUsage,
 		Media:    media, CodeRunner: codeRunner, Image: image, Tweet: tweet, FriendLink: friendLink,
 		PublicProfile: publicProfile,
-		Series:        series, Gallery: gallery, Note: note, Journal: journal, Publication: publication, Persona: persona, Resume: resume, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
+		Series:        series, Gallery: gallery, Note: note, Diary: diary, Journal: journal, Publication: publication, Persona: persona, Resume: resume, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
 		LinkPreview: linkPreview, Presence: presence, DrawPreset: drawPreset, MofuBot: mofuBot,
 	}
 	cleanup := func() {

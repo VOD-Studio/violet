@@ -9,10 +9,12 @@ export const NOTE_STATUS_LABELS: Record<NoteStatus, string> = {
 	published: "已发布",
 };
 
-/** 手记属性是独立于正文的整组保存数据。 */
+/** 笔记属性是独立于正文的整组保存数据。 */
 export interface AdminNoteJournal {
 	type: NoteType;
 	project_id: string | null;
+	notebook_id?: string | null;
+	notebook_order?: number;
 	pitfall: NotePitfall | null;
 }
 
@@ -39,11 +41,12 @@ export type AdminNoteSummary = Omit<AdminNote, "content_md" | "content_html"> & 
 	excerpt: string;
 };
 
-/** 后台笔记列表查询；status、type 缺省不过滤。 */
+/** 后台笔记列表查询；status、type、notebook_id 缺省不过滤。 */
 export interface AdminNoteListQuery extends PageQuery {
 	status?: NoteStatus;
 	/** 手写类型；仓库进展不是手写类型，走公开时间线接口。 */
 	type?: NoteType;
+	notebook_id?: string;
 	/** 按标题或正文包含筛选。 */
 	keyword?: string;
 }
@@ -58,6 +61,25 @@ export interface NoteSaveRequest {
 	tags: string[];
 	/** 省略时保留原手记属性；传入时全量替换。 */
 	journal?: AdminNoteJournal;
+}
+
+/** 后台笔记本管理条目。 */
+export interface AdminNotebook {
+	id: string;
+	author_id: string;
+	title: string;
+	description: string;
+	sort_order: number;
+	note_count: number;
+	published_count: number;
+	created_at: string;
+	updated_at: string;
+}
+
+/** 新建或更新笔记本请求体。 */
+export interface NotebookSaveRequest {
+	title: string;
+	description: string;
 }
 
 /** 手记转出的文章及其当前状态。 */

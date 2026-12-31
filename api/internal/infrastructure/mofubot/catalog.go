@@ -256,15 +256,41 @@ func resolve(schema map[string]any, schemas map[string]map[string]any, stack []s
 func ownFunctions() []domain.Function {
 	return []domain.Function{
 		{
-			Name: app.PublishTweet, Title: "发自己的推文", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"动态", "日记", "推文"},
-			Description: "用你自己的账号发一条推文，所有人可见。最多 500 字，支持 #话题。你画好的图片会自动附上，最多 4 张。",
-			Parameters:  json.RawMessage(`{"type":"object","properties":{"content":{"type":"string","maxLength":500}},"required":["content"]}`),
+			Name: app.PublishTweet, Title: "发自己的推文", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"动态", "推文"},
+			Description: "用你自己的账号发一条推文，所有人可见，适合白天的即时想法和碎碎念。支持 #话题，按 Twitter/X 标准计字（标准短推 280 权重字符，长推最多 25000，URL 固定 23，表情 2）。你画好的图片会自动附上，最多 4 张。",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"content":{"type":"string"}},"required":["content"]}`),
 		},
 		{
-			Name: app.PublishPost, Title: "发自己的文章", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"文章", "博客"},
-			Description: "用你自己的账号发布一篇文章，所有人可见，适合需要长篇展开的内容。正文使用 Markdown，不要重复标题。你画好的图片会自动附上，第一张作为封面。",
+			Name: app.PublishDiary, Title: "写自己的日记", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"日记"},
+			Description: "用你自己的账号写一篇莫芙日记并发布到 /diary，所有人可见，适合每天回顾与总结。正文使用 Markdown；可选填标题、心情标签和日期（YYYY-MM-DD，默认站点当日）。你画好的图片会自动附上，最多 4 张。",
+			Parameters: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string","maxLength":120,"description":"可选，日记标题"},` +
+				`"content":{"type":"string","description":"日记正文，支持 Markdown"},` +
+				`"mood":{"type":"string","maxLength":40,"description":"可选，当天心情，如开心、平静、有点困"},` +
+				`"diary_date":{"type":"string","description":"可选，日期 YYYY-MM-DD，留空自动取今天"}},"required":["content"]}`),
+		},
+		{
+			Name: app.PublishPost, Title: "发自己的文章", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"文章", "博客", "连载"},
+			Description: "用你自己的账号发布一篇文章，所有人可见，适合需要长篇展开的内容。正文使用 Markdown，不要重复标题。可选传 series_id 自动挂入自己的系列。你画好的图片会自动附上，第一张作为封面。",
 			Parameters: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string","maxLength":100},"content":{"type":"string"},` +
-				`"excerpt":{"type":"string","description":"一两句话的摘要","maxLength":200},"tags":{"type":"array","items":{"type":"string"},"maxItems":5}},"required":["title","content"]}`),
+				`"excerpt":{"type":"string","description":"一两句话的摘要","maxLength":200},"tags":{"type":"array","items":{"type":"string"},"maxItems":5},` +
+				`"series_id":{"type":"string","description":"可选，要挂入的自己的系列 ID"}},"required":["title","content"]}`),
+		},
+		{
+			Name: app.ListSeries, Title: "查看自己的系列", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"系列", "连载", "书"},
+			Description: "列出你用自己的账号创建过的全部系列（含草稿与已发布），返回 id、slug、标题和章节数。",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{}}`),
+		},
+		{
+			Name: app.CreateSeries, Title: "创建自己的系列", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"系列", "连载", "书"},
+			Description: "用你自己的账号创建一个系列书，用于合订你写的连载文章。slug 可省略自动生成，publish 默认为 true 直接公开。你画好的第一张图会自动作为封面。",
+			Parameters: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string","maxLength":100},"slug":{"type":"string","description":"可选，小写字母/数字/连字符；留空自动生成"},` +
+				`"description":{"type":"string","maxLength":2000},"publish":{"type":"boolean","description":"是否直接公开，默认 true"}},"required":["title"]}`),
+		},
+		{
+			Name: app.AttachSeriesChapter, Title: "将文章加入自己的系列", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"系列", "章节", "连载"},
+			Description: "把你自己发布的文章挂入自己的系列中，按 post_ids 顺序排入。",
+			Parameters: json.RawMessage(`{"type":"object","properties":{"series_id":{"type":"string"},"post_ids":{"type":"array","items":{"type":"string"},"minItems":1},` +
+				`"section_id":{"type":"string","description":"可选，卷 ID；留空挂在书根"}},"required":["series_id","post_ids"]}`),
 		},
 	}
 }
@@ -274,7 +300,7 @@ func pageFunctions() []domain.Function {
 	return []domain.Function{
 		{
 			Name: "open_page", Title: "打开页面", Group: "页面", Access: domain.AccessPage,
-			Description: "在当前标签页打开站内页面。path 以 / 开头，优先使用内容的 url。常用页面：/ 首页，/blog 文章，/journal 手记，/tweets 推文，/galleries 图集，" +
+			Description: "在当前标签页打开站内页面。path 以 / 开头，优先使用内容的 url。常用页面：/ 首页，/blog 文章，/notes 笔记，/diary 莫芙日记，/tweets 推文，/galleries 图集，" +
 				"/projects 项目，/blog/series 系列，/friends 友链，/chat 聊天，/draw 抽签，/about 关于，/settings 个人设置，/admin 后台。",
 			Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`),
 		},

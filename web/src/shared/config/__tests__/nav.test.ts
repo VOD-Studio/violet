@@ -12,9 +12,15 @@ describe("getNavItems 一级入口", () => {
 		expect(labels(true)).toEqual(["首页", "博客", "手记", "推文", "聊天", "更多"]);
 	});
 
-	it("手记入口指向新的时间线", () => {
-		const journal = getNavItems({ authenticated: false }).find((item) => item.label === "手记");
-		expect(journal?.to).toBe("/journal");
+	it("手记入口指向 /notes，下拉收纳笔记与莫芙日记", () => {
+		const notesGroup = getNavItems({ authenticated: false }).find(
+			(item) => item.label === "手记",
+		);
+		expect(notesGroup?.to).toBe("/notes");
+		expect(notesGroup?.children?.map(({ label, to }) => ({ label, to }))).toEqual([
+			{ label: "笔记", to: "/notes" },
+			{ label: "莫芙日记", to: "/diary" },
+		]);
 	});
 
 	it("聊天不再藏在更多里", () => {
@@ -86,10 +92,19 @@ describe("resolveActiveNav", () => {
 		expect(resolveActiveNav("/blog/article?source=original", items)?.link.label).toBe("文章");
 	});
 
-	it("手记详情页归属手记", () => {
-		const active = resolveActiveNav("/journal/12", items);
-		expect(active?.item.label).toBe("手记");
-		expect(active?.link.to).toBe("/journal");
+	it("笔记与笔记本详情归属手记下的笔记，莫芙日记归属手记下的莫芙日记", () => {
+		for (const href of ["/notes", "/notes/12", "/notes/book/b1"]) {
+			const active = resolveActiveNav(href, items);
+			expect(active?.item.label).toBe("手记");
+			expect(active?.link.label).toBe("笔记");
+			expect(active?.link.to).toBe("/notes");
+		}
+		for (const href of ["/diary", "/diary/d1"]) {
+			const active = resolveActiveNav(href, items);
+			expect(active?.item.label).toBe("手记");
+			expect(active?.link.label).toBe("莫芙日记");
+			expect(active?.link.to).toBe("/diary");
+		}
 	});
 
 	it("更多里的子页归属更多分组", () => {
@@ -120,6 +135,8 @@ describe("flattenNavLinks", () => {
 		expect(new Set(targets).size).toBe(targets.length);
 		expect(targets).toContain("/blog/archive");
 		expect(targets).toContain("/blog/series");
+		expect(targets).toContain("/notes");
+		expect(targets).toContain("/diary");
 		expect(flattenNavLinks().find((link) => link.to === "/blog")?.label).toBe("文章");
 		expect(targets).toContain("/projects/kanban/docs");
 		expect(targets).toContain("/projects/violet/docs/editor");

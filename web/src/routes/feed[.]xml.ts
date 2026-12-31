@@ -56,15 +56,10 @@ ${items}
 
 function renderItem(siteURL: string, publication: Publication): string {
 	const href = new URL(publicationPath(publication), siteURL).toString();
-	// 旧 GUID 继续标识同一篇手记；订阅链接指向新的规范地址。
-	const guid =
-		publication.kind === "note"
-			? new URL(`/notes/${encodeURIComponent(publication.route_key)}`, siteURL).toString()
-			: href;
 	return `    <item>
       <title>${escapeXml(publication.title)}</title>
       <link>${escapeXml(href)}</link>
-      <guid isPermaLink="true">${escapeXml(guid)}</guid>
+      <guid isPermaLink="true">${escapeXml(href)}</guid>
       <pubDate>${escapeXml(new Date(publication.published_at).toUTCString())}</pubDate>
     </item>`;
 }
@@ -74,7 +69,7 @@ function publicationPath(publication: Publication): string {
 		case "article":
 			return `/blog/${encodeURIComponent(publication.route_key)}`;
 		case "note":
-			return `/journal/${encodeURIComponent(publication.route_key)}`;
+			return `/notes/${encodeURIComponent(publication.route_key)}`;
 		case "gallery":
 			return `/galleries/${encodeURIComponent(publication.route_key)}`;
 	}

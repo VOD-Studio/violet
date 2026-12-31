@@ -92,7 +92,13 @@ func TestCatalog(t *testing.T) {
 	own := toWire(byName["publish_own_tweet"])
 	require.True(t, own.Own)
 	require.Equal(t, "write", own.Risk, "接入协议要求以 MofuBot 账号执行的功能为 write")
-	require.Contains(t, own.Keywords, "日记")
+	require.Contains(t, own.Keywords, "动态")
+	require.NotContains(t, own.Keywords, "日记", "日记关键词应归属专属的 publish_own_diary")
+
+	ownDiary := toWire(byName["publish_own_diary"])
+	require.True(t, ownDiary.Own)
+	require.Equal(t, "write", ownDiary.Risk)
+	require.Contains(t, ownDiary.Keywords, "日记")
 	// 卡片说明里提到的功能必须存在，否则模型找不到编号。
 	require.Contains(t, byName, "get_music_songs_search")
 }

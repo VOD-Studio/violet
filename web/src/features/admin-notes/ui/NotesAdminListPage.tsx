@@ -1,4 +1,4 @@
-import { NOTE_TYPE_LABELS, NOTE_TYPES, type NoteType } from "@entities/note/model/types";
+import { NOTE_TYPE_LABELS, type NoteType, PRIMARY_NOTE_TYPES } from "@entities/note/model/types";
 import { useProjects } from "@entities/project/api/queries";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import {
@@ -7,6 +7,7 @@ import {
 	useTogglePitfallResolved,
 } from "@features/admin-notes/api/mutations";
 import {
+	useAdminNotebooks,
 	useAdminNoteCounts,
 	useAdminNotes as useAdminNotesQuery,
 } from "@features/admin-notes/api/queries";
@@ -37,12 +38,15 @@ import {
 import { CircleCheck, CircleDot, Ellipsis, FileText, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { NoteNotebooksPanel } from "./NoteNotebooksPanel";
 import { NoteProgressList } from "./NoteProgressList";
 import { NoteQuickCapture } from "./NoteQuickCapture";
 import { NoteSheet } from "./NoteSheet";
 
-/** 类型筛选：四种手写类型之外，「仓库进展」是只读的自动汇总视图。 */
-type TypeFilter = "all" | NoteType | "progress";
+/** 类型筛选：手写形态之外，提供笔记本管理与只读仓库进展视图。 */
+type TypeFilter = "all" | NoteType | "notebooks" | "progress";
+
+const LEGACY_NOTE_TYPES: readonly NoteType[] = ["unclassified", "idea", "excerpt"];
 
 /** 无标题时用摘要开头兜底，摘要也为空时退回 ID 前缀。 */
 function noteHeading(row: AdminNoteSummary): string {
@@ -50,7 +54,7 @@ function noteHeading(row: AdminNoteSummary): string {
 }
 
 /**
- * 手记管理：上方快记，下方按类型计数的筛选与清单。
+ * 笔记管理：上方快记，下方按形态计数的筛选与清单，以及轻量笔记本管理。
  * 状态回答谁能读，踩坑的已解决／未解决回答问题是否处理，两者分列展示。
  */
 export function NotesAdminListPage() {
@@ -59,23 +63,33 @@ export function NotesAdminListPage() {
 	const [keyword, setKeyword] = useState("");
 	const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
 	const { data: counts } = useAdminNoteCounts();
+	const notebooks = useAdminNotebooks();
 	const projects = useProjects();
 	const projectTitle = (id: string | null) =>
 		id ? (projects.data?.find((project) => project.id === id)?.title ?? "已关联项目") : null;
+	const notebookTitle = (id: string | null | undefined) =>
+		id ? (notebooks.data?.find((book) => book.id === id)?.title ?? "已归入笔记本") : null;
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
 	// 当前行级待删除笔记对象
 	const [deleting, setDeleting] = useState<AdminNoteSummary | null>(null);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 
+	const isSpecialTab = typeFilter === "progress" || typeFilter === "notebooks";
+
 	const { data, isLoading, error, refetch, pagination, setPage } = usePagedQuery(
 		useAdminNotesQuery,
 		{
 			keyword: keyword || undefined,
-			type: typeFilter === "all" || typeFilter === "progress" ? undefined : typeFilter,
+			type: typeFilter === "all" || isSpecialTab ? undefined : typeFilter,
 		},
 		{ initialPageSize: 20 },
 	);
+
+	const visibleLegacyTypes = LEGACY_NOTE_TYPES.filter(
+		(type) => (counts?.[type] ?? 0) > 0 || typeFilter === type,
+	);
+	const visibleTypes: readonly NoteType[] = [...PRIMARY_NOTE_TYPES, ...visibleLegacyTypes];
 
 	const deleteNote = useDeleteNote(deleting?.id ?? "");
 	const toggleResolved = useTogglePitfallResolved();
@@ -92,7 +106,7 @@ export function NotesAdminListPage() {
 		convert.mutate(row.id, {
 			onSuccess: (result) =>
 				toast.success(
-					result.created ? "已转成文章草稿，在「文章」里继续写" : "这条手记早已转成文章",
+					result.created ? "已转成文章草稿，在「文章」里继续写" : "这条笔记早已转成文章",
 				),
 			onError: (err) => toast.error(err.message || "转换失败"),
 		});
@@ -157,11 +171,19 @@ export function NotesAdminListPage() {
 		},
 		{
 			key: "type",
-			header: "类型",
-			width: "128px",
+			header: "形态",
+			width: "136px",
 			cell: (row) => (
 				<div className="flex flex-wrap items-center gap-1">
-					<Badge tone={row.journal.type === "pitfall" ? "warning" : "neutral"}>
+					<Badge
+						tone={
+							row.journal.type === "pitfall"
+								? "warning"
+								: row.journal.type === "topic"
+									? "accent"
+									: "neutral"
+						}
+					>
 						{NOTE_TYPE_LABELS[row.journal.type]}
 					</Badge>
 					{row.journal.type === "pitfall" && row.journal.pitfall ? (
@@ -185,17 +207,29 @@ export function NotesAdminListPage() {
 		},
 		{
 			key: "project",
-			header: "关联",
-			width: "140px",
+			header: "归属",
+			width: "160px",
 			cell: (row) => {
-				const title = projectTitle(row.journal.project_id);
-				return title ? (
-					<span className="block truncate text-sm">{title}</span>
-				) : (
-					<span className="text-sm text-muted-foreground">—</span>
+				const book = notebookTitle(row.journal.notebook_id);
+				const project = projectTitle(row.journal.project_id);
+				if (!book && !project) {
+					return <span className="text-sm text-muted-foreground">—</span>;
+				}
+				return (
+					<div className="min-w-0 space-y-0.5">
+						{book ? <span className="block truncate text-sm">{book}</span> : null}
+						{project ? (
+							<span className="block truncate text-xs text-muted-foreground">
+								{project}
+							</span>
+						) : null}
+					</div>
 				);
 			},
-			exportValue: (row) => projectTitle(row.journal.project_id) ?? "",
+			exportValue: (row) =>
+				[notebookTitle(row.journal.notebook_id), projectTitle(row.journal.project_id)]
+					.filter(Boolean)
+					.join(" / "),
 		},
 		{
 			key: "time",
@@ -288,7 +322,7 @@ export function NotesAdminListPage() {
 			className="h-full min-w-0"
 		>
 			<PageShell
-				title="手记"
+				title="笔记"
 				sticky={
 					<div className="flex flex-wrap items-center gap-3 pt-1">
 						<TabsList aria-label="类型筛选" className="min-w-0 border-b-0">
@@ -296,23 +330,29 @@ export function NotesAdminListPage() {
 								全部
 								{counts ? <TabsCount>{counts.all}</TabsCount> : null}
 							</TabsTrigger>
-							{NOTE_TYPES.map((type) => (
+							{visibleTypes.map((type) => (
 								<TabsTrigger key={type} value={type}>
 									{NOTE_TYPE_LABELS[type]}
 									{counts ? <TabsCount>{counts[type]}</TabsCount> : null}
 								</TabsTrigger>
 							))}
+							<TabsTrigger value="notebooks">
+								笔记本
+								{notebooks.data ? (
+									<TabsCount>{notebooks.data.length}</TabsCount>
+								) : null}
+							</TabsTrigger>
 							<TabsTrigger value="progress" title="仓库活动的自动汇总，只读">
 								仓库进展
 							</TabsTrigger>
 						</TabsList>
-						{typeFilter !== "progress" && (
+						{!isSpecialTab && (
 							<div className="min-w-48 max-w-72 flex-1">
 								<SearchInput
 									controlSize="sm"
-									aria-label="搜索手记"
+									aria-label="搜索笔记"
 									defaultValue={keyword}
-									placeholder="搜索手记"
+									placeholder="搜索笔记"
 									onSearch={(value) => {
 										setKeyword(value.trim());
 										setPage(1);
@@ -323,11 +363,13 @@ export function NotesAdminListPage() {
 					</div>
 				}
 			>
-				{canManage ? (
+				{canManage && !isSpecialTab ? (
 					<NoteQuickCapture todayCount={counts?.today} onOpenFull={openCreate} />
 				) : null}
 				<TabsContent value={typeFilter} className="flex min-h-0 flex-1 flex-col">
-					{typeFilter === "progress" ? (
+					{typeFilter === "notebooks" ? (
+						<NoteNotebooksPanel />
+					) : typeFilter === "progress" ? (
 						<NoteProgressList />
 					) : (
 						<DataTable<AdminNoteSummary>

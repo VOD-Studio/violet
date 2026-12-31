@@ -2,7 +2,7 @@ import { ApiError } from "@shared/api/error";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useCreateTweet } from "../api/mutations";
-import { MAX_TWEET_LENGTH } from "../model/types";
+import { isTweetOverLimit } from "../lib/tweet-weight";
 import type { ExternalTweetPreviewState } from "./useExternalTweetPreview";
 
 interface TweetComposerSubmitOptions {
@@ -52,7 +52,7 @@ export function useTweetComposerSubmit({
 	const canSubmit =
 		!create.isPending &&
 		!uploading &&
-		[...content].length <= MAX_TWEET_LENGTH &&
+		!isTweetOverLimit(content) &&
 		(!externalMode || readyExternal) &&
 		(!!content.trim() || images.length > 0 || !!quoteId || readyExternal);
 

@@ -29,7 +29,7 @@ const COLUMNS = [
 		links: [
 			{ label: "文章", to: "/blog" },
 			{ label: "系列", to: "/blog/series" },
-			{ label: "手记", to: "/journal" },
+			{ label: "手记", to: "/notes" },
 			{ label: "图集", to: "/galleries" },
 		],
 	},

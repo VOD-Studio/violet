@@ -42,6 +42,11 @@ type UnitOfWork interface {
 	Do(ctx context.Context, fn func(Transaction) error) error
 }
 
+// BotAuthorChecker 判断某作者是否为本站自动账号（允许系列作者将本站 Bot 文章编入系列）。
+type BotAuthorChecker interface {
+	IsSiteBot(ctx context.Context, userID shared.ID) (bool, error)
+}
+
 // Service 系列书用例服务。
 type Service struct {
 	repo domain.SeriesRepository
@@ -51,6 +56,7 @@ type Service struct {
 	coverGenerator CoverGenerator
 	coverStore     GeneratedCoverStore
 	mediaRefs      domainupload.ReferenceSyncer
+	botAuthors     BotAuthorChecker
 }
 
 // NewService 构造系列书用例服务。bus 发布 series.* 事件（审计订阅者消费）。
@@ -67,6 +73,12 @@ func (s *Service) WithUnitOfWork(uow UnitOfWork) *Service {
 // WithMediaRefs 注入权威素材引用同步器，维护系列封面与简介中的本地素材引用。
 func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
 	s.mediaRefs = syncer
+	return s
+}
+
+// WithBotAuthorChecker 注入本站自动账号检查器，使系列作者可将本站 Bot 发布的文章挂入系列。
+func (s *Service) WithBotAuthorChecker(checker BotAuthorChecker) *Service {
+	s.botAuthors = checker
 	return s
 }
 
@@ -624,8 +636,20 @@ func (s *Service) AttachChapters(ctx context.Context, seriesID string, in Attach
 	}
 	for _, pid := range postIDs {
 		meta, ok := metaByPost[pid]
-		if !ok || meta.AuthorID != uid {
+		if !ok {
 			return SeriesDetailDTO{}, ErrPostNotAttachable
+		}
+		if meta.AuthorID != uid {
+			isBot := false
+			if s.botAuthors != nil {
+				isBot, err = s.botAuthors.IsSiteBot(ctx, meta.AuthorID)
+				if err != nil {
+					return SeriesDetailDTO{}, err
+				}
+			}
+			if !isBot {
+				return SeriesDetailDTO{}, ErrPostNotAttachable
+			}
 		}
 		if meta.SeriesID != nil && !meta.SeriesID.Equal(sid) {
 			return SeriesDetailDTO{}, ErrPostInOtherSeries

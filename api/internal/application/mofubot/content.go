@@ -37,7 +37,7 @@ type entry struct {
 func (s *Service) Sync(ctx context.Context) error {
 	entries := map[string]entry{}
 	for _, collect := range []func(context.Context, map[string]entry) error{
-		s.collectPosts, s.collectNotes, s.collectTweets, s.collectSeries, s.collectGalleries,
+		s.collectPosts, s.collectNotes, s.collectDiaries, s.collectTweets, s.collectSeries, s.collectGalleries,
 		s.collectProjects, s.collectAnnouncements, s.collectPersona, s.collectFriendLinks, s.collectSite,
 	} {
 		if err := collect(ctx, entries); err != nil {
@@ -242,7 +242,7 @@ func (s *Service) collectNotes(ctx context.Context, out map[string]entry) error 
 		if p := n.Pitfall; p != nil {
 			body = join(body, labeled("现象", p.Symptom), labeled("根因", p.Cause), labeled("修法", p.Remedy), labeled("代码", p.Code))
 		}
-		doc := Document{Type: "note", TypeLabel: "手记", Title: n.Title, Body: body, URL: page("/journal/", n.ID), Tags: n.Tags, UpdatedAt: n.PublishedAt, Metadata: map[string]string{}}
+		doc := Document{Type: "note", TypeLabel: "笔记", Title: n.Title, Body: body, URL: page("/notes/", n.ID), Tags: n.Tags, UpdatedAt: n.PublishedAt, Metadata: map[string]string{}}
 		if doc.Title == "" {
 			doc.Title = truncate(strings.SplitN(body, "\n", 2)[0], 40)
 		}
@@ -250,6 +250,50 @@ func (s *Service) collectNotes(ctx context.Context, out map[string]entry) error 
 			doc.Metadata["项目"] = n.Project.Title
 		}
 		out["note:"+n.ID] = ready(doc)
+	})
+}
+
+func (s *Service) collectDiaries(ctx context.Context, out map[string]entry) error {
+	type diary struct {
+		ID          string    `json:"id"`
+		DiaryDate   string    `json:"diary_date"`
+		Title       string    `json:"title"`
+		ContentMD   string    `json:"content_md"`
+		ContentHTML string    `json:"content_html"`
+		Mood        string    `json:"mood"`
+		Author      struct {
+			DisplayName string `json:"display_name"`
+			Username    string `json:"username"`
+		} `json:"author"`
+		CreatedAt time.Time `json:"created_at"`
+	}
+	return each(ctx, s, "/diaries", nil, 50, func(d diary) {
+		body := strings.TrimSpace(d.ContentMD)
+		if body == "" {
+			body = htmlToText(d.ContentHTML)
+		}
+		title := strings.TrimSpace(d.Title)
+		if title == "" {
+			title = d.DiaryDate + " 日记"
+		}
+		author := d.Author.DisplayName
+		if author == "" {
+			author = d.Author.Username
+		}
+		meta := metadata("日期", d.DiaryDate)
+		if d.Mood != "" {
+			meta["心情"] = d.Mood
+		}
+		out["diary:"+d.ID] = ready(Document{
+			Type:      "diary",
+			TypeLabel: "莫芙日记",
+			Title:     title,
+			Body:      body,
+			URL:       page("/diary/", d.ID),
+			Author:    author,
+			UpdatedAt: d.CreatedAt,
+			Metadata:  meta,
+		})
 	})
 }
 

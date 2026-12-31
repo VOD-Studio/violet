@@ -111,7 +111,7 @@ describe("/admin/tags 标签使用清单", () => {
 		).toBe("/blog?tag=go");
 		expect(
 			screen.getByRole("link", { name: /6 则带「Go」的已发布手记/ }).getAttribute("href"),
-		).toBe("/journal?tag=go");
+		).toBe("/notes?tag=go");
 		expect(
 			screen.getByRole("link", { name: /4 条话题为「Go」的推文/ }).getAttribute("href"),
 		).toBe("/tweets/topics/go");

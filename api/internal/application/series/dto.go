@@ -27,6 +27,8 @@ type SeriesDTO struct {
 // SeriesAdminDTO 后台书列表项（GET /admin/series）。
 type SeriesAdminDTO struct {
 	SeriesDTO
+	// AuthorID 书的归属作者 ID
+	AuthorID string `json:"author_id,omitempty"`
 	// Status draft / published
 	Status string `json:"status"`
 	// TotalChapterCount 全部章节数（含 draft/archived）
@@ -122,6 +124,7 @@ func toSeriesDTO(s *domain.Series) SeriesDTO {
 func toAdminDTO(s *domain.Series) SeriesAdminDTO {
 	return SeriesAdminDTO{
 		SeriesDTO: toSeriesDTO(s),
+		AuthorID:  s.AuthorID().String(),
 		Status:    s.Status(),
 		UpdatedAt: s.UpdatedAt().UTC().Format(time.RFC3339),
 	}

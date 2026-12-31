@@ -1,6 +1,12 @@
 import { noteCommitDay, useNoteDayCommits } from "@entities/note/api/queries";
-import { NOTE_TYPE_LABELS, NOTE_TYPES } from "@entities/note/model/types";
+import {
+	NOTE_TYPE_LABELS,
+	NOTE_TYPES,
+	type NoteType,
+	PRIMARY_NOTE_TYPES,
+} from "@entities/note/model/types";
 import { useProjects } from "@entities/project/api/queries";
+import { useAdminNotebooks } from "@features/admin-notes/api/queries";
 import { NOTE_FORM_DEFAULTS, type NoteJournalForm } from "@features/admin-notes/model/schema";
 import {
 	Checkbox,
@@ -15,7 +21,7 @@ import {
 } from "@violet/ui";
 import { useId } from "react";
 
-const NO_PROJECT = "none";
+const NONE_OPTION = "none";
 const PITFALL_TEXT_FIELDS = [
 	{ name: "symptom", label: "现象" },
 	{ name: "cause", label: "根因" },
@@ -23,17 +29,18 @@ const PITFALL_TEXT_FIELDS = [
 	{ name: "code", label: "代码" },
 ] as const;
 
-/** 手记属性由宿主表单持有；切离踩坑类型时清除踩坑输入。 */
+/** 笔记属性由宿主表单持有；切离踩坑类型时清除踩坑输入。 */
 export interface NoteJournalFieldsProps {
 	value: NoteJournalForm;
 	onChange: (value: NoteJournalForm) => void;
-	/** 已发布手记的发布时刻；草稿与新手记为空，按今天关联提交。 */
+	/** 已发布笔记的发布时刻；草稿与新笔记为空，按今天关联提交。 */
 	publishedAt?: string | null;
 }
 
-/** 快速笔记与全屏工作台共用的手记属性字段。 */
+/** 快速笔记与全屏工作台共用的笔记形态、笔记本、项目与踩坑字段。 */
 export function NoteJournalFields({ value, onChange, publishedAt }: NoteJournalFieldsProps) {
 	const projects = useProjects();
+	const notebooks = useAdminNotebooks();
 	const commitDay = noteCommitDay(publishedAt ?? new Date());
 	const linked = useNoteDayCommits(value.project_id, commitDay);
 	const resolvedId = useId();
@@ -42,10 +49,20 @@ export function NoteJournalFields({ value, onChange, publishedAt }: NoteJournalF
 		!projects.data?.some((project) => project.id === value.project_id)
 			? value.project_id
 			: null;
+	const unavailableNotebook =
+		value.notebook_id !== null && !notebooks.data?.some((book) => book.id === value.notebook_id)
+			? value.notebook_id
+			: null;
+
+	const visibleTypes: NoteType[] = (PRIMARY_NOTE_TYPES as readonly NoteType[]).includes(
+		value.type,
+	)
+		? [...PRIMARY_NOTE_TYPES]
+		: [...PRIMARY_NOTE_TYPES, value.type];
 
 	return (
 		<div>
-			<Field label="类型" orientation="horizontal">
+			<Field label="形态" orientation="horizontal">
 				<Select
 					value={value.type}
 					onValueChange={(next) => {
@@ -58,9 +75,43 @@ export function NoteJournalFields({ value, onChange, publishedAt }: NoteJournalF
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
-						{NOTE_TYPES.map((type) => (
+						{visibleTypes.map((type) => (
 							<SelectItem key={type} value={type}>
 								{NOTE_TYPE_LABELS[type]}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</Field>
+			<Field
+				label="笔记本"
+				optional
+				orientation="horizontal"
+				checking={notebooks.isLoading ? "正在加载笔记本…" : undefined}
+				hint={notebooks.isError ? "笔记本列表加载失败" : undefined}
+			>
+				<Select
+					value={value.notebook_id ?? NONE_OPTION}
+					onValueChange={(notebookId) =>
+						onChange({
+							...value,
+							notebook_id: notebookId === NONE_OPTION ? null : notebookId,
+						})
+					}
+				>
+					<SelectTrigger className="w-full">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value={NONE_OPTION}>不归入笔记本</SelectItem>
+						{unavailableNotebook ? (
+							<SelectItem value={unavailableNotebook} disabled>
+								已选笔记本
+							</SelectItem>
+						) : null}
+						{notebooks.data?.map((book) => (
+							<SelectItem key={book.id} value={book.id}>
+								{book.title}
 							</SelectItem>
 						))}
 					</SelectContent>
@@ -78,11 +129,11 @@ export function NoteJournalFields({ value, onChange, publishedAt }: NoteJournalF
 				}
 			>
 				<Select
-					value={value.project_id ?? NO_PROJECT}
+					value={value.project_id ?? NONE_OPTION}
 					onValueChange={(projectId) =>
 						onChange({
 							...value,
-							project_id: projectId === NO_PROJECT ? null : projectId,
+							project_id: projectId === NONE_OPTION ? null : projectId,
 						})
 					}
 				>
@@ -90,7 +141,7 @@ export function NoteJournalFields({ value, onChange, publishedAt }: NoteJournalF
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem value={NO_PROJECT}>不关联项目</SelectItem>
+						<SelectItem value={NONE_OPTION}>不关联项目</SelectItem>
 						{unavailableProject ? (
 							<SelectItem value={unavailableProject} disabled>
 								已关联项目
@@ -142,7 +193,7 @@ export function NoteJournalFields({ value, onChange, publishedAt }: NoteJournalF
 
 /**
  * 关联项目下方的说明：公开页会附上该项目当天的提交，只按项目与日期并排展示，
- * 不表示这些提交属于这条手记。
+ * 不表示这些提交属于这条笔记。
  */
 export function linkedCommitsHint(
 	projectId: string | null,
