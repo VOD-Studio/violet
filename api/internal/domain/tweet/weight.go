@@ -76,26 +76,74 @@ func weightedPlainText(text string) int {
 	runes := []rune(text)
 	total := 0
 	prevEmoji := false
+	prevKeycapBase := false
+	usedVS := false
+	usedSkinTone := false
+	usedKeycap := false
+	inTagSeq := false
+	tagCount := 0
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
-		// 变体选择符、肤色修饰、键帽组合、标签序列与前一个 Emoji 合并，不重复计重。
-		if isEmojiModifier(r) {
+		// 变体选择符（FE0E/FE0F）仅在依附 Emoji 或键帽基字符且尚未出现时免计权重。
+		if (r == 0xFE0E || r == 0xFE0F) && (prevEmoji || prevKeycapBase) && !usedVS {
+			usedVS = true
 			continue
+		}
+		// 肤色修饰符（1F3FB..1F3FF）仅在依附 Emoji 且尚未修饰时免计权重。
+		if r >= 0x1F3FB && r <= 0x1F3FF && prevEmoji && !usedSkinTone {
+			usedSkinTone = true
+			continue
+		}
+		// 键帽组合符（20E3）仅在依附 0-9/#/ * 且尚未组合时免计权重。
+		if r == 0x20E3 && prevKeycapBase && !usedKeycap {
+			usedKeycap = true
+			prevEmoji = true
+			continue
+		}
+		// 旗帜标签序列（E0020..E007F）仅在黑旗 🏴 后合法，且最多 32 个标签字符。
+		if r >= 0xE0020 && r <= 0xE007F && inTagSeq {
+			if r == 0xE007F {
+				inTagSeq = false
+				continue
+			}
+			if tagCount < 32 {
+				tagCount++
+				continue
+			}
+			inTagSeq = false
 		}
 		// 仅当 ZWJ 连接两个 Emoji 组成复合序列时合并，防止普通文本插入 U+200D 绕过权重上限。
 		if r == 0x200D && prevEmoji && i+1 < len(runes) && isEmojiComponent(runes[i+1]) {
 			i++
+			prevKeycapBase = false
+			usedVS = false
+			usedSkinTone = false
+			usedKeycap = false
+			inTagSeq = runes[i] == 0x1F3F4
+			tagCount = 0
 			continue
 		}
 		// 国旗由两个区域指示符组成，合并为单个 Emoji（计 2）。
 		if isRegionalIndicator(r) && i+1 < len(runes) && isRegionalIndicator(runes[i+1]) {
 			total += EmojiWeightedLength
 			prevEmoji = true
+			prevKeycapBase = false
+			usedVS = false
+			usedSkinTone = false
+			usedKeycap = false
+			inTagSeq = false
+			tagCount = 0
 			i++
 			continue
 		}
 		total += runeWeight(r)
 		prevEmoji = isEmojiComponent(r)
+		prevKeycapBase = isKeycapBase(r)
+		usedVS = false
+		usedSkinTone = false
+		usedKeycap = false
+		inTagSeq = r == 0x1F3F4
+		tagCount = 0
 	}
 	return total
 }
@@ -116,18 +164,19 @@ func runeWeight(r rune) int {
 	}
 }
 
-func isEmojiModifier(r rune) bool {
-	return r == 0xFE0E || r == 0xFE0F || r == 0x20E3 ||
-		(r >= 0x1F3FB && r <= 0x1F3FF) ||
-		(r >= 0xE0020 && r <= 0xE007F)
-}
-
 func isRegionalIndicator(r rune) bool {
 	return r >= 0x1F1E6 && r <= 0x1F1FF
 }
 
-// isEmojiComponent 判断码点是否属于 Emoji / 象形符号区间（排除拉丁字母、数字与汉字）。
+func isKeycapBase(r rune) bool {
+	return (r >= '0' && r <= '9') || r == '#' || r == '*'
+}
+
+// isEmojiComponent 判断码点是否属于 Emoji / 象形符号区间（排除肤色修饰符、拉丁字母与汉字）。
 func isEmojiComponent(r rune) bool {
+	if r >= 0x1F3FB && r <= 0x1F3FF {
+		return false
+	}
 	switch {
 	case r >= 0x1F000 && r <= 0x1FAFF:
 		return true
