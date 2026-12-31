@@ -174,6 +174,8 @@ export function MessageMenu({
 	const [layout, setLayout] = useState<Layout | null>(null);
 	const reducedMotion = useReducedMotion();
 	const present = useIsPresent();
+	/** 表情面板和举报原因不带回应托盘；收起中的托盘还在页面上，不能再给它留位置。 */
+	const withTray = !picking && !reporting;
 
 	const update = useCallback(() => {
 		const article = articleRef.current;
@@ -193,31 +195,49 @@ export function MessageMenu({
 				message: rect,
 				area,
 				menu: size(menu),
-				tray: trayRef.current && size(trayRef.current),
+				tray: withTray && trayRef.current ? size(trayRef.current) : null,
 				mine,
 			}),
 		});
-	}, [articleRef, mine]);
+	}, [articleRef, mine, withTray]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 换成表情面板或举报原因后量的是另一个元素
 	useLayoutEffect(() => {
 		update();
-		const menu = menuRef.current;
-		const list = articleRef.current?.closest('[data-testid="chat-message-list"]');
-		// 新消息会把列表往上推，窗口也可能变；菜单跟着消息走
-		list?.addEventListener("scroll", update, { passive: true });
-		if (typeof ResizeObserver === "undefined" || !menu) {
-			return () => list?.removeEventListener("scroll", update);
-		}
+		if (typeof ResizeObserver === "undefined") return;
 		const observer = new ResizeObserver(update);
-		for (const element of [layerRef.current, trayRef.current, menu]) {
+		for (const element of [
+			layerRef.current,
+			menuRef.current,
+			withTray ? trayRef.current : null,
+		]) {
 			if (element) observer.observe(element);
 		}
-		return () => {
-			list?.removeEventListener("scroll", update);
-			observer.disconnect();
+		return () => observer.disconnect();
+	}, [update, picking, reporting]);
+
+	// 消息可能正被弹簧带着走，也可能边生成边变长；位移不触发任何事件，只能逐帧看
+	useEffect(() => {
+		const article = articleRef.current;
+		if (!article || !present) return;
+		let frame = 0;
+		let seen = "";
+		const follow = () => {
+			const body = article.querySelector("[data-chat-message-body]") ?? article;
+			const { x, y, width, height } = body.getBoundingClientRect();
+			const now = `${x} ${y} ${width} ${height}`;
+			if (seen && now !== seen) update();
+			seen = now;
+			frame = requestAnimationFrame(follow);
 		};
-	}, [update, articleRef, picking, reporting]);
+		frame = requestAnimationFrame(follow);
+		return () => cancelAnimationFrame(frame);
+	}, [articleRef, update, present]);
+
+	const hold = actions?.hold;
+	useLayoutEffect(() => {
+		if (present && articleRef.current) return hold?.(articleRef.current);
+	}, [articleRef, hold, present]);
 
 	// 量好位置之前是隐藏的，隐藏元素接不住焦点
 	const placed = layout !== null;

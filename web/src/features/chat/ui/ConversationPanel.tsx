@@ -233,7 +233,8 @@ export function ConversationPanel({
 		messages,
 		scroll.unreadDividerAfterID,
 	]);
-	const { messageRefs, highlightedID, jumpTo, scrollToBottom, animateInIds } = scroll;
+	const { messageRefs, highlightedID, jumpTo, scrollToBottom, animateInIds, holdMessage } =
+		scroll;
 
 	const currentMember = useMemo(
 		() => members.find((member) => member.user.id === currentUserID),
@@ -387,6 +388,7 @@ export function ConversationPanel({
 						),
 			canStopAny: canManageMessages && conversation.kind !== "direct",
 			openWork: (message, at) => setWork({ messageID: message.id, at }),
+			hold: holdMessage,
 		}),
 		[
 			saved,
@@ -399,6 +401,7 @@ export function ConversationPanel({
 			reportable,
 			report,
 			keepers,
+			holdMessage,
 		],
 	);
 	const appendDraft = useAppendDraft(conversation.id);

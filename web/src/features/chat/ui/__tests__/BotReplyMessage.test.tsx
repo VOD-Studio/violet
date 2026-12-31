@@ -471,6 +471,7 @@ function mineView(message: ChatMessage, answers: ReadonlyMap<string, string> = n
 		answer: vi.fn(),
 		canStopAny: false,
 		openWork: vi.fn(),
+		hold: () => () => {},
 	} satisfies MessageActions;
 	const ui = (viewerID: string) => (
 		<MessageActionsProvider value={actions}>
