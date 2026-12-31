@@ -212,10 +212,6 @@ func (r *Rooms) listOwnSeries(ctx context.Context, bot *domainchat.Bot) Result {
 	if r.Series == nil {
 		return failure("unavailable", "网站未启用系列书能力")
 	}
-	items, _, err := r.Series.ListAdmin(ctx, 1, 100)
-	if err != nil {
-		return publishFailure(err)
-	}
 	botID := bot.UserID().String()
 	type ownSeriesItem struct {
 		ID           string `json:"id"`
@@ -226,20 +222,38 @@ func (r *Rooms) listOwnSeries(ctx context.Context, bot *domainchat.Bot) Result {
 		ChapterCount int64  `json:"chapter_count"`
 		URL          string `json:"url"`
 	}
+	const (
+		pageSize = 100
+		maxPages = 100
+	)
 	owned := make([]ownSeriesItem, 0)
-	for _, item := range items {
-		if item.AuthorID != botID {
-			continue
+	seen := 0
+	for page := 1; page <= maxPages; page++ {
+		items, total, err := r.Series.ListAdmin(ctx, page, pageSize)
+		if err != nil {
+			return publishFailure(err)
 		}
-		owned = append(owned, ownSeriesItem{
-			ID:           item.ID,
-			Slug:         item.Slug,
-			Title:        item.Title,
-			Description:  item.Description,
-			Status:       item.Status,
-			ChapterCount: item.TotalChapterCount,
-			URL:          "/blog/series/" + item.Slug,
-		})
+		if len(items) == 0 {
+			break
+		}
+		for _, item := range items {
+			if item.AuthorID != botID {
+				continue
+			}
+			owned = append(owned, ownSeriesItem{
+				ID:           item.ID,
+				Slug:         item.Slug,
+				Title:        item.Title,
+				Description:  item.Description,
+				Status:       item.Status,
+				ChapterCount: item.TotalChapterCount,
+				URL:          "/blog/series/" + item.Slug,
+			})
+		}
+		seen += len(items)
+		if int64(seen) >= total || len(items) < pageSize {
+			break
+		}
 	}
 	content, _ := json.Marshal(map[string]any{"series": owned})
 	return Result{Status: "ok", Content: content}

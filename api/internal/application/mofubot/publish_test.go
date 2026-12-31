@@ -96,6 +96,8 @@ type fakeRoomSeries struct {
 	items     map[string]appseries.SeriesAdminDTO
 	attached  map[string][]string
 	attachErr error
+	pages     [][]appseries.SeriesAdminDTO
+	total     int64
 }
 
 func newFakeRoomSeries() *fakeRoomSeries {
@@ -105,7 +107,13 @@ func newFakeRoomSeries() *fakeRoomSeries {
 	}
 }
 
-func (f *fakeRoomSeries) ListAdmin(_ context.Context, _, _ int) ([]appseries.SeriesAdminDTO, int64, error) {
+func (f *fakeRoomSeries) ListAdmin(_ context.Context, page, _ int) ([]appseries.SeriesAdminDTO, int64, error) {
+	if len(f.pages) > 0 {
+		if page < 1 || page > len(f.pages) {
+			return nil, f.total, nil
+		}
+		return f.pages[page-1], f.total, nil
+	}
 	out := make([]appseries.SeriesAdminDTO, 0, len(f.items))
 	for _, it := range f.items {
 		out = append(out, it)
@@ -213,6 +221,26 @@ func TestOwnSeriesLifecycle(t *testing.T) {
 	var bizBody map[string]string
 	require.NoError(t, json.Unmarshal(bizWarn.Content, &bizBody))
 	assert.Equal(t, "文章已发布，但挂入系列失败：系列不存在", bizBody["series_warning"])
+
+	// 超过 100 个全站系列时，仍能翻页找到排在第二页的 MofuBot 自有系列
+	page1 := make([]appseries.SeriesAdminDTO, 100)
+	for i := range page1 {
+		page1[i] = appseries.SeriesAdminDTO{
+			SeriesDTO: appseries.SeriesDTO{ID: "other-" + uuid.NewString(), Slug: "other", Title: "他人系列"},
+			AuthorID:  "other-user",
+			Status:    "published",
+		}
+	}
+	botSeriesOnPage2 := appseries.SeriesAdminDTO{
+		SeriesDTO: appseries.SeriesDTO{ID: "bot-page-2", Slug: "bot-page-2", Title: "第二页系列"},
+		AuthorID:  fakeSeries.items[seriesID].AuthorID,
+		Status:    "published",
+	}
+	fakeSeries.pages = [][]appseries.SeriesAdminDTO{page1, {botSeriesOnPage2}}
+	fakeSeries.total = 101
+	paged := call(ListSeries, map[string]any{})
+	require.Equal(t, "ok", paged.Status)
+	assert.Contains(t, string(paged.Content), "bot-page-2")
 }
 
 type fakeRoomDiaries struct {
