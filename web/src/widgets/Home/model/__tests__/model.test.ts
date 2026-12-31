@@ -19,7 +19,7 @@ describe("pickHeroPosts", () => {
 			post("精选二", { is_featured: true, cover_image: "/c.png" }),
 			post("旧"),
 		];
-		expect(pickHeroPosts(posts).map(({ id }) => id)).toEqual([
+		expect(pickHeroPosts(posts, []).map(({ id }) => id)).toEqual([
 			"精选一",
 			"精选二",
 			"封面一",
@@ -28,11 +28,21 @@ describe("pickHeroPosts", () => {
 		]);
 	});
 
+	it("最近几篇里没有的精选排在最近的精选后面，不重复", () => {
+		const recent = [post("新"), post("精选新", { is_featured: true })];
+		const featured = [post("精选旧", { is_featured: true }), recent[1]];
+		expect(pickHeroPosts(recent, featured).map(({ id }) => id)).toEqual([
+			"精选新",
+			"精选旧",
+			"新",
+		]);
+	});
+
 	it("最多放固定的篇数，不够时有几篇放几篇", () => {
 		const many = Array.from({ length: 12 }, (_, index) => post(`${index}`));
-		expect(pickHeroPosts(many)).toHaveLength(HERO_COUNT);
-		expect(pickHeroPosts(many.slice(0, 2))).toHaveLength(2);
-		expect(pickHeroPosts([])).toEqual([]);
+		expect(pickHeroPosts(many, [])).toHaveLength(HERO_COUNT);
+		expect(pickHeroPosts(many.slice(0, 2), [])).toHaveLength(2);
+		expect(pickHeroPosts([], [])).toEqual([]);
 	});
 });
 

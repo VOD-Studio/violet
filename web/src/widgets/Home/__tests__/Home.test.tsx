@@ -55,11 +55,11 @@ const page = (data: unknown[], total = data.length) => ({
 	pagination: { page: 1, limit: 12, total, total_pages: 1 },
 });
 
-let answers: Record<string, () => unknown>;
-const answer = async (path: string) => {
+let answers: Record<string, (params?: Record<string, unknown>) => unknown>;
+const answer = async (path: string, config?: { params?: Record<string, unknown> }) => {
 	const found = answers[path];
 	if (!found) throw new Error(`没有准备 ${path} 的数据`);
-	return found();
+	return found(config?.params);
 };
 
 async function renderHome() {
@@ -113,6 +113,25 @@ describe("Home", () => {
 		const recent = screen.getByRole("region", { name: "最近写的" });
 		await waitFor(() => expect(within(recent).getAllByRole("listitem")).toHaveLength(7));
 		expect(within(recent).getByRole("link", { name: "全部 46 篇" })).toBeTruthy();
+	});
+
+	it("最近写的按发布时间取，置顶的旧文章只进首屏", async () => {
+		const pinned = {
+			...posts[0],
+			id: "old",
+			slug: "old",
+			title: "置顶的旧文",
+			is_featured: true,
+		};
+		answers["/posts"] = (params) =>
+			params?.sort === "latest"
+				? page(posts.map((post) => ({ ...post, is_featured: false })))
+				: page([pinned, ...posts]);
+		await renderHome();
+		expect(await screen.findByRole("heading", { level: 1, name: "置顶的旧文" })).toBeTruthy();
+		const recent = screen.getByRole("region", { name: "最近写的" });
+		expect(within(recent).getAllByRole("listitem")[0].textContent).toContain("文章 0");
+		expect(within(recent).queryByText("置顶的旧文")).toBeNull();
 	});
 
 	it("系列按篇目顺序列前几篇，从第一篇开始读", async () => {

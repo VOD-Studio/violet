@@ -3,8 +3,10 @@ import type { Post } from "@entities/post/model/types";
 /** 首屏立在水边的封面数。 */
 export const HERO_COUNT = 5;
 
-/** 首屏放哪几篇：精选的在前，其次是有封面的，再按发布时间补足。`posts` 从新到旧。 */
-export function pickHeroPosts(posts: readonly Post[]): Post[] {
+/** 首屏放哪几篇：精选的在前，其次是有封面的，再按发布时间补足。`recent` 从新到旧。 */
+export function pickHeroPosts(recent: readonly Post[], featured: readonly Post[]): Post[] {
+	const recentIds = new Set(recent.map((post) => post.id));
+	const posts = [...recent, ...featured.filter((post) => !recentIds.has(post.id))];
 	const rank = (post: Post) => (post.is_featured ? 0 : post.cover_image ? 1 : 2);
 	return posts
 		.map((post, index) => ({ post, index }))

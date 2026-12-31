@@ -26,7 +26,7 @@ export function Home() {
 	return (
 		<main>
 			{posts.data?.data.length ? (
-				<Hero posts={pickHeroPosts(posts.data.data)} />
+				<Hero posts={pickHeroPosts(posts.data.data, posts.data.featured)} />
 			) : (
 				<HeroPlaceholder posts={posts} />
 			)}
