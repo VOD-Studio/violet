@@ -192,7 +192,13 @@ func (r *Rooms) publishPost(ctx context.Context, bot *domainchat.Bot, in apppost
 			PostIDs: []string{post.ID},
 		})
 		if err != nil {
-			out["series_warning"] = "文章已发布，但挂入系列失败：" + err.Error()
+			var rejected *shared.DomainError
+			if errors.As(err, &rejected) && rejected.Code != shared.CodeInternal {
+				out["series_warning"] = "文章已发布，但挂入系列失败：" + rejected.Message
+			} else {
+				log.Warn().Err(err).Str("post_id", post.ID).Str("series_id", seriesID).Msg("MofuBot 发布文章后挂入系列失败")
+				out["series_warning"] = "文章已发布，但挂入系列时网站出错"
+			}
 		} else {
 			out["series_id"] = detail.ID
 			out["series_url"] = "/blog/series/" + detail.Slug

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -92,8 +93,9 @@ func TestRoomsMarkAdmins(t *testing.T) {
 }
 
 type fakeRoomSeries struct {
-	items    map[string]appseries.SeriesAdminDTO
-	attached map[string][]string
+	items     map[string]appseries.SeriesAdminDTO
+	attached  map[string][]string
+	attachErr error
 }
 
 func newFakeRoomSeries() *fakeRoomSeries {
@@ -143,6 +145,9 @@ func (f *fakeRoomSeries) Update(_ context.Context, id string, in appseries.Updat
 }
 
 func (f *fakeRoomSeries) AttachChapters(_ context.Context, seriesID string, in appseries.AttachInput) (appseries.SeriesDetailDTO, error) {
+	if f.attachErr != nil {
+		return appseries.SeriesDetailDTO{}, f.attachErr
+	}
 	dto := f.items[seriesID]
 	f.attached[seriesID] = append(f.attached[seriesID], in.PostIDs...)
 	dto.TotalChapterCount = int64(len(f.attached[seriesID]))
@@ -191,6 +196,23 @@ func TestOwnSeriesLifecycle(t *testing.T) {
 	attached := call(AttachSeriesChapter, map[string]any{"series_id": seriesID, "post_ids": []string{"p2"}})
 	require.Equal(t, "ok", attached.Status)
 	assert.Equal(t, []string{"p1", "p2"}, fakeSeries.attached[seriesID])
+
+	// 挂入系列遇到内部错误时，不向 MofuBot 泄露底层数据库详情
+	fakeSeries.attachErr = shared.Internal("挂入章节失败", errors.New("pq: relation series_posts does not exist"))
+	internalWarn := call(PublishPost, map[string]any{"title": "第二章", "content": "正文", "series_id": seriesID})
+	require.Equal(t, "ok", internalWarn.Status)
+	var internalBody map[string]string
+	require.NoError(t, json.Unmarshal(internalWarn.Content, &internalBody))
+	assert.Equal(t, "文章已发布，但挂入系列时网站出错", internalBody["series_warning"])
+	assert.NotContains(t, internalBody["series_warning"], "pq:")
+
+	// 业务拒绝错误只透出业务消息
+	fakeSeries.attachErr = shared.NotFound("系列")
+	bizWarn := call(PublishPost, map[string]any{"title": "第三章", "content": "正文", "series_id": seriesID})
+	require.Equal(t, "ok", bizWarn.Status)
+	var bizBody map[string]string
+	require.NoError(t, json.Unmarshal(bizWarn.Content, &bizBody))
+	assert.Equal(t, "文章已发布，但挂入系列失败：系列不存在", bizBody["series_warning"])
 }
 
 type fakeRoomDiaries struct {
