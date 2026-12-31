@@ -1,0 +1,36 @@
+.lake {
+	position: fixed;
+	inset: 0 0 auto;
+	z-index: -10;
+	overflow: hidden;
+	/* 手机收起地址栏时高度不变，湖面不会跳 */
+	height: 100lvh;
+	background: linear-gradient(var(--lake), var(--lake-far));
+	pointer-events: none;
+}
+
+.lake[data-flat] {
+	background:
+		url("../../../styles/bg-lake-light.svg") 0 100% repeat,
+		linear-gradient(var(--lake), var(--lake-far));
+}
+
+/* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules 的全局类引用，非标准伪类 */
+:global(.dark) .lake[data-flat] {
+	background:
+		url("../../../styles/bg-lake-dark.svg") 0 100% repeat,
+		linear-gradient(var(--lake), var(--lake-far));
+}
+
+.glow {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	opacity: 0;
+	background: linear-gradient(
+		transparent,
+		var(--lake-glow-high) 34%,
+		var(--lake-glow) 58%,
+		var(--lake-glow-low)
+	);
+}

@@ -135,6 +135,8 @@ func TestPostPublicBrowseHTTP(t *testing.T) {
 		{query: "?source=all&limit=1&page=2", want: "repost-go", total: 4},
 		{query: "?source=original&tag=go&limit=1&page=2", want: "original-empty", total: 2},
 		{query: "?source=repost&tag=go", want: "repost-go", total: 1},
+		{query: "?sort=latest&limit=1", want: "repost-go", total: 4},
+		{query: "?sort=latest&limit=1&page=3", want: "original-null", total: 4},
 	} {
 		w := httptest.NewRecorder()
 		h.ListPublished(w, httptest.NewRequest(http.MethodGet, "/posts"+tc.query, nil))
@@ -163,6 +165,10 @@ func TestPostPublicBrowseHTTP(t *testing.T) {
 			assert.Equal(t, "https://example.com/source", *body.Data[0].CanonicalURL)
 		}
 	}
+	rejected := httptest.NewRecorder()
+	h.ListPublished(rejected, httptest.NewRequest(http.MethodGet, "/posts?sort=views", nil))
+	assert.Equal(t, http.StatusBadRequest, rejected.Code)
+
 	w := httptest.NewRecorder()
 	h.FilterTags(w, httptest.NewRequest(http.MethodGet, "/posts/filters/tags?source=repost&tag=hidden", nil))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())

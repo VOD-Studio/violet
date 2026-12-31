@@ -69,6 +69,9 @@ func (r *PublicationRepository) FindPage(ctx context.Context, query domainpublic
 	if query.To != nil {
 		db = db.Where("published_at < ?", *query.To)
 	}
+	if query.Kind != "" {
+		db = db.Where("kind = ?", query.Kind)
+	}
 	if query.FeaturedOnly {
 		db = db.Where("kind = ? AND featured = true", domainpublication.KindArticle)
 	}

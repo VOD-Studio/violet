@@ -24,9 +24,10 @@ export const useNotifications = (page = 1, limit = PAGE_SIZE) =>
 		queryFn: () => fetchNotifications(page, limit),
 	});
 
-/** useUnreadCount - 未读计数 hook */
-export const useUnreadCount = () =>
+/** useUnreadCount - 未读计数 hook，游客传 `enabled` 为 false。 */
+export const useUnreadCount = (enabled = true) =>
 	useQuery({
+		enabled,
 		queryKey: notificationKeys.unreadCount,
 		queryFn: () => fetchUnreadCount(),
 		refetchInterval: 60_000,

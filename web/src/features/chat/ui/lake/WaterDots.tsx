@@ -1,7 +1,7 @@
 import { prefersReducedMotion } from "@shared/lib/spring";
+import { type Drop, dropPath, linkPath } from "@shared/lib/water/water-path";
 import { cn } from "cn";
 import { useLayoutEffect, useRef } from "react";
-import { type Drop, dropPath, linkPath } from "./bubble-path";
 
 /** 三滴水不需要跟满帧率，毫秒。 */
 const FRAME = 33;

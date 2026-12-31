@@ -1,0 +1,136 @@
+.galleries {
+	--selected: var(--lake-float);
+
+	padding-bottom: 110px;
+}
+
+.bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	max-width: 1200px;
+	margin: 0 auto 24px;
+}
+
+.heading {
+	font-weight: 700;
+	font-size: 30px;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+}
+
+.strip {
+	display: flex;
+	align-items: center;
+	gap: 24px;
+	overflow: auto hidden;
+	padding: 16px max(24px, calc(50% - 600px)) 26px;
+	cursor: grab;
+	scrollbar-width: none;
+	user-select: none;
+}
+
+.strip::-webkit-scrollbar {
+	display: none;
+}
+
+.strip[data-dragging] {
+	cursor: grabbing;
+}
+
+.photo {
+	--tall: calc(380px * var(--height));
+
+	flex: none;
+	width: min(calc(var(--tall) * var(--aspect)), 100vw - 60px);
+	height: var(--tall);
+	border-radius: 24px;
+}
+
+.link {
+	position: relative;
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+}
+
+.link:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 4px;
+}
+
+.link img {
+	width: 100%;
+	height: 100%;
+	background: var(--lake-soft-strong);
+	border-radius: inherit;
+	object-fit: cover;
+}
+
+.label {
+	position: absolute;
+	bottom: 12px;
+	left: 12px;
+	max-width: calc(100% - 24px);
+	padding: 5px 14px;
+	overflow: hidden;
+	background: var(--lake-bubble);
+	border-radius: 16px;
+	font-weight: 500;
+	font-size: 14px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* 停下来看时不晃 */
+@media (prefers-reduced-motion: no-preference) {
+	.link {
+		animation: bob 7s ease-in-out var(--delay) infinite alternate;
+	}
+
+	.link:focus-visible {
+		animation-play-state: paused;
+	}
+}
+
+@keyframes bob {
+	from {
+		transform: translateY(-5px) rotate(-0.35deg);
+	}
+
+	to {
+		transform: translateY(5px) rotate(0.35deg);
+	}
+}
+
+@media (max-width: 1260px) {
+	.bar {
+		margin: 0 28px 24px;
+	}
+}
+
+@media (max-width: 899px) {
+	.galleries {
+		padding-bottom: 70px;
+	}
+
+	.bar {
+		margin: 0 20px 10px;
+	}
+
+	.heading {
+		font-size: 24px;
+	}
+
+	.strip {
+		gap: 14px;
+		padding-right: 20px;
+		padding-left: 20px;
+	}
+
+	.photo {
+		--tall: calc(230px * var(--height));
+
+		border-radius: 20px;
+	}
+}

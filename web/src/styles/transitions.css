@@ -4,10 +4,11 @@
  * 动画作用于 root（视口尺寸快照），而非整页命名元素，快照始终是视口大小，
  * 长文章页面也不会因此卡顿。Header、顶部公告条与固定背景点缀单独命名并保持静止，不参与页面动画。
  *
- * 三种 VT type：
+ * 四种 VT type：
  * - fade   默认页面转场：旧页快速淡出、新页稍后淡入；
  * - morph  共享元素转场：来源与目标页的 .vt-shared 元素变形；
- * - appearance  明暗切换：由 appearance-transition 触发圆形扩散。
+ * - appearance  明暗切换：由 appearance-transition 触发圆形扩散；
+ * - appearance-fade  明暗切换：带水面的页面整张淡过去，水面在新画面里自己把天色走完。
  *
  * 页面转场只用透明度与共享元素变形，不使用位移与缩放：普通页面切换没有明确的空间来源，
  * 方向性运动只留给有真实空间对应关系的共享元素。新页面默认就有 fade，不需要在这里登记。
@@ -56,6 +57,16 @@
 				var(--appearance-ripple-y, 50%)
 		);
 	}
+}
+
+/* 旧画面盖在上面淡出，新画面从一开始就是实时的。 */
+:active-view-transition-type(appearance-fade)::view-transition-old(root) {
+	z-index: 2;
+	animation: vt-fade-out 620ms cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+:active-view-transition-type(appearance-fade)::view-transition-new(root) {
+	z-index: 1;
+	animation: none;
 }
 
 /* Header、移动端灵动岛、顶部公告条与固定背景点缀保持静止，不跟随内容滑动。Header 内部导航滑块仍需

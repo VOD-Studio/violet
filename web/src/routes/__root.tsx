@@ -159,6 +159,7 @@ function RootComponent() {
 		pathname === "/resume/" ||
 		/^\/users\/[^/]+\/resume\/?$/.test(pathname);
 	const isResumeEditorRoute = pathname.startsWith("/resumes/") && pathname !== "/resumes/";
+	const isHomeRoute = pathname === "/";
 	const isAuthEntryRoute =
 		pathname === "/login" || pathname === "/register" || pathname === "/forgot-password";
 	const showBackdrop = !isSettingsRoute && !isFullscreenRoute && !isResumeWorkspaceRoute;
@@ -177,6 +178,13 @@ function RootComponent() {
 			) : isAdminRoute ? (
 				// 后台路由：完全独立的布局，不包含前台 Header/Footer
 				<Outlet />
+			) : isHomeRoute ? (
+				// 首页自己带着湖面、顶栏和页脚，公告和播放器跟着换成湖面配色
+				<div className="site-lake relative isolate min-h-dvh bg-background">
+					<AnnouncementBar className="top-18.5 max-[899px]:top-16.5" />
+					<Outlet />
+					<SiteMusicPlayer />
+				</div>
 			) : isAuthEntryRoute ? (
 				<main className="flex min-h-dvh flex-col">
 					<Outlet />

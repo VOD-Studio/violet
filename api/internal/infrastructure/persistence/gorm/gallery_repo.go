@@ -216,6 +216,21 @@ func (r *GalleryRepository) FindPublishedPage(ctx context.Context, cursor *domai
 	return r.reconstructPublishedList(ctx, roots)
 }
 
+func (r *GalleryRepository) SearchPublished(ctx context.Context, keyword string, limit int) ([]domaingallery.PublishedGallery, error) {
+	revisions := matchKeyword(
+		r.db.WithContext(ctx).Table("gallery_revisions AS rev").Select("rev.id"),
+		keyword, containsKeyword("rev.title"), containsKeyword("rev.summary"), containsKeyword("rev.location"),
+		"EXISTS (SELECT 1 FROM gallery_revision_items AS item WHERE item.revision_id = rev.id AND "+containsKeyword("item.caption")+")",
+	)
+	var roots []model.Gallery
+	if err := r.db.WithContext(ctx).
+		Where("published_revision_id IS NOT NULL AND published_at IS NOT NULL AND published_revision_id IN (?)", revisions).
+		Order("published_at DESC, id DESC").Limit(limit).Find(&roots).Error; err != nil {
+		return nil, shared.Internal("搜索公开图集失败", err)
+	}
+	return r.reconstructPublishedList(ctx, roots)
+}
+
 func (r *GalleryRepository) FindPublishedBySlug(ctx context.Context, slug string) (domaingallery.PublishedGallery, error) {
 	var root model.Gallery
 	if err := r.db.WithContext(ctx).

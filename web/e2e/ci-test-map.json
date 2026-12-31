@@ -6,6 +6,7 @@
 		"e2e/command-palette.spec.ts",
 		"e2e/decoration.spec.ts",
 		"e2e/header.spec.ts",
+		"e2e/home.spec.ts",
 		"e2e/hover-stability.spec.ts",
 		"e2e/navbar-overflow.spec.ts",
 		"e2e/sortable.spec.ts",

@@ -48,6 +48,7 @@ const CONTRACT_POST = {
 	status: "published",
 	author_id: "30000000-0000-0000-0000-000000000001",
 	view_count: 7,
+	reading_minutes: 6,
 	is_featured: true,
 	show_signature: false,
 	seo_title: "",
@@ -141,6 +142,8 @@ const CONTRACT_SERIES = {
 			post_id: CONTRACT_POST.id,
 			slug: CONTRACT_POST.slug,
 			title: CONTRACT_POST.title,
+			excerpt: CONTRACT_POST.excerpt,
+			reading_minutes: CONTRACT_POST.reading_minutes,
 			chapter_no: 1,
 			published_at: CONTRACT_POST.published_at,
 		},
@@ -159,6 +162,8 @@ const RICH_CONTENT_SERIES = {
 		post_id: post.id,
 		slug: post.slug,
 		title: post.title,
+		excerpt: post.excerpt,
+		reading_minutes: post.reading_minutes,
 		chapter_no: index + 1,
 		published_at: post.published_at,
 	})),
@@ -733,7 +738,21 @@ export function handle(method, pathname, search, cookie = "", rawBody = "") {
 	if (pathname === "/api/v1/music/playlists") return { status: 200, body: envelope([]) };
 	if (pathname === "/api/v1/publications") {
 		const limit = Number(params.get("limit") || 5);
-		return { status: 200, body: paged(PUBLICATIONS.slice(0, limit), limit) };
+		const kind = params.get("kind");
+		const items = PUBLICATIONS.filter((item) => !kind || item.kind === kind);
+		return { status: 200, body: paged(items.slice(0, limit), limit) };
+	}
+	if (pathname === "/api/v1/posts/search") {
+		const posts = BROWSE_POSTS.filter((post) => post.title.includes(params.get("q") ?? ""));
+		return { status: 200, body: browsePage(posts, params) };
+	}
+	if (pathname === "/api/v1/tweets/search") {
+		const tweets = [scrollTweet].filter((tweet) => tweet.content.includes(params.get("q") ?? ""));
+		return { status: 200, body: browsePage(tweets, params) };
+	}
+	if (pathname === "/api/v1/galleries/search") {
+		const galleries = [CONTRACT_GALLERY].filter((gallery) => gallery.title.includes(params.get("q") ?? ""));
+		return { status: 200, body: envelope(galleries) };
 	}
 	if (pathname === "/api/v1/posts") {
 		return { status: 200, body: browsePage(BROWSE_POSTS.filter((post) => matchesBrowse(post, params)), params) };
@@ -942,7 +961,7 @@ export function handle(method, pathname, search, cookie = "", rawBody = "") {
 	if (pathname === "/api/v1/persona") return { status: 200, body: envelope(null) };
 	if (pathname === "/api/v1/tweets") {
 		const limit = Number(params.get("limit") || 20);
-		return { status: 200, body: paged([], limit) };
+		return { status: 200, body: paged([scrollTweet], limit) };
 	}
 	if (pathname === "/api/v1/settings") {
 		return {

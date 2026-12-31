@@ -17,6 +17,8 @@ export const tweetKeys = {
 	timelineSorted: (sort: TweetTimelineSort) => [...tweetKeys.timeline, sort] as const,
 	timelineOf: (limit: number = TIMELINE_PAGE_SIZE, sort: TweetTimelineSort = "latest") =>
 		[...tweetKeys.timelineSorted(sort), { limit }] as const,
+	searchOf: (query: string, limit: number) =>
+		[...tweetsRoot, "search", query, { limit }] as const,
 	sidebar: [...tweetsRoot, "sidebar"] as const,
 	/** 当前全站置顶推文。 */
 	pinned: [...tweetsRoot, "pinned"] as const,

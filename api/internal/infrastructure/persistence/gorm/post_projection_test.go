@@ -29,7 +29,7 @@ func TestPostRepository_FindPageOmitsLargeContent(t *testing.T) {
 	require.NoError(t, err)
 	const bodyMD = "这是一段包含 hidden-body-token 的长 Markdown 正文"
 	const bodyHTML = "<p>这是一段包含 hidden-body-token 的长 HTML 正文</p>"
-	require.NoError(t, p.UpdateContent("列表裁剪验证", bodyMD, bodyHTML, "文章摘要", ""))
+	require.NoError(t, p.UpdateContent("列表裁剪验证", bodyMD, bodyHTML, "文章摘要", "/uploads/lake.jpg"))
 	p.SetTags([]string{"go"})
 	p.Publish()
 	require.NoError(t, repo.Save(ctx, p))
@@ -72,6 +72,8 @@ func TestPostRepository_FindPageOmitsLargeContent(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, searched.Posts, 1)
 		assert.Contains(t, searched.Posts[0].Snippet, "hidden-body-token")
+		assert.Equal(t, "/uploads/lake.jpg", searched.Posts[0].CoverImage)
+		assert.NotEmpty(t, searched.Posts[0].PublishedAt)
 	})
 }
 

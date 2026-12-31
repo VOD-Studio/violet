@@ -6,7 +6,7 @@ import {
 	dropPath,
 	linkPath,
 	neckPath,
-} from "../ui/lake/bubble-path";
+} from "@shared/lib/water/water-path";
 import { refreshLakeTint } from "../ui/lake/lake-tint";
 
 /** 消息列表开始由这里画气泡的水形后带上这个标记，气泡自己的底色随之去掉。 */

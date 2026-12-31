@@ -105,6 +105,7 @@ describe("/admin/posts 文章清单页", () => {
 				cover_image: "",
 				status: "published",
 				is_featured: true,
+				reading_minutes: 3,
 				view_count: 702,
 				comment_count: 6,
 				published_at: "2026-10-01T00:00:00Z",

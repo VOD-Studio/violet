@@ -1,33 +1,56 @@
-import { siteIdentityQueryOptions } from "@entities/site-identity/api/queries";
+import { settingsOptions } from "@features/settings/api/queries";
+import { timelineOptions } from "@features/tweets/api/queries";
 import { SITE_URL } from "@shared/config/env";
+import { getForwardedCookie } from "@shared/server/cookies";
+import { settlePrefetches } from "@shared/server/prefetch";
+import { useAppearanceFade } from "@shared/ui/appearance-transition";
+import { LakeBackground, WaterStageProvider } from "@shared/ui/water-stage";
 import { createFileRoute } from "@tanstack/react-router";
-// 直接引用各自的模块：经总出口引用会把首页组件整个带进全站入口包
-import { recentPublicationsQueryOptions } from "@widgets/HomeExperience/api/queries";
-import { HomeExperience } from "@widgets/HomeExperience/HomeExperience";
-import { HomeExperienceSkeleton } from "@widgets/HomeExperience/HomeExperienceSkeleton";
+import { createServerOnlyFn } from "@tanstack/react-start";
+import { LakeFooter } from "@widgets/Footer/LakeFooter/LakeFooter";
+import { LakeBar } from "@widgets/Header/LakeBar/LakeBar";
+import {
+	homeGalleriesOptions,
+	homePostsOptions,
+	homeSeriesOptions,
+	TWEET_COUNT,
+} from "@widgets/Home/api/queries";
+import { Home } from "@widgets/Home/Home";
+import { useRef } from "react";
+
+/** 文章以外的几块最多让首帧等多久，单位毫秒。 */
+const SECTION_WAIT = 1000;
+
+const requestCookie = createServerOnlyFn(() => getForwardedCookie());
 
 function HomePage() {
-	const { initialRecentPublicationsFailed } = Route.useLoaderData();
-	const { theme } = Route.useRouteContext();
+	const { auth } = Route.useRouteContext();
+	const footerRef = useRef<HTMLElement>(null);
+	useAppearanceFade();
 	return (
-		<HomeExperience
-			initialRecentPublicationsFailed={initialRecentPublicationsFailed}
-			season={theme.preset}
-		/>
+		<WaterStageProvider>
+			<LakeBackground coverRef={footerRef} />
+			<LakeBar isAuthenticated={auth.isAuthenticated} />
+			<Home />
+			<LakeFooter ref={footerRef} />
+		</WaterStageProvider>
 	);
 }
 
 export const Route = createFileRoute("/")({
-	pendingComponent: HomeExperienceSkeleton,
-	pendingMs: 150,
-	pendingMinMs: 200,
-	loader: async ({ context }) => {
-		const [identityResult, publicationsResult] = await Promise.allSettled([
-			context.queryClient.ensureQueryData(siteIdentityQueryOptions()),
-			context.queryClient.ensureQueryData(recentPublicationsQueryOptions()),
-		]);
-		if (identityResult.status === "rejected") throw identityResult.reason;
-		return { initialRecentPublicationsFailed: publicationsResult.status === "rejected" };
+	loader: async ({ context: { queryClient } }) => {
+		const server = typeof window === "undefined";
+		const posts = queryClient.prefetchQuery(homePostsOptions());
+		const sections = [
+			queryClient.prefetchInfiniteQuery(
+				timelineOptions("latest", TWEET_COUNT, server ? requestCookie() : undefined),
+			),
+			queryClient.prefetchQuery(homeSeriesOptions()),
+			queryClient.prefetchQuery(homeGalleriesOptions()),
+			queryClient.prefetchQuery(settingsOptions()),
+		];
+		// 站内跳转不等数据，各块自己显示加载中；某一块没读到也只影响它自己
+		if (server) await settlePrefetches(queryClient, posts, sections, SECTION_WAIT);
 	},
 	head: () => ({
 		meta: [

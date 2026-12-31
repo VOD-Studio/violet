@@ -26,7 +26,9 @@ className="p-6 m-8"
 - 浮起只用偏移 `0 4px`、模糊 `24px`、透明度 `5%` 的软影，不用硬投影。暗色下可用 `ring-1 ring-border` 补充分界；描边本身不表示浮起。
 - 输入框和按钮的聚焦环不能被滚动区或折叠层裁掉。裁剪层可留至少 4px 内边距并用等量负外边距抵消（`-m-1 p-1`），也可只裁剪不含可聚焦控件的内层。抽屉和气泡的滚动区同样要留水平余量。
 
-聊天页是例外：配色、圆角、投影和字体以湖面设计为准，变量集中在 `web/src/features/chat/ui/lake/lake-theme.css`，不受上面的圆角上限和投影参数约束。挂到 `body` 的聊天浮层要自己带 `chat-lake` 类才能拿到这套变量。聚焦环要求不变。
+首页和聊天页是例外：配色、圆角、投影和字体以湖面设计为准，不受上面的圆角上限和投影参数约束。两处共用的颜色在 `web/src/styles/lake-palette.css`，聊天自己的变量在 `web/src/features/chat/ui/lake/lake-theme.css`。首页的作用域类是 `site-lake`，聊天是 `chat-lake`；挂到 `body` 的浮层要自己带上对应的类才能拿到这套变量。聚焦环要求不变。
+
+湖面上的画布由 `web/src/shared/ui/water-stage` 的 `WaterStageProvider` 统一安排，新的水面用 `useWaterScene` 接进去，不另起渲染循环。没有显卡加速时画布不出现，内容和静态背景要照样完整。
 
 改动含可聚焦控件的裁剪容器后，在实际页面依次用 Tab 和点击聚焦控件，检查四边的环都完整。页面组合已有组件时，不为贴合旧页面稿改写控件；优先级见 [ADR-0030](../adr/0030-frontend-pages-use-existing-components.md)。
 

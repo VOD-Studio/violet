@@ -41,7 +41,7 @@ test("旧 system 偏好迁移后仍跟随系统，手动切换只更新新 cooki
 	await context.addInitScript(() => localStorage.setItem("theme", "system"));
 	await loadClient(context);
 	const page = await context.newPage();
-	await page.goto("/", { waitUntil: "load" });
+	await page.goto("/blog", { waitUntil: "load" });
 	const panel = await openAppearancePanel(page);
 	await expect(panel.getByRole("radio", { name: "跟随系统", exact: true })).toHaveAttribute(
 		"aria-checked",

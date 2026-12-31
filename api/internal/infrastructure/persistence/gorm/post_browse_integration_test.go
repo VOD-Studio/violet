@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,6 +124,7 @@ func TestSeriesRepositoryIntegration_PublicBrowse(t *testing.T) {
 	}{
 		{name: "旧合同包含空书", want: []string{"deleted-chapters", "hidden-chapters", "empty", "original", "mixed"}},
 		{name: "显式全部包含空书", filter: post.BrowseFilter{Source: "all"}, want: []string{"deleted-chapters", "hidden-chapters", "empty", "original", "mixed"}},
+		{name: "最近有新章节的在前", filter: post.BrowseFilter{Sort: post.SortLatest}, want: []string{"original", "mixed", "deleted-chapters", "hidden-chapters", "empty"}},
 		{name: "原创章节", filter: post.BrowseFilter{Source: "original"}, want: []string{"original", "mixed"}},
 		{name: "原创和标签", filter: post.BrowseFilter{Tag: "go", Source: "original"}, want: []string{"original", "mixed"}},
 		{name: "转载和标签", filter: post.BrowseFilter{Tag: "web", Source: "repost"}, want: []string{"mixed"}},
@@ -146,6 +148,14 @@ func TestSeriesRepositoryIntegration_PublicBrowse(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+
+	require.NoError(t, db.Model(&model.Post{}).Where("id = ?", posts[1].ID).
+		Updates(map[string]any{"excerpt": "湖边的第一章", "content_md": strings.Repeat("湖", 401)}).Error)
+	detail, err := appseries.NewService(repo, nil).GetBySlug(ctx, "original")
+	require.NoError(t, err)
+	require.Len(t, detail.RootChapters, 1)
+	assert.Equal(t, "湖边的第一章", detail.RootChapters[0].Excerpt)
+	assert.Equal(t, 2, detail.RootChapters[0].ReadingMinutes, "按字符而不是字节计")
 
 	h := serieshttp.NewHandler(appseries.NewService(repo, nil))
 	w := httptest.NewRecorder()

@@ -5,16 +5,23 @@
  * 画布画好一帧才露出来，没有 WebGL 或显卡被收走时露出底下的静止图；减少动态效果时不动。
  */
 
-import type { ChatBackground } from "../../model/appearance-background";
-import { createDropSlides, type DropSlides } from "./drop-slides";
-import { bandMesh, lineMesh, type Mesh } from "./lake-mesh";
+import {
+	compileProgram,
+	createMeshBuffers,
+	isBlankContext,
+	openWaterContext,
+	uploadMesh,
+} from "@shared/lib/water/gl";
+import { bandMesh, lineMesh } from "@shared/lib/water/lake-mesh";
 import {
 	LAKE_FRAGMENT,
 	LAKE_VERTEX,
 	LINE_FRAGMENT,
 	LINE_VERTEX,
 	MAX_RIPPLES,
-} from "./lake-shaders";
+} from "@shared/lib/water/lake-shaders";
+import type { ChatBackground } from "../../model/appearance-background";
+import { createDropSlides, type DropSlides } from "./drop-slides";
 import mapDrops from "./map-drops.webp";
 import mapDropsDark from "./map-drops-dark.webp";
 import mapDropsLight from "./map-drops-light.webp";
@@ -80,22 +87,9 @@ export interface LakeWave {
 	dispose: () => void;
 }
 
-function createProgram(gl: WebGLRenderingContext, vertex: string, fragment: string) {
-	const program = gl.createProgram();
+function createLayer(gl: WebGLRenderingContext, vertex: string, fragment: string) {
+	const program = compileProgram(gl, vertex, fragment);
 	if (!program) return null;
-	for (const [type, source] of [
-		[gl.VERTEX_SHADER, vertex],
-		[gl.FRAGMENT_SHADER, fragment],
-	] as const) {
-		const shader = gl.createShader(type);
-		if (!shader) return null;
-		gl.shaderSource(shader, source);
-		gl.compileShader(shader);
-		gl.attachShader(program, shader);
-	}
-	gl.bindAttribLocation(program, 0, "a");
-	gl.linkProgram(program);
-	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
 	const at = (name: string) => gl.getUniformLocation(program, name);
 	return {
 		program,
@@ -111,47 +105,28 @@ function createProgram(gl: WebGLRenderingContext, vertex: string, fragment: stri
 		dark: at("dark"),
 		beads: at("beads[0]"),
 		trails: at("trails[0]"),
-		vertices: gl.createBuffer(),
-		indices: gl.createBuffer(),
-		count: 0,
+		...createMeshBuffers(gl),
 	};
 }
 
-type Layer = NonNullable<ReturnType<typeof createProgram>>;
+type Layer = NonNullable<ReturnType<typeof createLayer>>;
 
 function openContext(canvas: HTMLCanvasElement, background: ChatBackground) {
-	const gl = canvas.getContext("webgl", {
-		alpha: true,
-		antialias: false,
-		depth: false,
-		stencil: false,
-		powerPreference: "low-power",
-	});
-	if (!gl || gl.isContextLost()) return null;
-	const bands = createProgram(gl, LAKE_VERTEX, LAKE_FRAGMENT);
-	const lines = createProgram(gl, LINE_VERTEX, LINE_FRAGMENT);
+	const gl = openWaterContext(canvas);
+	if (!gl) return null;
+	const bands = createLayer(gl, LAKE_VERTEX, LAKE_FRAGMENT);
+	const lines = createLayer(gl, LINE_VERTEX, LINE_FRAGMENT);
 	const scene = isScene(background)
-		? createProgram(gl, SCENE_VERTEX, SCENES[background].fragment)
+		? createLayer(gl, SCENE_VERTEX, SCENES[background].fragment)
 		: null;
 	if (!bands || !lines || (isScene(background) && !scene)) return null;
 	if (scene) {
-		upload(gl, scene, {
+		uploadMesh(gl, scene, {
 			vertices: new Float32Array([-1, -1, 0, 0, 3, -1, 0, 0, -1, 3, 0, 0]),
 			indices: new Uint16Array([0, 1, 2]),
 		});
 	}
-	gl.enable(gl.BLEND);
-	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-	gl.enableVertexAttribArray(0);
 	return { gl, bands, lines, scene, textures: new Map<string, WebGLTexture | null>() };
-}
-
-function upload(gl: WebGLRenderingContext, layer: Layer, mesh: Mesh) {
-	gl.bindBuffer(gl.ARRAY_BUFFER, layer.vertices);
-	gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
-	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, layer.indices);
-	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-	layer.count = mesh.indices.length;
 }
 
 function createTexture(gl: WebGLRenderingContext, image: HTMLImageElement, exact: boolean) {
@@ -166,13 +141,6 @@ function createTexture(gl: WebGLRenderingContext, image: HTMLImageElement, exact
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
 	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
 	return texture;
-}
-
-/** 有的安卓机上下文坏了却不报丢失，画出来一片白；正常的背景左下角不会是纯白。 */
-function isBroken(gl: WebGLRenderingContext) {
-	const pixel = new Uint8Array(4);
-	gl.readPixels(gl.drawingBufferWidth >> 2, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-	return gl.getError() !== 0 || pixel.every((value) => value > 252);
 }
 
 /**
@@ -247,8 +215,8 @@ export function createLakeWave(scene: HTMLElement, { background }: LakeWaveOptio
 	const measure = () => {
 		size = { width: scene.clientWidth, height: scene.clientHeight };
 		if (!context || size.width === 0 || size.height === 0) return;
-		upload(context.gl, context.bands, bandMesh(size.width));
-		upload(context.gl, context.lines, lineMesh(size.width, size.height));
+		uploadMesh(context.gl, context.bands, bandMesh(size.width));
+		uploadMesh(context.gl, context.lines, lineMesh(size.width, size.height));
 	};
 
 	/** 备好画布和着色器。返回是否能画。 */
@@ -386,7 +354,7 @@ export function createLakeWave(scene: HTMLElement, { background }: LakeWaveOptio
 		if (flowing || ripples.length > 0) drawLayer(lines, tone.line, ratio);
 		if (fresh) {
 			fresh = false;
-			if (isBroken(gl)) {
+			if (isBlankContext(gl)) {
 				giveUp();
 				return;
 			}

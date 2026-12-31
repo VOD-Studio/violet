@@ -139,6 +139,13 @@ func TestPublicationRepositoryUsesStrictOrderingBoundsAndCursor(t *testing.T) {
 	assert.Equal(t, domainpublication.KindNote, second[0].Kind)
 	assert.True(t, second[1].PublishedAt.Equal(at.Add(-time.Hour)))
 
+	articles, err := repo.FindPage(context.Background(), domainpublication.Query{
+		Kind: domainpublication.KindArticle, Cursor: &domainpublication.Cursor{PublishedAt: at, Kind: domainpublication.KindArticle, SourceID: ids[1]}, Limit: 10,
+	})
+	require.NoError(t, err)
+	require.Len(t, articles, 1)
+	assert.Equal(t, ids[3], articles[0].SourceID)
+
 	featured, err := repo.FindPage(context.Background(), domainpublication.Query{FeaturedOnly: true, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, featured, 1)

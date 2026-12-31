@@ -239,6 +239,17 @@ func registerTweetPaths(t *openapi3.T) {
 		),
 	})
 
+	get(t, "/tweets/search", &openapi3.Operation{
+		Tags:        []string{"推文"},
+		Summary:     "搜索推文",
+		Description: "在公开推文的正文里检索，空格分词取交集，时间倒序，cursor 分页；q 为空时返回空列表。",
+		Parameters:  append(openapi3.Parameters{queryStrParam("q", "关键词")}, tweetPageParams()...),
+		Responses: responses(
+			200, dataArrayResponse("TweetDTO", "命中的推文", 200, true),
+			400, errorResponse("分页游标非法"),
+		),
+	})
+
 	get(t, "/tweets/topics/{tag}", &openapi3.Operation{
 		Tags:        []string{"推文"},
 		Summary:     "按话题查推文",

@@ -1,0 +1,147 @@
+/*
+ * 「湖面」配色，聊天和前台新页面共用。站点主题的语义 token 在这里重新绑定，
+ * 里面的现有组件不用改就跟着换色；挂到 body 的弹层要自己带上所在页面的类。
+ * 底色 --lake 由各自的页面定。
+ */
+@font-face {
+	font-family: "Figtree Variable";
+	font-style: normal;
+	font-display: swap;
+	font-weight: 300 900;
+	src: url("@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2") format("woff2");
+}
+
+.chat-lake,
+.site-lake {
+	--lake-sheet: #fff;
+	--lake-pop: #fff;
+	--lake-soft: #eaf3f7;
+	--lake-soft-strong: #dbeaf1;
+	--lake-ink: #0c2530;
+	--lake-ink-soft: #48636f;
+	--lake-bubble: #fff;
+	--lake-bubble-soft: #e9f3f7;
+	--lake-mine-from: #0c7593;
+	--lake-mine-to: #0a568f;
+	--lake-mine-ink: #fff;
+	--lake-mine-ink-soft: #d9eef6;
+	--lake-mine-soft: #ffffff26;
+	--lake-deep: #0b6c8c;
+	--lake-on-deep: #fff;
+	--lake-coral: #d43f29;
+	--lake-on-coral: #fff;
+	--lake-ice: #eef6f9;
+	--lake-online: #26a77a;
+	--lake-shade: #0c253024;
+	--lake-ring: #7fb6c9;
+	--lake-name-0: #0b6c8c;
+	--lake-name-1: #3c7038;
+	--lake-name-2: #ad461f;
+	--lake-name-3: #7e5a08;
+
+	--font-sans:
+		"Figtree Variable", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC",
+		system-ui, sans-serif;
+	--background: var(--lake);
+	--foreground: var(--lake-ink);
+	--card: var(--lake-sheet);
+	--card-foreground: var(--lake-ink);
+	--popover: var(--lake-pop);
+	--popover-foreground: var(--lake-ink);
+	--primary: var(--lake-deep);
+	--primary-hover: color-mix(in oklab, var(--lake-deep) 88%, var(--lake-ink));
+	--primary-foreground: var(--lake-on-deep);
+	--primary-text: var(--lake-deep);
+	--secondary: var(--lake-soft);
+	--secondary-foreground: var(--lake-ink);
+	--muted: var(--lake-soft);
+	--muted-foreground: var(--lake-ink-soft);
+	--accent: var(--lake-soft);
+	--accent-foreground: var(--lake-ink);
+	--link: var(--lake-deep);
+	--link-hover: var(--lake-deep);
+	--selected: var(--lake-soft-strong);
+	--selected-hover: var(--lake-soft-strong);
+	--selected-foreground: var(--lake-deep);
+	--progress: var(--lake-deep);
+	--decoration: var(--lake-deep);
+	--decoration-hover: var(--lake-deep);
+	--decoration-muted: var(--lake-soft-strong);
+	--decoration-foreground: var(--lake-on-deep);
+	--destructive: var(--lake-coral);
+	--destructive-hover: color-mix(in oklab, var(--lake-coral) 88%, var(--lake-ink));
+	--destructive-text: var(--lake-coral);
+	--destructive-foreground: var(--lake-on-coral);
+	--border: var(--lake-soft-strong);
+	--input: var(--lake-soft-strong);
+	--ring: var(--lake-deep);
+	--edge-hairline: var(--lake-soft-strong);
+	--rule2: var(--lake-soft-strong);
+	--sheet-border: transparent;
+	--ol: transparent;
+	--sheet-translucent: color-mix(in oklab, var(--lake-sheet) 90%, transparent);
+	--scrim-paper: color-mix(in oklab, var(--lake) 90%, transparent);
+	--surface-glass: var(--sheet-translucent);
+	--shadow-soft: 0 4px 24px var(--lake-shade);
+
+	color: var(--foreground);
+	font-family: var(--font-sans);
+}
+
+.dark .chat-lake,
+.dark .site-lake {
+	--lake-sheet: #123340;
+	--lake-pop: #275566;
+	--lake-soft: #1b4150;
+	--lake-soft-strong: #24505f;
+	--lake-ink: #e8f4f8;
+	--lake-ink-soft: #a3bfca;
+	--lake-bubble: #1a414f;
+	--lake-bubble-soft: #265261;
+	--lake-mine-from: #127a98;
+	--lake-mine-to: #0d5f98;
+	--lake-mine-soft: #ffffff24;
+	--lake-deep: #5cc4e0;
+	--lake-on-deep: #04222d;
+	--lake-coral: #ff806b;
+	--lake-on-coral: #2b0903;
+	--lake-ice: #1c3a47;
+	--lake-shade: #00000059;
+	--lake-ring: #5ca9be;
+	--lake-name-0: #6ccbe4;
+	--lake-name-1: #9bd08c;
+	--lake-name-2: #ffa583;
+	--lake-name-3: #ebc46b;
+}
+
+/* 前台页面：垫底的湖从上到下两种水色，顶栏漫下来的一层水，页脚水面以上的天。 */
+.site-lake {
+	--lake: #daedf3;
+	--lake-far: #bcdce8;
+	--lake-band: #a4d0df;
+	--lake-glint: #ffffffcc;
+	/* 换深浅时水上短暂的晚霞，上中下三段 */
+	--lake-glow-high: #ef9f8a2e;
+	--lake-glow: #ec8f8052;
+	--lake-glow-low: #7f7fb01c;
+	--lake-sky: #e9f6fb;
+	--lake-film: #e4f1f7;
+	--lake-film-line: #ffffffd9;
+	--lake-film-hover: #ffffff9e;
+	--lake-film-field: #ffffffd1;
+	/* 直接放在水面上的次要按钮 */
+	--lake-float: color-mix(in oklab, var(--lake-bubble) 72%, transparent);
+}
+
+.dark .site-lake {
+	--lake: #0c2833;
+	--lake-far: #06161e;
+	--lake-band: #0a2a37;
+	--lake-glint: #6bbddb52;
+	--lake-sky: #04232e;
+	--lake-film: #143a48;
+	--lake-film-line: #6bbddb70;
+	--lake-film-hover: #2f6275;
+	--lake-film-field: #1d4c5d;
+	--lake-sheet: #0f2a35;
+}

@@ -1,4 +1,4 @@
-import { animateAppearanceRipple, applyAppearanceClass } from "@shared/ui/appearance-transition";
+import { animateAppearance, applyAppearanceClass } from "@shared/ui/appearance-transition";
 import { useTheme } from "next-themes";
 import { useCallback, useSyncExternalStore } from "react";
 import type { TargetAppearance } from "@/shared/lib/appearance-rerender";
@@ -21,7 +21,7 @@ interface AppearancePointer {
  *
  * 封装 next-themes.setTheme，并在支持的浏览器里用 View Transitions
  * 从点击位置圆形揭开新外观。仅在目标与当前显式设置不同时才执行动画。
- * 扩散动画编排统一复用 animateAppearanceRipple。
+ * 扩散动画编排统一复用 animateAppearance。
  */
 export function useAppearanceSwitcher() {
 	const { theme: appearance, setTheme: setAppearance } = useTheme();
@@ -47,7 +47,7 @@ export function useAppearanceSwitcher() {
 					: target;
 			// next-themes setTheme 放 VT update 里会卡死（见 appearance-transition 注释）：
 			// update 里手动切 class，finished 后再同步 next-themes 状态与存储
-			const tr = animateAppearanceRipple(
+			const tr = animateAppearance(
 				{ px, py },
 				() => applyAppearanceClass(resolvedTarget),
 				resolvedTarget,

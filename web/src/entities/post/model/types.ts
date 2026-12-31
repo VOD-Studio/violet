@@ -57,6 +57,8 @@ export interface Post {
 	tags: string[];
 	/** 是否精选 */
 	is_featured: boolean;
+	/** 按正文字数估算的阅读时长，分钟，至少 1 */
+	reading_minutes: number;
 	/** 转载源 URL；省略或空串表示原创。 */
 	canonical_url?: string;
 	/** 作者信息，后端按 author_id join 填充，缺失时省略 */

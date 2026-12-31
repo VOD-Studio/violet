@@ -117,6 +117,13 @@ func TestPostRepository_AdminCountsAndProjections(t *testing.T) {
 		assert.Equal(t, int64(1), counts.Trashed)
 	})
 
+	t.Run("FindContentLengths 按字符计数", func(t *testing.T) {
+		require.NoError(t, db.Model(&model.Post{}).Where("id = ?", pRoot.ID().UUID()).Update("content_md", "湖面 lake").Error)
+		lengths, err := repo.FindContentLengths(ctx, []domainshared.ID{pRoot.ID(), domainshared.NewID()})
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int{pRoot.ID().String(): 7}, lengths)
+	})
+
 	t.Run("FindCommentCountsByPostIDs 仅统计已通过评论", func(t *testing.T) {
 		counts, err := repo.FindCommentCountsByPostIDs(ctx, []domainshared.ID{pRoot.ID(), pSec.ID(), pSched.ID()})
 		require.NoError(t, err)

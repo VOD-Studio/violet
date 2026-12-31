@@ -204,7 +204,7 @@ for (const [slug, destination] of [
 				await route.fallback();
 			}
 		});
-		await openClientPage(page, "/");
+		await openClientPage(page, "/blog");
 		await page.getByRole("button", { name: "更多", exact: true }).click();
 		await page.getByRole("link", { name: /^项目/ }).click();
 		const title = page.getByRole("link", { name: project.title, exact: true });

@@ -121,7 +121,10 @@ func (r *SeriesRepository) FindBySlug(ctx context.Context, slug string) (*domain
 	return r.reconstruct(ctx, po)
 }
 
-// FindPublishedPage 公开书架分页：仅 published，created_at DESC。
+// latestChapterOrder 最近有新章节的在前，没有公开章节的在最后。
+const latestChapterOrder = "(SELECT MAX(p.published_at) FROM posts p WHERE p.series_id = series.id AND p.status = 'published' AND p.deleted_at IS NULL) DESC NULLS LAST, created_at DESC, id DESC"
+
+// FindPublishedPage 公开书架分页：仅 published，默认 created_at DESC。
 func (r *SeriesRepository) FindPublishedPage(ctx context.Context, filter domainpost.BrowseFilter, q domainshared.PageQuery) (domainshared.PageResult[*domainseries.Series], error) {
 	q = q.Normalize()
 	query := r.db.WithContext(ctx).Model(&model.Series{}).Where("status = ?", domainseries.StatusPublished)
@@ -129,8 +132,12 @@ func (r *SeriesRepository) FindPublishedPage(ctx context.Context, filter domainp
 		chapters := publishedPostsQuery(r.db.WithContext(ctx), filter).Select("posts.series_id")
 		query = query.Where("series.id IN (?)", chapters)
 	}
+	order := "created_at DESC, id DESC"
+	if filter.Sort == domainpost.SortLatest {
+		order = latestChapterOrder
+	}
 	var pos []model.Series
-	total, err := countAndFind(query.Order("created_at DESC, id DESC"), q, &pos, "系列书")
+	total, err := countAndFind(query.Order(order), q, &pos, "系列书")
 	if err != nil {
 		return domainshared.PageResult[*domainseries.Series]{}, err
 	}
@@ -205,6 +212,8 @@ type chapterRow struct {
 	ID              uuid.UUID  `gorm:"column:id"`
 	Slug            string     `gorm:"column:slug"`
 	Title           string     `gorm:"column:title"`
+	Excerpt         string     `gorm:"column:excerpt"`
+	ContentLength   int        `gorm:"column:content_length"`
 	Status          string     `gorm:"column:status"`
 	SeriesSectionID *uuid.UUID `gorm:"column:series_section_id"`
 	ChapterOrder    *int       `gorm:"column:chapter_order"`
@@ -215,7 +224,7 @@ type chapterRow struct {
 func (r *SeriesRepository) FindChapters(ctx context.Context, seriesID domainshared.ID) ([]domainseries.Chapter, error) {
 	var rows []chapterRow
 	err := r.db.WithContext(ctx).Model(&model.Post{}).
-		Select("id, slug, title, status, series_section_id, chapter_order, published_at").
+		Select("id, slug, title, excerpt, "+contentLengthColumn+" AS content_length, status, series_section_id, chapter_order, published_at").
 		Where("series_id = ?", seriesID.UUID()).
 		Find(&rows).Error
 	if err != nil {
@@ -224,10 +233,12 @@ func (r *SeriesRepository) FindChapters(ctx context.Context, seriesID domainshar
 	chapters := make([]domainseries.Chapter, 0, len(rows))
 	for _, row := range rows {
 		ch := domainseries.Chapter{
-			PostID: domainshared.IDFromUUID(row.ID),
-			Slug:   row.Slug,
-			Title:  row.Title,
-			Status: row.Status,
+			PostID:        domainshared.IDFromUUID(row.ID),
+			Slug:          row.Slug,
+			Title:         row.Title,
+			Excerpt:       row.Excerpt,
+			ContentLength: row.ContentLength,
+			Status:        row.Status,
 		}
 		if row.SeriesSectionID != nil {
 			sid := domainshared.IDFromUUID(*row.SeriesSectionID)
