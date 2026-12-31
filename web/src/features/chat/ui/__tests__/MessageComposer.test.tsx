@@ -100,6 +100,33 @@ vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 	}),
 }));
 
+const video = vi.hoisted(() => ({
+	info: undefined as
+		| undefined
+		| {
+				width: number;
+				height: number;
+				duration: number;
+				audioBitrate: number;
+				canCompress: boolean;
+		  },
+	/** 每次开始准备视频时选的清晰度。 */
+	prepared: [] as string[],
+}));
+vi.mock("../../lib/compress-video", () => ({
+	knownVideoInfo: () => video.info,
+	readVideoInfo: () => new Promise(() => {}),
+	createVideoUpload:
+		(
+			quality: string,
+			upload: (file: File, report: unknown, signal: AbortSignal) => Promise<unknown>,
+		) =>
+		(file: File, report: unknown, signal: AbortSignal) => {
+			video.prepared.push(quality);
+			return upload(file, report, signal);
+		},
+}));
+
 const voice = vi.hoisted(() => ({
 	status: "idle",
 	start: vi.fn(),
@@ -1103,5 +1130,78 @@ describe("MessageComposer 语音", () => {
 		expect(voice.start).not.toHaveBeenCalled();
 		fireEvent.click(mic());
 		expect(voice.start).toHaveBeenCalledOnce();
+	});
+});
+
+describe("MessageComposer 视频清晰度", () => {
+	const addVideo = (megabytes: number, duration = 23) => {
+		video.info = {
+			width: 3840,
+			height: 2160,
+			duration,
+			audioBitrate: 128_000,
+			canCompress: true,
+		};
+		const file = new File(["video"], "demo.mp4", { type: "video/mp4" });
+		Object.defineProperty(file, "size", { value: megabytes * 1024 * 1024 });
+		fireEvent.change(screen.getByLabelText("选择图片或视频"), { target: { files: [file] } });
+	};
+
+	beforeEach(() => {
+		video.prepared = [];
+		sendMocks.upload.mockReturnValue(new Promise(() => {}));
+	});
+	afterEach(() => {
+		video.info = undefined;
+	});
+
+	it("默认 720p，换成原画会重新上传，发完回到 720p", async () => {
+		renderComposer();
+		addVideo(38);
+		await vi.waitFor(() => expect(video.prepared).toEqual(["720p"]));
+		screen.getByRole("button", { name: "清晰度 720p" }).focus();
+		fireEvent.keyDown(document.activeElement as Element, { key: "Enter" });
+		const options = await screen.findAllByRole("menuitemradio");
+		expect(options.map((option) => option.textContent)).toEqual([
+			"720p约 4 MB",
+			"1080p约 8 MB",
+			"原画38 MB",
+		]);
+		expect(options[0].getAttribute("aria-checked")).toBe("true");
+		fireEvent.click(options[2]);
+		await vi.waitFor(() => expect(video.prepared).toEqual(["720p", "original"]));
+		expect(draftFiles()).toHaveLength(1);
+
+		sendDraft();
+		addVideo(38);
+		expect(screen.getByRole("button", { name: "清晰度 720p" })).toBeTruthy();
+	});
+
+	it("超过 50 MB 的视频读完信息之前不发出，附件留着", () => {
+		renderComposer();
+		addVideo(186);
+		video.info = undefined;
+		sendDraft();
+		expect(draftFiles()).toHaveLength(1);
+
+		fireEvent.click(screen.getByRole("button", { name: "移除 demo.mp4" }));
+		addVideo(38);
+		video.info = undefined;
+		sendDraft();
+		expect(screen.queryByRole("button", { name: "移除 demo.mp4" })).toBeNull();
+	});
+
+	it("超过 50 MB 的视频也收下，压完还太大时说明原因、不能发送", () => {
+		renderComposer();
+		addVideo(186);
+		expect(screen.getByRole("button", { name: "清晰度 720p" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "移除 demo.mp4" }));
+
+		addVideo(900, 580);
+		expect(screen.getByRole("alert").textContent).toMatch(/压完还有约 \d+ MB，最多发 50 MB/);
+		const send = screen.getByRole<HTMLButtonElement>("button", { name: "发送消息" });
+		expect(send.disabled).toBe(true);
+		fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+		expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
 	});
 });

@@ -7,6 +7,7 @@ import { sendChatMessage } from "../../api/client";
 import { chatKeys } from "../../api/keys";
 import {
 	type ChatSendRequest,
+	cancelChatMessage,
 	clearChatOutbox,
 	enqueueChatMessage,
 	reconcileChatOutbox,
@@ -339,4 +340,40 @@ it("携带 after 的多图单独发送并行上传且按序提交消息，前置
 	failUpload.reject(new Error("upload failed"));
 	await afterFail;
 	expect(sentOrder).toEqual(["img-1", "img-2", "img-3", "img-after-fail"]);
+});
+
+it("取消还在上传的视频会中断上传并拿掉气泡，后面的消息照常发出", async () => {
+	let aborted = false;
+	const task = createImageUploadTask(
+		new File(["v"], "a.mp4", { type: "video/mp4" }),
+		(_, report, signal) => {
+			report(20, { kind: "compress", percent: 40 });
+			return new Promise((_resolve, reject) => {
+				signal.addEventListener("abort", () => {
+					aborted = true;
+					reject(new DOMException("上传已取消", "AbortError"));
+				});
+			});
+		},
+	);
+	const video = enqueueChatMessage(qc, {
+		...request("video"),
+		input: { type: "video" },
+		images: [{ id: "local", task }],
+	});
+	vi.mocked(sendChatMessage).mockResolvedValue(response("text"));
+	const text = enqueueChatMessage(qc, { ...request("text"), after: video });
+	expect(useChatOutbox.getState().entries[0]).toMatchObject({
+		progress: 20,
+		step: { kind: "compress", percent: 40 },
+	});
+
+	cancelChatMessage("video");
+	await Promise.all([video, text]);
+	expect(aborted).toBe(true);
+	expect(sendChatMessage).toHaveBeenCalledOnce();
+	expect(vi.mocked(sendChatMessage).mock.calls[0][2]).toBe("text");
+	expect(useChatOutbox.getState().entries.map(({ request }) => request.idempotencyKey)).toEqual([
+		"text",
+	]);
 });

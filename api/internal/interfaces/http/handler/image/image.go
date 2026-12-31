@@ -80,6 +80,10 @@ func (h *Handler) ServeImage(w http.ResponseWriter, r *http.Request) {
 	// ETag / 304
 	etag := `"` + result.ETag + `"`
 	w.Header().Set("Cache-Control", "public, no-cache")
+	// 表情文件写入后不再改动；带明确质量的缩图也不随图片策略变化，可以和原图一样长期缓存。
+	if params.Quality > 0 && strings.HasPrefix(relPath, h.urlPrefix+"/emojis/") {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 	if strings.HasPrefix(relPath, h.urlPrefix+"/external-tweets/") {
 		w.Header().Set("Cache-Control", "no-store")
 	}

@@ -1,9 +1,10 @@
 import { useSessionStore } from "@shared/api/session";
-import type { ImageUploadReference } from "@shared/lib/image-upload-task";
+import type { ImageUploadReference, UploadStep } from "@shared/lib/image-upload-task";
 import type { QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { sendChatMessage } from "../api/client";
 import { chatKeys } from "../api/keys";
+import { knownVideoInfo } from "../lib/compress-video";
 import { MEDIA_LABELS, messageDeliveryError } from "../lib/message-delivery-error";
 import { hasMessage, placeMessage } from "./message-cache";
 import { clearSentPreviews, keepSentPreview } from "./sent-previews";
@@ -27,6 +28,8 @@ export interface OutgoingMessage {
 	request: ChatSendRequest;
 	status: "uploading" | "sending" | "failed" | "sent";
 	progress: number;
+	/** 视频先压缩再上传，现在做到哪一步。 */
+	step?: UploadStep;
 	error?: string;
 	release: () => void;
 }
@@ -103,8 +106,9 @@ export function enqueueChatMessage(qc: QueryClient, request: ChatSendRequest): P
 			url: task.result?.url ?? task.previewURL,
 			mime_type: task.file.type,
 			size: task.file.size,
-			width: task.result?.width,
-			height: task.result?.height,
+			// 视频上传后不返回宽高，用本机读到的占位
+			width: task.result?.width || knownVideoInfo(task.file)?.width,
+			height: task.result?.height || knownVideoInfo(task.file)?.height,
 			...(request.input.type === "file" ? { name: task.file.name } : {}),
 		})),
 		reactions: [],
@@ -130,6 +134,14 @@ export function retryChatMessage(qc: QueryClient, key: string): Promise<void> {
 		.entries.find((item) => item.request.idempotencyKey === key);
 	if (entry?.status !== "failed") return Promise.resolve();
 	return deliver(qc, entry);
+}
+
+/** 取消还在压缩或上传的消息，气泡直接拿掉；已经提交给服务器的不动。 */
+export function cancelChatMessage(key: string) {
+	const entry = useChatOutbox
+		.getState()
+		.entries.find((item) => item.request.idempotencyKey === key);
+	if (entry?.status === "uploading") remove(key);
 }
 
 async function deliver(qc: QueryClient, entry: OutgoingMessage) {
@@ -161,7 +173,10 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 									) / bytes,
 								)
 							: 100;
-						update(key, { progress });
+						update(key, {
+							progress,
+							step: images.length === 1 ? images[0].task.step : undefined,
+						});
 					}),
 				),
 			);
@@ -180,7 +195,7 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 		}
 		if (!active()) return;
 		uploading = false;
-		update(key, { status: "sending", progress: 100 });
+		update(key, { status: "sending", progress: 100, step: undefined });
 		if (request.after) {
 			await request.after.catch(() => undefined);
 			if (!active()) return;

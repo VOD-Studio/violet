@@ -24,12 +24,20 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useChatMembers, useSendChatMessage } from "../api/queries";
-import { MAX_DRAFT_FILES, sortChatFiles } from "../lib/chat-file";
+import { MAX_CHAT_FILE_BYTES, MAX_DRAFT_FILES, sortChatFiles } from "../lib/chat-file";
+import { createVideoUpload, knownVideoInfo } from "../lib/compress-video";
+import {
+	DEFAULT_VIDEO_QUALITY,
+	planVideo,
+	type VideoQuality,
+	type VideoSummary,
+} from "../lib/video-quality";
 import type { ChatSendRequest } from "../model/chat-outbox";
 import type { ChatMessage, ChatUser, ConversationKind, SendMessageInput } from "../model/types";
 import { type DraftFile, useChatDraftField } from "./use-chat-draft";
 import { useCommandCandidates } from "./use-command-candidates";
 import { useMentionCandidates } from "./use-mention-candidates";
+import { useVideoSummary } from "./use-video-summary";
 import { type UseVoiceRecorderReturn, useVoiceRecorder } from "./use-voice-recorder";
 import { useChatTypingBroadcaster } from "./useChatTyping";
 
@@ -84,6 +92,9 @@ export interface UseMessageComposerReturn {
 	/** 图片插进正文，视频和文件排在输入框上方；`asFile` 为真时都按原文件发，不压缩。 */
 	addFiles: (files: File[], asFile?: boolean) => void;
 	removeFile: (id: string) => void;
+	/** 草稿里视频的清晰度选择；没有视频或还没读出信息时没有。 */
+	videos: VideoSummary | undefined;
+	setVideoQuality: (quality: VideoQuality) => void;
 	voice: UseVoiceRecorderReturn;
 	sendMusicShare: (song: MusicSong, caption?: string) => void;
 	sendInstantEmoji: (emoji: Emoji) => void;
@@ -104,6 +115,8 @@ export function useMessageComposer({
 	const [content, setContent] = useChatDraftField(conversationID, "content");
 	const [images, setImages] = useChatDraftField(conversationID, "images");
 	const [files, setFiles] = useChatDraftField(conversationID, "files");
+	const [videoQuality, storeVideoQuality] = useChatDraftField(conversationID, "videoQuality");
+	const videos = useVideoSummary(files, videoQuality);
 	const [resetNonce, setResetNonce] = useState(0);
 	const [imageSendMode, setImageSendMode] = useState<ImageSendMode>("merged");
 	const submittedRef = useRef(false);
@@ -212,6 +225,19 @@ export function useMessageComposer({
 		if (submittedRef.current) {
 			return;
 		}
+		if (videos?.tooBig) {
+			toast.info("视频超过 50MB，剪短一些再发");
+			return;
+		}
+		// 超过上限的视频要读完信息才知道压完能不能发，发出去再失败就只能重选
+		const unread = files.some(
+			({ kind, task: { file } }) =>
+				kind === "video" && file.size > MAX_CHAT_FILE_BYTES && !knownVideoInfo(file),
+		);
+		if (unread) {
+			toast.info("视频还在读取，稍等一下再发");
+			return;
+		}
 		const orderedIDs = extractImageIds(content);
 		const byID = new Map(images.map((image) => [image.id, image] as const));
 		const attachments = orderedIDs
@@ -276,14 +302,24 @@ export function useMessageComposer({
 		setContent("");
 		setImages([]);
 		setFiles([]);
+		// 每次发视频都从默认的清晰度开始
+		storeVideoQuality(DEFAULT_VIDEO_QUALITY);
 		setImageSendMode("merged");
 		setResetNonce((nonce) => nonce + 1);
 		notifyStopped();
 		richInputRef.current?.focus();
 	};
-	const uploadTask = (kind: "voice" | DraftFile["kind"], file: File) =>
-		createImageUploadTask(file, async (source, report, signal) => {
-			const upload = kind === "file" ? uploadDocument : uploadFile;
+	const uploadTask = (
+		kind: "voice" | DraftFile["kind"],
+		file: File,
+		quality: VideoQuality = videoQuality,
+	) => {
+		const upload = kind === "file" ? uploadDocument : uploadFile;
+		const send = async (
+			source: File,
+			report: (percent: number) => void,
+			signal: AbortSignal,
+		) => {
 			const uploaded = await upload(source, {
 				onProgress: (progress) => report(progress.percent),
 				signal,
@@ -295,7 +331,28 @@ export function useMessageComposer({
 				height: uploaded.height ?? 0,
 				size: source.size,
 			};
-		});
+		};
+		return createImageUploadTask(
+			file,
+			kind === "video" ? createVideoUpload(quality, send) : send,
+		);
+	};
+	const setVideoQuality = (quality: VideoQuality) => {
+		setFiles(
+			files.map((item) => {
+				if (item.kind !== "video") return item;
+				const { file } = item.task;
+				const info = knownVideoInfo(file);
+				const source = info && { info, size: file.size };
+				// 换了也还是同一种发法的，接着用原来的上传
+				const same =
+					source &&
+					planVideo(source, quality).quality === planVideo(source, videoQuality).quality;
+				return same ? item : { ...item, task: uploadTask("video", file, quality) };
+			}),
+		);
+		storeVideoQuality(quality);
+	};
 	const addFiles = (incoming: File[], asFile = false) => {
 		const { pictures, attachments, problem } = sortChatFiles(incoming, asFile);
 		const added = attachments.slice(0, MAX_DRAFT_FILES - files.length);
@@ -409,6 +466,8 @@ export function useMessageComposer({
 		files,
 		addFiles,
 		removeFile,
+		videos,
+		setVideoQuality,
 		voice,
 		sendMusicShare,
 		sendInstantEmoji,

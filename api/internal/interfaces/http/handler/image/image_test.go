@@ -166,6 +166,26 @@ func TestServeImageRejectsInvalidQuality(t *testing.T) {
 	}
 }
 
+func TestServeImageCachesResizedEmojiForever(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "emojis"), 0o755))
+	var source bytes.Buffer
+	require.NoError(t, png.Encode(&source, stdimage.NewNRGBA(stdimage.Rect(0, 0, 64, 64))))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "emojis", "a.png"), source.Bytes(), 0o600))
+	svc := appimage.NewService(infraimage.NewTransformer(infraimage.NewEncoder()), infraimage.NewMemoryCache(nil), dir, "/uploads", nil)
+	defer svc.Close()
+	h := NewHandler(svc, dir, "/uploads")
+	for url, want := range map[string]string{
+		"/uploads/emojis/a.png?w=32&format=png&quality=80": "public, max-age=31536000, immutable",
+		"/uploads/emojis/a.png?w=32&format=png":            "public, no-cache",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeImage(rec, httptest.NewRequest(http.MethodGet, url, nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Equal(t, want, rec.Header().Get("Cache-Control"))
+	}
+}
+
 func TestServeImageRequestQualityAndConditionalCache(t *testing.T) {
 	dir := t.TempDir()
 	img := stdimage.NewNRGBA(stdimage.Rect(0, 0, 64, 64))
