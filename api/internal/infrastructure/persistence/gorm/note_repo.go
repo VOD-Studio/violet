@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"strings"
 	"time"
 
@@ -197,20 +198,71 @@ func (r *NoteRepository) FindPublishedByID(ctx context.Context, id shared.ID) (d
 	return publishedNoteFromPO(&po), nil
 }
 
+const (
+	// maxNotebookPublicNotes 公开笔记本目录单次返回上限，避免超大笔记本拖慢接口与 SSR。
+	maxNotebookPublicNotes = 200
+	// notebookExcerptPrefixChars 数据库层截断的 Markdown 前缀长度，避免读取超大完整正文。
+	notebookExcerptPrefixChars = 600
+	// notebookExcerptRunes 目录卡片展示的纯文本摘要上限。
+	notebookExcerptRunes = 180
+)
+
 func (r *NoteRepository) FindPublishedByNotebook(ctx context.Context, notebookID shared.ID) ([]domainnote.PublishedNote, error) {
-	var rows []model.Note
-	err := r.publishedNotes(ctx).
-		Where("notebook_id = ?", notebookID.UUID()).
+	var rows []struct {
+		ID             uuid.UUID
+		Title          string
+		NoteType       string
+		PublishedAt    *time.Time
+		UpdatedAt      time.Time
+		NotebookOrder  int
+		ContentPreview string
+	}
+	err := r.db.WithContext(ctx).Model(&model.Note{}).
+		Select(
+			"id, title, note_type, published_at, updated_at, notebook_order, SUBSTR(content_md, 1, ?) AS content_preview",
+			notebookExcerptPrefixChars,
+		).
+		Where("status = ? AND notebook_id = ?", domainnote.StatusPublished, notebookID.UUID()).
 		Order("notebook_order ASC, published_at ASC, id ASC").
-		Find(&rows).Error
+		Limit(maxNotebookPublicNotes).
+		Scan(&rows).Error
 	if err != nil {
 		return nil, shared.Internal("查询笔记本笔记列表失败", err)
 	}
 	out := make([]domainnote.PublishedNote, 0, len(rows))
 	for i := range rows {
-		out = append(out, publishedNoteFromPO(&rows[i]))
+		excerpt := compactNotebookPreview(rows[i].ContentPreview, notebookExcerptRunes)
+		contentHTML := ""
+		if excerpt != "" {
+			contentHTML = "<p>" + html.EscapeString(excerpt) + "</p>"
+		}
+		out = append(out, domainnote.PublishedNote{
+			ID:            shared.IDFromUUID(rows[i].ID),
+			Title:         rows[i].Title,
+			ContentHTML:   contentHTML,
+			Tags:          []string{},
+			PublishedAt:   derefTime(rows[i].PublishedAt),
+			UpdatedAt:     rows[i].UpdatedAt,
+			Type:          domainnote.Type(rows[i].NoteType),
+			NotebookOrder: rows[i].NotebookOrder,
+		})
 	}
 	return out, nil
+}
+
+// compactNotebookPreview 把截断后的 Markdown 前缀压成单行纯文本摘要，供目录页预览使用。
+func compactNotebookPreview(raw string, maxRunes int) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || maxRunes <= 0 {
+		return ""
+	}
+	s = strings.NewReplacer("\r\n", " ", "\n", " ", "\t", " ", "#", "", "*", "", "`", "", ">", "").Replace(s)
+	s = strings.Join(strings.Fields(s), " ")
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes]) + "…"
 }
 
 func (r *NoteRepository) SidebarSummary(ctx context.Context) (domainnote.SidebarSummary, error) {

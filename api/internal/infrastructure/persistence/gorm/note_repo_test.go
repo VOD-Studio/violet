@@ -3,6 +3,7 @@ package gorm
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -266,5 +267,21 @@ func TestNoteRepositorySidebarNotebooksAndSearch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, topic.ID(), reordered[0].ID)
 	assert.Equal(t, quick.ID(), reordered[1].ID)
+
+	// 超大正文在笔记本目录中只返回轻量摘要，不透传完整 HTML 正文
+	hugeMD := strings.Repeat("很长的笔记正文内容。", 500)
+	later := now.Add(5 * time.Minute)
+	huge := domainnote.Reconstruct(
+		shared.NewID(), author, "超长篇", hugeMD, "<p>"+hugeMD+"</p>",
+		domainnote.StatusPublished, &later, later, later, nil,
+		domainnote.Journal{Type: domainnote.TypeTopic, NotebookID: &nbID, NotebookOrder: 3},
+	)
+	require.NoError(t, repo.Create(context.Background(), huge))
+
+	projected, err := repo.FindPublishedByNotebook(context.Background(), nbID)
+	require.NoError(t, err)
+	require.Len(t, projected, 3)
+	assert.Less(t, len(projected[2].ContentHTML), 1000)
+	assert.Contains(t, projected[2].ContentHTML, "很长的笔记正文内容")
 }
 
