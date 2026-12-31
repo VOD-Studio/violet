@@ -88,9 +88,38 @@ function weightedPlainText(text: string): number {
 	const codePoints = Array.from(text, (ch) => ch.codePointAt(0) ?? 0);
 	let total = 0;
 	let prevEmoji = false;
+	let prevKeycapBase = false;
+	let usedVS = false;
+	let usedSkinTone = false;
+	let usedKeycap = false;
+	let inTagSeq = false;
+	let tagCount = 0;
 	for (let i = 0; i < codePoints.length; i++) {
 		const cp = codePoints[i] ?? 0;
-		if (isEmojiModifier(cp)) continue;
+		if ((cp === 0xfe0e || cp === 0xfe0f) && (prevEmoji || prevKeycapBase) && !usedVS) {
+			usedVS = true;
+			continue;
+		}
+		if (cp >= 0x1f3fb && cp <= 0x1f3ff && prevEmoji && !usedSkinTone) {
+			usedSkinTone = true;
+			continue;
+		}
+		if (cp === 0x20e3 && prevKeycapBase && !usedKeycap) {
+			usedKeycap = true;
+			prevEmoji = true;
+			continue;
+		}
+		if (cp >= 0xe0020 && cp <= 0xe007f && inTagSeq) {
+			if (cp === 0xe007f) {
+				inTagSeq = false;
+				continue;
+			}
+			if (tagCount < 32) {
+				tagCount++;
+				continue;
+			}
+			inTagSeq = false;
+		}
 		if (
 			cp === 0x200d &&
 			prevEmoji &&
@@ -98,6 +127,12 @@ function weightedPlainText(text: string): number {
 			isEmojiComponent(codePoints[i + 1] ?? 0)
 		) {
 			i++;
+			prevKeycapBase = false;
+			usedVS = false;
+			usedSkinTone = false;
+			usedKeycap = false;
+			inTagSeq = (codePoints[i] ?? 0) === 0x1f3f4;
+			tagCount = 0;
 			continue;
 		}
 		if (
@@ -107,11 +142,23 @@ function weightedPlainText(text: string): number {
 		) {
 			total += TWEET_EMOJI_WEIGHT;
 			prevEmoji = true;
+			prevKeycapBase = false;
+			usedVS = false;
+			usedSkinTone = false;
+			usedKeycap = false;
+			inTagSeq = false;
+			tagCount = 0;
 			i++;
 			continue;
 		}
 		total += codePointWeight(cp);
 		prevEmoji = isEmojiComponent(cp);
+		prevKeycapBase = isKeycapBase(cp);
+		usedVS = false;
+		usedSkinTone = false;
+		usedKeycap = false;
+		inTagSeq = cp === 0x1f3f4;
+		tagCount = 0;
 	}
 	return total;
 }
@@ -128,21 +175,16 @@ function codePointWeight(cp: number): number {
 	return 2;
 }
 
-function isEmojiModifier(cp: number): boolean {
-	return (
-		cp === 0xfe0e ||
-		cp === 0xfe0f ||
-		cp === 0x20e3 ||
-		(cp >= 0x1f3fb && cp <= 0x1f3ff) ||
-		(cp >= 0xe0020 && cp <= 0xe007f)
-	);
-}
-
 function isRegionalIndicator(cp: number): boolean {
 	return cp >= 0x1f1e6 && cp <= 0x1f1ff;
 }
 
+function isKeycapBase(cp: number): boolean {
+	return (cp >= 0x30 && cp <= 0x39) || cp === 0x23 || cp === 0x2a;
+}
+
 function isEmojiComponent(cp: number): boolean {
+	if (cp >= 0x1f3fb && cp <= 0x1f3ff) return false;
 	return (
 		(cp >= 0x1f000 && cp <= 0x1faff) ||
 		(cp >= 0x2600 && cp <= 0x27bf) ||
