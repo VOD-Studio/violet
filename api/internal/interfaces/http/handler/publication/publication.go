@@ -28,6 +28,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		Limit:    response.ParseLimit(r, 20, 100),
 		From:     query.Get("from"),
 		To:       query.Get("to"),
+		Kind:     query.Get("kind"),
 		Featured: query.Get("featured"),
 	})
 	if err != nil {

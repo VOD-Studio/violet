@@ -21,6 +21,11 @@ func registerPublicationPaths(t *openapi3.T) {
 			queryStrParam("from", "RFC3339 包含时间下界"),
 			queryStrParam("to", "RFC3339 不包含时间上界"),
 			&openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "kind", In: openapi3.ParameterInQuery,
+				Schema:      strEnum("发布物类型", "article", "note", "gallery"),
+				Description: "只返回这一类；缺省不限类型",
+			}},
+			&openapi3.ParameterRef{Value: &openapi3.Parameter{
 				Name: "featured", In: openapi3.ParameterInQuery,
 				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
 					Type: &openapi3.Types{openapi3.TypeBoolean}, Default: false,

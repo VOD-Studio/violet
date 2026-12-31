@@ -27,6 +27,8 @@ type ListQuery struct {
 	From string
 	// To 是不包含上界的 RFC3339 时间；空串表示无上界。
 	To string
+	// Kind 为 article、note 或 gallery；空串表示不限类型。
+	Kind string
 	// Featured 为空或 false 时不过滤，true 时只返回精选文章。
 	Featured string
 }
@@ -119,7 +121,11 @@ func (s *Service) parseQuery(input ListQuery) (domainpublication.Query, int, err
 	if err != nil {
 		return domainpublication.Query{}, 0, err
 	}
-	return domainpublication.Query{Cursor: cursor, From: from, To: to, FeaturedOnly: featuredOnly}, normalizeLimit(input.Limit), nil
+	kind := domainpublication.Kind(strings.TrimSpace(input.Kind))
+	if kind != "" && !validKind(kind) {
+		return domainpublication.Query{}, 0, shared.BadRequest("kind 参数必须为 article、note 或 gallery")
+	}
+	return domainpublication.Query{Cursor: cursor, From: from, To: to, Kind: kind, FeaturedOnly: featuredOnly}, normalizeLimit(input.Limit), nil
 }
 
 type cursorPayload struct {

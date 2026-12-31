@@ -71,6 +71,8 @@ type Query struct {
 	From *time.Time
 	// To 非 nil 时不包含该时间上界。
 	To *time.Time
+	// Kind 非空时只读取这一类。
+	Kind Kind
 	// FeaturedOnly 为 true 时只读取精选文章。
 	FeaturedOnly bool
 	// Limit 是数据库最多返回的记录数。
