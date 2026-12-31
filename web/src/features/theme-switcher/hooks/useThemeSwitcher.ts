@@ -7,7 +7,7 @@ import {
 	resolvePresetTheme,
 	type ThemePreference,
 } from "@shared/lib/theme-preference";
-import { animateAppearanceRipple } from "@shared/ui/appearance-transition";
+import { animateAppearance } from "@shared/ui/appearance-transition";
 import { useRouteContext, useRouter } from "@tanstack/react-router";
 import type { NormalizedTheme } from "@violetjs/theme";
 import { useCallback } from "react";
@@ -58,7 +58,7 @@ export function useThemeSwitcher(motion: "ripple" | "instant" = "ripple") {
 					void runAppearanceRerender(root.classList.contains("dark") ? "dark" : "light");
 				}
 			} else {
-				const transition = animateAppearanceRipple(
+				const transition = animateAppearance(
 					origin ?? { px: window.innerWidth / 2, py: window.innerHeight / 2 },
 					apply,
 					root.classList.contains("dark") ? "dark" : "light",
