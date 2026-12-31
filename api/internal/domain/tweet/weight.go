@@ -75,24 +75,27 @@ func weightedChunk(chunk string) int {
 func weightedPlainText(text string) int {
 	runes := []rune(text)
 	total := 0
+	prevEmoji := false
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
 		// 变体选择符、肤色修饰、键帽组合、标签序列与前一个 Emoji 合并，不重复计重。
 		if isEmojiModifier(r) {
 			continue
 		}
-		// ZWJ 连接下一码点组成复合 Emoji，整体不增加额外权重。
-		if r == 0x200D && i > 0 && i+1 < len(runes) {
+		// 仅当 ZWJ 连接两个 Emoji 组成复合序列时合并，防止普通文本插入 U+200D 绕过权重上限。
+		if r == 0x200D && prevEmoji && i+1 < len(runes) && isEmojiComponent(runes[i+1]) {
 			i++
 			continue
 		}
 		// 国旗由两个区域指示符组成，合并为单个 Emoji（计 2）。
 		if isRegionalIndicator(r) && i+1 < len(runes) && isRegionalIndicator(runes[i+1]) {
 			total += EmojiWeightedLength
+			prevEmoji = true
 			i++
 			continue
 		}
 		total += runeWeight(r)
+		prevEmoji = isEmojiComponent(r)
 	}
 	return total
 }
@@ -121,4 +124,28 @@ func isEmojiModifier(r rune) bool {
 
 func isRegionalIndicator(r rune) bool {
 	return r >= 0x1F1E6 && r <= 0x1F1FF
+}
+
+// isEmojiComponent 判断码点是否属于 Emoji / 象形符号区间（排除拉丁字母、数字与汉字）。
+func isEmojiComponent(r rune) bool {
+	switch {
+	case r >= 0x1F000 && r <= 0x1FAFF:
+		return true
+	case r >= 0x2600 && r <= 0x27BF:
+		return true
+	case r >= 0x2300 && r <= 0x23FF:
+		return true
+	case r >= 0x2B00 && r <= 0x2BFF:
+		return true
+	case r >= 0x2194 && r <= 0x21AA:
+		return true
+	case r >= 0x25AA && r <= 0x25FE:
+		return true
+	case r == 0x203C || r == 0x2049 || r == 0x2122 || r == 0x2139 ||
+		r == 0x2934 || r == 0x2935 || r == 0x3030 || r == 0x303D ||
+		r == 0x3297 || r == 0x3299:
+		return true
+	default:
+		return false
+	}
 }
