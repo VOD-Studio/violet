@@ -273,8 +273,9 @@ function ImagePreviewDialog({
 	return (
 		<DialogPrimitive.Root
 			open={isPresent}
-			// 嵌在容器里时不接管焦点与页面交互，页面其他区域仍可用。
-			modal={!container}
+			// 不用 Radix 的模态：它在 body 上改 pointer-events，开关时整页都要重算样式，退场动画因此掉帧。
+			// 全屏时遮罩层盖住整个窗口，焦点循环在上面处理；嵌在容器里时页面其他区域仍可用。
+			modal={false}
 			onOpenChange={(open) => !open && onClose()}
 		>
 			<DialogPrimitive.Content
@@ -287,6 +288,9 @@ function ImagePreviewDialog({
 				}}
 				onCloseAutoFocus={(event) => event.preventDefault()}
 				onEscapeKeyDown={(event) => event.preventDefault()}
+				onFocusOutside={(event) => {
+					if (!container) event.preventDefault();
+				}}
 			>
 				<motion.div
 					ref={overlayRef}
@@ -304,14 +308,13 @@ function ImagePreviewDialog({
 						container ? "absolute" : "fixed z-(--layer-float)",
 						className,
 					)}
-					// Radix modal 会禁用 body 指针事件；只有当前会话恢复交互。
 					style={{ pointerEvents: isPresent ? "auto" : "none" }}
 					onClick={onClose}
 				>
 					<DialogPrimitive.Title className="sr-only">图片预览</DialogPrimitive.Title>
 					{/* 避免全屏背景模糊与透明动画叠加拖慢高密度 DOM 页面帧率 */}
 					<motion.div
-						className="absolute inset-0 bg-scrim-paper"
+						className="absolute inset-0 bg-scrim-paper will-change-[opacity]"
 						style={{ opacity: chromeOpacity }}
 					/>
 					<motion.div

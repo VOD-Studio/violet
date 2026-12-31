@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../model/types";
 import { useConversationScroll } from "../useConversationScroll";
 
+const markRead = vi.hoisted(() => vi.fn());
 vi.mock("../../api/queries", () => ({
-	useMarkChatRead: () => ({ mutate: vi.fn(), isPending: false }),
+	useMarkChatRead: () => ({ mutate: markRead, isPending: false }),
 }));
 
 const me = { id: "u_me", username: "me", display_name: "Me", avatar_url: "" };
@@ -49,6 +50,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 			(props: typeof initialProps) =>
 				useConversationScroll({
 					...props,
+					latestLoaded: true,
 					currentUserID: me.id,
 					unreadCount: 0,
 					active: true,
@@ -84,6 +86,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					currentUserID: me.id,
 					messages,
 					historyLoaded: true,
+					latestLoaded: true,
 					unreadCount: 0,
 					active: true,
 					showDetails: false,
@@ -156,6 +159,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					currentUserID: me.id,
 					messages,
 					historyLoaded: true,
+					latestLoaded: true,
 					unreadCount: 5,
 					unreadMentionCount: 1,
 					active: true,
@@ -197,6 +201,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					currentUserID: me.id,
 					messages,
 					historyLoaded: true,
+					latestLoaded: true,
 					unreadCount: 0,
 					active: true,
 					showDetails: false,
@@ -219,7 +224,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 		expect([...result.current.animateInIds]).toEqual(["local:pending"]);
 	});
 
-	it("底部新消息按钮始终向下滚到底部，不反向往上跳到旧未读", () => {
+	it("底部新消息按钮始终向下滚到底部，不反向往上跳到旧未读", async () => {
 		const initial = [
 			makeMessage("m1", bob, "1", 1),
 			makeMessage("m2", bob, "2", 2),
@@ -234,6 +239,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					currentUserID: me.id,
 					messages: initial,
 					historyLoaded: true,
+					latestLoaded: true,
 					unreadCount: 5,
 					active: true,
 					showDetails: false,
@@ -244,19 +250,78 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 			{ wrapper },
 		);
 
-		const scrollTo = vi.fn();
 		const container = document.createElement("div");
 		Object.defineProperty(container, "scrollHeight", { value: 2000, configurable: true });
 		Object.defineProperty(container, "clientHeight", { value: 500, configurable: true });
-		container.scrollTo = scrollTo;
 		result.current.scrollContainerRef.current = container;
 
-		scrollTo.mockClear();
 		act(() => {
 			result.current.jumpToUnreadOrBottom();
 		});
-		expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1500 }));
+		await vi.waitFor(() => expect(container.scrollTop).toBe(1500));
 		expect(result.current.unseenNewCount).toBe(0);
+	});
+
+	it("缓存里还没有未读的那几条时先不定分隔线，等新的到了再数", () => {
+		const old = ["m1", "m2", "m3", "m4", "m5", "m6"].map((id, i) =>
+			makeMessage(id, bob, id, i),
+		);
+		const fresh = ["n1", "n2", "n3", "n4"].map((id, i) => makeMessage(id, bob, id, 10 + i));
+		const { result, rerender } = renderHook(
+			({ messages, latestLoaded }) =>
+				useConversationScroll({
+					conversationID: "c_stale",
+					currentUserID: me.id,
+					messages,
+					historyLoaded: true,
+					latestLoaded,
+					unreadCount: 4,
+					active: true,
+					showDetails: false,
+					hasNextPage: false,
+					isFetchingNextPage: false,
+					fetchNextPage: async () => {},
+				}),
+			{ initialProps: { messages: old, latestLoaded: false }, wrapper },
+		);
+		expect(result.current.unreadDividerAfterID).toBeNull();
+		rerender({ messages: [...old, ...fresh], latestLoaded: true });
+		expect(result.current.unreadDividerAfterID).toBe("m6");
+	});
+
+	it("新消息到齐之前不把旧的末条标为已读", async () => {
+		markRead.mockClear();
+		vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		const box = (top: number, height: number) =>
+			({ top, height, bottom: top + height }) as DOMRect;
+		const container = document.createElement("div");
+		container.getBoundingClientRect = () => box(0, 500);
+		const node = document.createElement("article");
+		node.getBoundingClientRect = () => box(100, 40);
+		const options = {
+			conversationID: "c_read",
+			currentUserID: me.id,
+			messages: [makeMessage("m1")],
+			historyLoaded: true,
+			unreadCount: 2,
+			active: true,
+			showDetails: false,
+			hasNextPage: false,
+			isFetchingNextPage: false,
+			fetchNextPage: async () => {},
+		};
+		const { rerender } = renderHook(
+			({ latestLoaded }) => {
+				const scroll = useConversationScroll({ ...options, latestLoaded });
+				scroll.scrollContainerRef.current = container;
+				scroll.messageRefs.current.m1 = node;
+			},
+			{ initialProps: { latestLoaded: false }, wrapper },
+		);
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		expect(markRead).not.toHaveBeenCalled();
+		rerender({ latestLoaded: true });
+		await vi.waitFor(() => expect(markRead).toHaveBeenCalled());
 	});
 
 	it("滚到底部后未读分隔线原地保留不卸载抖动，浮动未读与提及计数清空，新一轮后台未读再迁移分隔线", () => {
@@ -270,6 +335,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					currentUserID: me.id,
 					messages,
 					historyLoaded: true,
+					latestLoaded: true,
 					unreadCount,
 					active: true,
 					showDetails: false,

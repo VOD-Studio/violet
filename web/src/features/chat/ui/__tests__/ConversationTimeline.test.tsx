@@ -109,3 +109,23 @@ it("自己刚撤回的文字可以放回输入框，不能说话时没有按钮"
 	rerender(timeline(true));
 	expect(screen.queryByRole("button")).toBeNull();
 });
+
+it("未读分隔线挪走后，两边的消息留在原来的组里，正在播的视频不会重建", () => {
+	const messages = ["a", "b", "c"].map((id) => message(id, "bob", "08:00"));
+	const timeline = (count: number, divider: string | null) => (
+		<ConversationTimeline
+			messages={messages.slice(0, count)}
+			currentUserID="me"
+			unreadDividerAfterID={divider}
+			renderMessage={(item) => <canvas data-testid={item.id} />}
+		/>
+	);
+	const { rerender } = render(timeline(2, "a"));
+	const playing = screen.getByTestId("b");
+	rerender(timeline(3, "b"));
+	expect(screen.getByTestId("b")).toBe(playing);
+	expect(document.querySelectorAll("[data-chat-unread-divider]")).toHaveLength(1);
+	rerender(timeline(3, null));
+	expect(screen.getByTestId("b")).toBe(playing);
+	expect(document.querySelectorAll("[data-chat-unread-divider]")).toHaveLength(0);
+});

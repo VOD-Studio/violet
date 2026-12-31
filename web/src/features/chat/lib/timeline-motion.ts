@@ -1,5 +1,12 @@
 import { prefersReducedMotion, springSet, springStop, springTo } from "@shared/lib/spring";
-import { type BubbleBox, boxPath, dropPath, linkPath, neckPath } from "../ui/lake/bubble-path";
+import {
+	type BubbleBox,
+	boxPath,
+	budNeckPath,
+	dropPath,
+	linkPath,
+	neckPath,
+} from "../ui/lake/bubble-path";
 import { refreshLakeTint } from "../ui/lake/lake-tint";
 
 /** 消息列表开始由这里画气泡的水形后带上这个标记，气泡自己的底色随之去掉。 */
@@ -21,6 +28,10 @@ const RESIZE = { stiffness: 520, damping: 38 };
 const BUD_RADIUS = 15.5;
 /** 回应胶囊叠进气泡下沿的高度。 */
 const BUD_OVERLAP = 5;
+/** 胶囊和气泡接缝处的弧线半径。 */
+const BUD_FILLET = 6;
+/** 没挨着气泡的胶囊靠水颈连到旁边一颗，隔开超过半径之和的这么多倍就断开。 */
+const BUD_REACH = 1.3;
 /** 表情飞过来时，超过这么久没等到胶囊就作罢，毫秒。 */
 const FLIGHT_WAIT = 1500;
 
@@ -183,21 +194,43 @@ function swipeDrop(row: Row, shape: BubbleBox): string {
 	return dropPath(drop) + linkPath(edge, drop, 1.75);
 }
 
-/** 一个回应：胶囊本身，加上两侧和气泡接起来的小弧。 */
-function budPath(row: Row, bud: Bud, shape: BubbleBox): string {
-	const { box, size } = bud;
-	if (size < 0.05) return "";
-	const width = box.width * size;
-	const height = box.height * size;
-	const x = box.x + SKIN_BLEED + row.x + row.swipe + (box.width - width) / 2;
-	const right = x + width;
-	const radius = Math.min(BUD_RADIUS, height / 2);
-	const edge = shape.y + shape.height;
-	const y = bud.attached ? edge - BUD_OVERLAP : box.y + SKIN_BLEED + row.y;
-	const pill = boxPath({ x, y, width, height }, [radius, radius, radius, radius]);
-	if (!bud.attached) return pill;
-	const at = (px: number, py: number) => `${round(px)} ${round(py)}`;
-	return `${pill}M${at(x - 6, edge - 0.6)}L${at(x + 9, edge - 0.6)}L${at(x + 9, edge + 4)}L${at(x + 1.2, edge + 6.5)}Q${at(x + 2, edge)} ${at(x - 6, edge - 0.6)}ZM${at(right - 9, edge - 0.6)}L${at(right + 6, edge - 0.6)}Q${at(right - 2, edge)} ${at(right - 1.2, edge + 6.5)}L${at(right - 9, edge + 4)}Z`;
+/** 一条消息的回应：胶囊、和气泡的接缝，以及够不着气泡的胶囊连到旁边一颗的水颈。 */
+function budsPath(row: Row, shape: BubbleBox, radii: readonly [number, number, number, number]) {
+	let path = "";
+	const hanging: { pill: BubbleBox; joined: boolean }[] = [];
+	for (const { box, size, attached } of row.buds.values()) {
+		if (size < 0.05) continue;
+		const width = box.width * size;
+		const height = box.height * size;
+		const pill = {
+			x: box.x + SKIN_BLEED + row.x + row.swipe + (box.width - width) / 2,
+			y: attached ? shape.y + shape.height - BUD_OVERLAP : box.y + SKIN_BLEED + row.y,
+			width,
+			height,
+		};
+		path += boxPath(pill, [BUD_RADIUS, BUD_RADIUS, BUD_RADIUS, BUD_RADIUS]);
+		if (!attached) continue;
+		const neck = budNeckPath(shape, radii, pill, BUD_FILLET * Math.min(1, size));
+		path += neck;
+		hanging.push({ pill, joined: neck !== "" });
+	}
+	hanging.sort((a, b) => a.pill.x - b.pill.x);
+	hanging.forEach(({ pill, joined }, index) => {
+		const next = hanging[index + 1];
+		if (!next || (joined && next.joined)) return;
+		const radius = Math.min(BUD_RADIUS, pill.height / 2);
+		const nextRadius = Math.min(BUD_RADIUS, next.pill.height / 2);
+		path += linkPath(
+			{ x: pill.x + pill.width - radius, y: pill.y + pill.height / 2, radius },
+			{
+				x: next.pill.x + nextRadius,
+				y: next.pill.y + next.pill.height / 2,
+				radius: nextRadius,
+			},
+			BUD_REACH,
+		);
+	});
+	return path;
 }
 
 function paintBuds(row: Row) {
@@ -228,6 +261,7 @@ function paintRow(row: Row) {
 
 function paintBlock(block: Block) {
 	shift(block.element, block.x, block.y);
+	if (block.y === 0 && block.element.style.willChange) block.element.style.willChange = "";
 	for (const row of block.rows) paintRow(row);
 	const last = block.rows.at(-1);
 	if (block.avatar && last) shift(block.avatar, last.swipe, 0);
@@ -238,13 +272,13 @@ function paintBlock(block: Block) {
 		if (!row.bubble) return;
 		const shape = shapes[index];
 		const tail = row.bubble.dataset.tail === "true" ? TAIL : RADIUS;
-		path += boxPath(shape, [
+		const radii = [
 			RADIUS,
 			RADIUS,
 			block.mine ? tail : RADIUS,
 			block.mine ? RADIUS : tail,
-		]);
-		for (const bud of row.buds.values()) path += budPath(row, bud, shape);
+		] as const;
+		path += boxPath(shape, radii) + budsPath(row, shape, radii);
 		const next = block.rows[index + 1];
 		if (next?.bubble && !("chatBreak" in next.element.dataset)) {
 			path += neckPath(shape, shapes[index + 1], block.mine);
@@ -547,6 +581,7 @@ export function createTimelineMotion({
 	const veil = {
 		opacity: 1,
 		paint: () => {
+			content.style.willChange = veil.opacity > 0.995 ? "" : "opacity";
 			content.style.opacity = veil.opacity > 0.995 ? "" : String(round(clamp(veil.opacity)));
 		},
 	};
@@ -559,6 +594,8 @@ export function createTimelineMotion({
 			.slice(-ENTERING_BLOCKS)
 			.reverse()
 			.forEach((block, index) => {
+				// 单独成层，浮上来的途中只移动，不逐帧重画
+				block.element.style.willChange = "transform";
 				springSet(block, "y", 34 + index * 5);
 				springTo(block, "y", 0, {
 					...MAKE_ROOM,
@@ -574,6 +611,8 @@ export function createTimelineMotion({
 
 	function sync() {
 		const { fresh, moved: carried } = collect();
+		// 赶在量布局之前，免得量完再改一遍全部气泡的样式
+		if (!started && rows.size > 0) content.setAttribute(SKINNED, "");
 		const { next, boxes, sprouts } = measure();
 		const width = content.clientWidth;
 		const view = viewport.clientHeight;
@@ -653,7 +692,6 @@ export function createTimelineMotion({
 		contentWidth = width;
 		if (!started && rows.size > 0) {
 			started = true;
-			content.setAttribute(SKINNED, "");
 		}
 		if (moved.size > 0) settled();
 	}
@@ -763,6 +801,7 @@ export function createTimelineMotion({
 			ghost.setAttribute("aria-hidden", "true");
 			ghost.removeAttribute("data-testid");
 			ghost.dataset.chatLeaving = "";
+			ghost.style.willChange = "opacity, transform";
 			ghost.inert = true;
 			ghost.append(list);
 			// 排在前面，新的消息盖在它上面
@@ -783,6 +822,7 @@ export function createTimelineMotion({
 		dispose() {
 			springStop(veil);
 			content.style.opacity = "";
+			content.style.willChange = "";
 			for (const flyer of flyers) flyer.remove();
 			viewport.removeEventListener("scroll", onScroll);
 			observer?.disconnect();

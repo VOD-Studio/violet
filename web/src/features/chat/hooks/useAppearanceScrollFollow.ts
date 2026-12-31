@@ -1,10 +1,13 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { layoutTop } from "../lib/glide-scroll";
 import type { ChatMessage } from "../model/types";
 
 interface AppearanceScrollFollowOptions {
 	scrollRef: RefObject<HTMLDivElement | null>;
 	followLatestRef: RefObject<boolean>;
 	prependAnchorRef: RefObject<number | null>;
+	/** 正在滑向别处，位置由它决定，这里不插手。 */
+	glidingRef: RefObject<unknown>;
 	messageRefs: RefObject<Record<string, HTMLElement | null>>;
 	messages: ChatMessage[];
 	conversationID: string;
@@ -20,16 +23,19 @@ interface MessageScrollAnchor {
  * 贴底时跟随末条，翻阅历史时保持下方消息的位置。
  *
  * @remarks 顶部翻页的高度回补由调用方完成，此处不重复补偿。
+ * @returns `hold` 让一条消息停在屏幕上原来的地方，期间贴底也不跟随；返回的函数解除它。
  */
 export function useAppearanceScrollFollow({
 	scrollRef,
 	followLatestRef,
 	prependAnchorRef,
+	glidingRef,
 	messageRefs,
 	messages,
 	conversationID,
 }: AppearanceScrollFollowOptions) {
 	const messagesRef = useRef(messages);
+	const heldRef = useRef<{ element: HTMLElement; offset: number } | null>(null);
 	const restoreRef = useRef<{ conversationID: string; restore: () => void } | null>(null);
 	useLayoutEffect(() => {
 		messagesRef.current = messages;
@@ -106,7 +112,13 @@ export function useAppearanceScrollFollow({
 			}
 		};
 		const restore = () => {
-			if (prependAnchorRef.current !== null) {
+			if (prependAnchorRef.current !== null || glidingRef.current) {
+				rememberPosition();
+				return;
+			}
+			const held = heldRef.current;
+			if (held?.element.isConnected) {
+				viewport.scrollTop = layoutTop(held.element, viewport) - held.offset;
 				rememberPosition();
 				return;
 			}
@@ -144,5 +156,19 @@ export function useAppearanceScrollFollow({
 			observer.disconnect();
 			restoreRef.current = null;
 		};
-	}, [scrollRef, followLatestRef, prependAnchorRef, messageRefs, conversationID]);
+	}, [scrollRef, followLatestRef, prependAnchorRef, glidingRef, messageRefs, conversationID]);
+
+	const hold = useCallback(
+		(element: HTMLElement) => {
+			const viewport = scrollRef.current;
+			if (!viewport) return () => {};
+			const held = { element, offset: layoutTop(element, viewport) - viewport.scrollTop };
+			heldRef.current = held;
+			return () => {
+				if (heldRef.current === held) heldRef.current = null;
+			};
+		},
+		[scrollRef],
+	);
+	return { hold, heldRef };
 }

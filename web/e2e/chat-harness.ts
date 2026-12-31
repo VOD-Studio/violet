@@ -65,6 +65,8 @@ const reply = (route: Route, data: unknown, paged = false) =>
 /** 会话里另外要有的消息，以及它们引用的站内文件。 */
 export interface ChatHarnessOptions {
 	newer?: readonly Record<string, unknown>[];
+	/** `c1` 有多少条未读。 */
+	unread?: number;
 	/** 列表里除 `c1` 之外的会话，字段不全时沿用 `c1` 的。 */
 	others?: readonly (Record<string, unknown> & { id: string })[];
 	/** `ready` 完成之前不回应，用来停在加载中的样子。 */
@@ -81,7 +83,7 @@ export { peer as chatPeer };
  */
 export async function prepareChat(
 	page: Page,
-	{ newer = [], others = [], files = {} }: ChatHarnessOptions = {},
+	{ newer = [], unread = 0, others = [], files = {} }: ChatHarnessOptions = {},
 ) {
 	await page
 		.context()
@@ -129,10 +131,14 @@ export async function prepareChat(
 		if (path === "/api/v1/chat/conversations")
 			return reply(
 				route,
-				[conversation, ...others.map((other) => ({ ...conversation, ...other }))],
+				[
+					{ ...conversation, unread_count: unread },
+					...others.map((other) => ({ ...conversation, ...other })),
+				],
 				true,
 			);
-		if (path === "/api/v1/chat/conversations/c1") return reply(route, conversation);
+		if (path === "/api/v1/chat/conversations/c1")
+			return reply(route, { ...conversation, unread_count: unread });
 		if (path.endsWith("/read-positions"))
 			return reply(route, [
 				{ user: self },

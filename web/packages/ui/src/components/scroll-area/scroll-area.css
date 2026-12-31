@@ -187,8 +187,11 @@
 	inline-size: var(--v-scrollbar-length);
 }
 
-/* 子选择器只命中自己的滑块，嵌套的 ScrollArea 不会被外层悬停一并唤出。 */
-.v-scroll-area:hover > .v-scrollbar > .v-scrollbar__thumb,
+/*
+ * 子选择器只命中自己的滑块，嵌套的 ScrollArea 不会被外层悬停一并唤出。
+ * 悬停用属性标记：宿主用了 Tailwind 的 group-hover 时，容器上只要有 :hover 规则，指针一进出整片内容都要重算样式。
+ */
+.v-scroll-area[data-hovered] > .v-scrollbar > .v-scrollbar__thumb,
 .v-scroll-area[data-scrolling] > .v-scrollbar > .v-scrollbar__thumb,
 .v-document-scrollbar[data-scrolling] > .v-scrollbar > .v-scrollbar__thumb,
 .v-scrollbar__thumb:hover,

@@ -20,6 +20,7 @@ import { ChatMotionProvider, useTimelineMotion } from "../hooks/use-chat-motion"
 import { useComposerDock } from "../hooks/use-composer-dock";
 import { useConversationPins } from "../hooks/use-conversation-pins";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
+import { useLatestLoaded } from "../hooks/use-latest-loaded";
 import {
 	type BotWorkPlace,
 	type MessageActions,
@@ -212,11 +213,19 @@ export function ConversationPanel({
 			),
 		[outgoing],
 	);
+	const latestLoaded = useLatestLoaded({
+		conversation,
+		messages: serverMessages,
+		loaded: messagePages !== undefined,
+		fetching: messagesFetching,
+		refetch: reloadMessages,
+	});
 	const scroll = useConversationScroll({
 		conversationID: conversation.id,
 		currentUserID,
 		messages,
 		historyLoaded: messagePages !== undefined,
+		latestLoaded,
 		unreadCount: conversation.unread_count,
 		unreadMentionCount: conversation.unread_mention_count,
 		// 被移出后读到哪儿不再有人记
@@ -230,7 +239,8 @@ export function ConversationPanel({
 		messages,
 		scroll.unreadDividerAfterID,
 	]);
-	const { messageRefs, highlightedID, jumpTo, scrollToBottom, animateInIds } = scroll;
+	const { messageRefs, highlightedID, jumpTo, scrollToBottom, animateInIds, holdMessage } =
+		scroll;
 
 	const currentMember = useMemo(
 		() => members.find((member) => member.user.id === currentUserID),
@@ -384,6 +394,7 @@ export function ConversationPanel({
 						),
 			canStopAny: canManageMessages && conversation.kind !== "direct",
 			openWork: (message, at) => setWork({ messageID: message.id, at }),
+			hold: holdMessage,
 		}),
 		[
 			saved,
@@ -396,6 +407,7 @@ export function ConversationPanel({
 			reportable,
 			report,
 			keepers,
+			holdMessage,
 		],
 	);
 	const appendDraft = useAppendDraft(conversation.id);
@@ -432,7 +444,7 @@ export function ConversationPanel({
 		panelRef.current = node;
 		setDropTarget(node);
 	}, []);
-	const dockRef = useComposerDock();
+	const dock = useComposerDock();
 	const [searchOpen, setSearchOpen] = useState(false);
 
 	const bubbleProps = (message: ChatMessage, place: MessagePlace) => {
@@ -515,8 +527,9 @@ export function ConversationPanel({
 
 						<div className="relative flex min-h-0 flex-1 overflow-hidden">
 							<section
-								ref={dockRef}
-								className="relative flex min-h-0 min-w-0 flex-1 flex-col [--chat-dock:5.5rem]"
+								ref={dock.ref}
+								style={dock.style}
+								className="relative flex min-h-0 min-w-0 flex-1 flex-col"
 							>
 								<ConversationMessageViewport
 									scroll={scroll}

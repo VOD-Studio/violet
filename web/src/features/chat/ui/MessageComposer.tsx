@@ -139,7 +139,7 @@ export function MessageComposer({
 					}}
 				>
 					<ChatRichInput
-						className="min-h-13.5 rounded-none bg-transparent! p-0 shadow-none!"
+						className="min-h-13.5 rounded-none bg-transparent! p-0 shadow-none! before:hidden"
 						inputClassName="my-1.5 min-h-10.5 max-h-38.5 [scrollbar-width:none] px-1 py-2.5 text-base leading-5.5 data-scrolled:mask-t-from-[calc(100%-14px)] md:text-[15px]"
 						emojiButtonClassName="size-10.5 rounded-full text-muted-foreground [&_svg]:size-6"
 						inlineHeader={

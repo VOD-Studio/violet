@@ -124,6 +124,89 @@ export function boxPath(
 	return `M${round(x + a)} ${round(y)}H${round(right - b)}${arc(b, right, y + b)}V${round(bottom - c)}${arc(c, right - c, bottom)}H${round(x + d)}${arc(d, x, bottom - d)}V${round(y + a)}${arc(a, x + a, y)}Z`;
 }
 
+/** 四角圆角依次为左上、右上、右下、左下。 */
+type Corners = readonly [number, number, number, number];
+
+/** 点到圆角矩形边缘的距离，在里面为负。 */
+function distanceTo({ x, y, width, height }: BubbleBox, radii: Corners, [px, py]: Point): number {
+	const dx = px - (x + width / 2);
+	const dy = py - (y + height / 2);
+	const corner = dy < 0 ? (dx < 0 ? 0 : 1) : dx < 0 ? 3 : 2;
+	const radius = Math.min(radii[corner], width / 2, height / 2);
+	const qx = Math.abs(dx) - width / 2 + radius;
+	const qy = Math.abs(dy) - height / 2 + radius;
+	return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - radius;
+}
+
+/** 从 `point` 往圆角矩形走 `distance`，落在它的边上。 */
+function towards(box: BubbleBox, radii: Corners, [x, y]: Point, distance: number): Point {
+	const step = 0.01;
+	const slopeX = distanceTo(box, radii, [x + step, y]) - distanceTo(box, radii, [x - step, y]);
+	const slopeY = distanceTo(box, radii, [x, y + step]) - distanceTo(box, radii, [x, y - step]);
+	const length = Math.hypot(slopeX, slopeY) || 1;
+	return [x - (slopeX / length) * distance, y - (slopeY / length) * distance];
+}
+
+/** 沿胶囊上半边外面 `gap` 处从左中走到右中，`t` 从 0 到 1；同时给出胶囊上最近的点。 */
+function alongTop({ x, y, width, height }: BubbleBox, gap: number, t: number) {
+	const radius = Math.min(width, height) / 2;
+	const flat = width - radius * 2;
+	const turn = ((radius + gap) * Math.PI) / 2;
+	const at = t * (turn * 2 + flat);
+	const straight = Math.min(flat, Math.max(0, at - turn));
+	const turned = at - straight;
+	const angle = Math.PI + (turned / (turn * 2)) * Math.PI;
+	const cx = x + radius + straight;
+	const on = (r: number): Point => [cx + r * Math.cos(angle), y + radius + r * Math.sin(angle)];
+	return { outside: on(radius + gap), touch: on(radius) };
+}
+
+const TOP_SAMPLES = 32;
+
+/**
+ * 挂在气泡边上的胶囊和气泡之间的弧形接缝。
+ *
+ * 接缝只长在两者真正挨着的地方：胶囊比气泡宽、伸出气泡的圆角时，弧线从气泡的圆角或侧边接过去。
+ *
+ * @param fillet - 弧线的半径
+ * @returns SVG 路径；挨不着时为空串
+ */
+export function budNeckPath(
+	bubble: BubbleBox,
+	radii: Corners,
+	pill: BubbleBox,
+	fillet: number,
+): string {
+	if (fillet <= 0) return "";
+	const gapAt = (t: number) =>
+		distanceTo(bubble, radii, alongTop(pill, fillet, t).outside) - fillet;
+	let first = -1;
+	let last = -1;
+	for (let i = 0; i <= TOP_SAMPLES; i++) {
+		if (gapAt(i / TOP_SAMPLES) >= 0) continue;
+		if (first < 0) first = i;
+		last = i;
+	}
+	if (first < 0) return "";
+	const edge = (inside: number, outside: number) => {
+		if (outside < 0 || outside > TOP_SAMPLES) return inside / TOP_SAMPLES;
+		let near = inside / TOP_SAMPLES;
+		let far = outside / TOP_SAMPLES;
+		for (let i = 0; i < 12; i++) {
+			const middle = (near + far) / 2;
+			if (gapAt(middle) < 0) near = middle;
+			else far = middle;
+		}
+		return near;
+	};
+	const left = alongTop(pill, fillet, edge(first, first - 1));
+	const right = alongTop(pill, fillet, edge(last, last + 1));
+	const from = towards(bubble, radii, left.outside, fillet);
+	const to = towards(bubble, radii, right.outside, fillet);
+	const arc = `A${round(fillet)} ${round(fillet)} 0 0 0 `;
+	return `M${format([from])}L${format([to])}${arc}${format([right.touch])}L${format([left.touch])}${arc}${format([from])}Z`;
+}
+
 /** 一颗圆水珠。 */
 export interface Drop {
 	x: number;

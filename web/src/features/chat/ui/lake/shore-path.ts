@@ -22,8 +22,8 @@ export function shorePath(
 	if (inlet) {
 		const { top, bottom } = inlet;
 		const tall = bottom - top;
-		// 凹口被滚动裁得很矮时一起变浅，不会挤成尖角
-		const open = inlet.open * Math.min(1, Math.max(0, tall / 40));
+		// 只在快要滚出去时才变浅，否则头像会有一半落在纸上
+		const open = inlet.open * Math.min(1, Math.max(0, tall / 20));
 		if (tall > 6 && open > 0.03) {
 			const left = width - (width - 10) * open;
 			const bend = Math.min(24, tall / 2);

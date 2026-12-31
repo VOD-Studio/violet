@@ -39,3 +39,29 @@ it("图片加载失败会自动再试，都不成功才提示重试", () => {
 	expect(screen.getByRole("img").getAttribute("src")).toBe(media.url);
 	expect(onImage).toHaveBeenCalledOnce();
 });
+
+it("没有宽高的图片先占好位置，加载后按实际比例显示，再次出现时直接用它", () => {
+	const unsized = { ...media, url: `${media.url}-unsized` };
+	const show = () =>
+		render(
+			<ChatStandaloneMedia
+				layout={{ kind: "image", media: unsized }}
+				mine={false}
+				onImage={vi.fn()}
+			/>,
+		);
+	const { unmount } = show();
+	const image = screen.getByRole("img");
+	expect(image.style.height).toBe("216px");
+	expect(image.className).toContain("opacity-0");
+
+	Object.defineProperty(image, "naturalWidth", { value: 600 });
+	Object.defineProperty(image, "naturalHeight", { value: 1200 });
+	fireEvent.load(image);
+	expect([image.style.width, image.style.height]).toEqual(["180px", "360px"]);
+	expect(image.className).not.toContain("opacity-0");
+
+	unmount();
+	show();
+	expect(screen.getByRole("img").style.height).toBe("360px");
+});

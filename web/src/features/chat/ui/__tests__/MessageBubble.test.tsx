@@ -1141,6 +1141,7 @@ describe("MessageBubble 移动端消息操作", () => {
 			pinnedIDs: new Set(),
 			canStopAny: false,
 			openWork: vi.fn(),
+			hold: () => () => {},
 			report,
 		};
 		const bubble = (viewer: string) => (
