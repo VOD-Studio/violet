@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
 	Archive,
+	BookHeart,
 	BookOpen,
 	FileText,
 	FolderKanban,
@@ -84,9 +85,23 @@ export const NAV_ITEMS: NavItem[] = [
 	},
 	{
 		label: "手记",
-		to: "/journal",
+		to: "/notes",
 		icon: NotebookText,
-		description: "按日期、分类和项目浏览手记",
+		description: "浏览个人笔记与莫芙日记",
+		children: [
+			{
+				label: "笔记",
+				to: "/notes",
+				icon: NotebookText,
+				description: "随记、主题笔记、踩坑与笔记本",
+			},
+			{
+				label: "莫芙日记",
+				to: "/diary",
+				icon: BookHeart,
+				description: "MofuBot 每日自动写下的公开日记",
+			},
+		],
 	},
 	{
 		label: "推文",

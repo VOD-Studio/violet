@@ -20,7 +20,12 @@ export function HomeContentLink({ item, className, children }: HomeContentLinkPr
 			);
 		case "note":
 			return (
-				<Link to="/journal/$id" params={{ id: item.route_key }} className={className}>
+				<Link
+					to="/notes/$id"
+					params={{ id: item.route_key }}
+					search={{}}
+					className={className}
+				>
 					{children}
 				</Link>
 			);

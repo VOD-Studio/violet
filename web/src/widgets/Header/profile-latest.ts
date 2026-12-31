@@ -51,7 +51,7 @@ export function latestNote(
 	return {
 		title: noteTitle(note),
 		date: monthDay(note.published_at),
-		href: `/journal/${note.id}`,
+		href: `/notes/${note.id}`,
 	};
 }
 
