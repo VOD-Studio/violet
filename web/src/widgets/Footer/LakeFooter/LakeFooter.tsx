@@ -189,11 +189,14 @@ function Deep({
 		near,
 	);
 
+	const swell = (id: string | null) => {
+		pointedRef.current = id;
+		bubblesRef.current?.point(id);
+	};
 	const point = (bubble: Bubble | null) => {
 		const id = bubble?.id ?? null;
 		if (id === pointedRef.current) return;
-		pointedRef.current = id;
-		bubblesRef.current?.point(id);
+		swell(id);
 		if (hostRef.current) hostRef.current.style.cursor = id ? "pointer" : "";
 		const article = articles.find((item) => item.id === id);
 		if (bubble && article) {
@@ -290,13 +293,8 @@ function Deep({
 						key={article.id}
 						to="/blog/$slug"
 						params={{ slug: article.route_key }}
-						onFocus={() =>
-							point(
-								bubblesRef.current?.bubbles.find(({ id }) => id === article.id) ??
-									null,
-							)
-						}
-						onBlur={() => point(null)}
+						onFocus={() => swell(article.id)}
+						onBlur={() => swell(null)}
 					>
 						{article.title}
 					</Link>

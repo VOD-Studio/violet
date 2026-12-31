@@ -127,14 +127,33 @@
 	opacity: 1;
 }
 
-.list {
+/* 平时看不见，键盘走到哪一篇，哪一篇的题目浮在水底 */
+.list a {
 	position: absolute;
-	top: 50%;
-	left: 0;
-	width: 1px;
-	height: 1px;
+	bottom: 40px;
+	left: 50%;
+	width: max-content;
+	max-width: calc(100% - 40px);
+	padding: 10px 18px;
 	overflow: hidden;
+	color: var(--popover-foreground);
+	background: var(--popover);
+	border-radius: 21px;
+	font-weight: 600;
+	font-size: 15px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	transform: translateX(-50%);
+}
+
+.list a:not(:focus-visible) {
 	clip-path: inset(50%);
+	pointer-events: none;
+}
+
+.list a:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
 }
 
 .tip {
