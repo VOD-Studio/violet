@@ -54,9 +54,10 @@ import { UserSiteBadges } from "./UserSiteBadges";
 /** 正文与引用在气泡里，发送状态、读者头像和回应在气泡外；已经删除的消息不在这里显示。 */
 export interface MessageBubbleProps {
 	message: ChatMessage;
-	sending?: Pick<OutgoingMessage, "status" | "progress" | "error">;
+	sending?: Pick<OutgoingMessage, "status" | "progress" | "step" | "error">;
 	onRetry?: () => void;
 	onRetryMessage?: (clientMessageID: string) => void;
+	onCancelMessage?: (clientMessageID: string) => void;
 	currentUserID: string;
 	/** 会话形态决定已读回执是否提供成员名单。 */
 	conversationKind: ConversationKind;
@@ -110,6 +111,7 @@ export const MessageBubble = memo(function MessageBubble({
 	sending,
 	onRetry,
 	onRetryMessage,
+	onCancelMessage,
 	currentUserID,
 	conversationKind,
 	canClosePoll = false,
@@ -172,6 +174,8 @@ export const MessageBubble = memo(function MessageBubble({
 		: onRetryMessage
 			? () => onRetryMessage(message.client_message_id ?? "")
 			: undefined;
+	const handleCancel =
+		onCancelMessage && (() => onCancelMessage(message.client_message_id ?? ""));
 	const handleRemove = onRemove && (() => onRemove(message));
 	const handleReply = onReply
 		? onReply
@@ -429,6 +433,7 @@ export const MessageBubble = memo(function MessageBubble({
 			mine={mine}
 			inBubble={mediaInBubble}
 			sending={sending}
+			onCancelSending={handleCancel}
 			reply={mediaInBubble ? undefined : reply}
 			caption={body && !mediaInBubble ? content : undefined}
 			onImage={onImage}

@@ -107,6 +107,7 @@
 		"mdast-util-from-markdown": "^2.0.3",
 		"mdast-util-gfm-autolink-literal": "^2.0.1",
 		"mdast-util-gfm-strikethrough": "^2.0.0",
+		"mediabunny": "^1.66.8",
 		"mermaid": "^11.16.0",
 		"micromark-extension-gfm-autolink-literal": "^2.1.0",
 		"micromark-extension-gfm-strikethrough": "^2.1.0",

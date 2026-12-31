@@ -47,15 +47,19 @@ export function sortChatFiles(files: readonly File[], asFile = false): SortedCha
 			sorted.pictures.push(file);
 			continue;
 		}
-		const problem = chatFileError(file);
+		const video = file.type
+			? VIDEO_TYPES.test(file.type.toLowerCase())
+			: VIDEO_EXTENSIONS.includes(getExtension(file.name));
+		const kind = video && !asFile ? "video" : "file";
+		// 视频能压缩，超过上限的也先收下，压完再看
+		const problem = chatFileError(
+			kind === "video" ? { name: file.name, size: Math.min(file.size, 1) } : file,
+		);
 		if (problem) {
 			sorted.problem ??= problem;
 			continue;
 		}
-		const video = file.type
-			? VIDEO_TYPES.test(file.type.toLowerCase())
-			: VIDEO_EXTENSIONS.includes(getExtension(file.name));
-		sorted.attachments.push({ kind: video && !asFile ? "video" : "file", file });
+		sorted.attachments.push({ kind, file });
 	}
 	return sorted;
 }

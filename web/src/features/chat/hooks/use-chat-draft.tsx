@@ -11,6 +11,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { DEFAULT_VIDEO_QUALITY, type VideoQuality } from "../lib/video-quality";
 import type { ChatMessage } from "../model/types";
 
 /** 输入框上方等待发送的视频或文件。 */
@@ -31,6 +32,8 @@ type ChatDraft = {
 	content: string;
 	images: ImageUploadReference[];
 	files: DraftFile[];
+	/** 草稿里的视频共用一个清晰度。 */
+	videoQuality: VideoQuality;
 	reply: ChatMessage | null;
 };
 
@@ -48,7 +51,13 @@ interface DraftStore {
 	listeners: Set<() => void>;
 }
 const DraftContext = createContext<DraftStore | null>(null);
-const EMPTY_DRAFT: ChatDraft = { content: "", images: [], files: [], reply: null };
+const EMPTY_DRAFT: ChatDraft = {
+	content: "",
+	images: [],
+	files: [],
+	videoQuality: DEFAULT_VIDEO_QUALITY,
+	reply: null,
+};
 
 /** 草稿只在本次工作区内按会话隔离；离开工作区后释放本地预览，不写浏览器存储。 */
 export function ChatDraftProvider({ children }: { children: ReactNode }) {

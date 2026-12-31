@@ -37,7 +37,7 @@ import { canPinMessages } from "../lib/message-tools";
 import { flyPin } from "../lib/pin-flight";
 import { speakingBlock } from "../lib/speaking-block";
 import { useChatLiveReplies } from "../model/chat-live-replies";
-import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
+import { cancelChatMessage, retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import { rememberRemoved } from "../model/removed-messages";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
@@ -462,6 +462,7 @@ export function ConversationPanel({
 			message,
 			sending,
 			onRetryMessage: sending ? handleRetryMessage : undefined,
+			onCancelMessage: sending ? cancelChatMessage : undefined,
 			registerMessageNode,
 			showSender: place.first,
 			lastInGroup: place.last,

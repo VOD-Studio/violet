@@ -1,31 +1,38 @@
-import type { ImageUploadTask } from "@shared/lib/image-upload-task";
+import type { ImageUploadTask, UploadStep } from "@shared/lib/image-upload-task";
 import { formatFileSize, getExtension } from "@shared/ui/file-preview/utils/mime-utils";
 import { formatTime } from "@shared/ui/video-preview/utils/format";
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { Plus, RotateCw, X } from "lucide-react";
+import { RotateCw, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DraftFile } from "../hooks/use-chat-draft";
+import type { VideoQuality, VideoSummary } from "../lib/video-quality";
+import { ComposerVideoQuality } from "./ComposerVideoQuality";
 import { FilePage } from "./FilePage";
 import { FillingDrop } from "./FillingDrop";
 
-type UploadState = { status: "uploading" | "done" | "failed"; progress: number };
+export type UploadState = {
+	status: "uploading" | "done" | "failed";
+	progress: number;
+	step?: UploadStep;
+};
 
 /** 放进草稿就开始上传，发送时接着用同一个任务。 */
-function useUpload(task: ImageUploadTask) {
+function useUpload(task: ImageUploadTask, onChange?: (state: UploadState) => void) {
 	const [state, setState] = useState<UploadState>(() => ({
 		status: task.result ? "done" : "uploading",
 		progress: task.progress,
 	}));
 	const [attempt, setAttempt] = useState(0);
+	useEffect(() => onChange?.(state), [state, onChange]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: attempt 用来重新上传
 	useEffect(() => {
 		let active = true;
 		const report = (next: UploadState) => {
 			if (active) setState(next);
 		};
-		task.upload((progress) => report({ status: "uploading", progress })).then(
+		task.upload((progress) => report({ status: "uploading", progress, step: task.step })).then(
 			() => report({ status: "done", progress: 100 }),
 			() => report({ status: "failed", progress: 0 }),
 		);
@@ -82,12 +89,18 @@ interface DraftTileProps {
 	item: DraftFile;
 	/** 同时放进来的几个依次弹出，这是其中第几个。 */
 	order: number;
+	/** 视频怎么都发不了，不显示进度和重试。 */
+	blocked: boolean;
 	onRemove: () => void;
+	onUploadChange: (id: string, state: UploadState) => void;
 }
 
-function DraftTile({ item, order, onRemove }: DraftTileProps) {
+function DraftTile({ item, order, blocked, onRemove, onUploadChange }: DraftTileProps) {
 	const { file, previewURL } = item.task;
-	const upload = useUpload(item.task);
+	const upload = useUpload(
+		item.task,
+		useCallback((state) => onUploadChange(item.id, state), [item.id, onUploadChange]),
+	);
 	const [duration, setDuration] = useState<number>();
 	const still = useReducedMotion();
 	const [delay] = useState(still ? 0 : order * 0.04);
@@ -138,7 +151,7 @@ function DraftTile({ item, order, onRemove }: DraftTileProps) {
 					</span>
 				</div>
 			)}
-			<UploadMark name={file.name} upload={upload} video={video} />
+			{!(blocked && video) && <UploadMark name={file.name} upload={upload} video={video} />}
 			<button
 				type="button"
 				aria-label={`移除 ${file.name}`}
@@ -155,39 +168,51 @@ function DraftTile({ item, order, onRemove }: DraftTileProps) {
 export function ComposerFiles({
 	files,
 	onRemove,
-	onAdd,
+	videos,
+	onVideoQualityChange,
 }: {
 	files: readonly DraftFile[];
 	onRemove: (id: string) => void;
-	onAdd: () => void;
+	videos?: VideoSummary;
+	onVideoQualityChange: (quality: VideoQuality) => void;
 }) {
+	const [uploads, setUploads] = useState<Record<string, UploadState>>({});
+	const noteUpload = useCallback(
+		(id: string, state: UploadState) => setUploads((all) => ({ ...all, [id]: state })),
+		[],
+	);
 	const shown = useRef(0);
 	const settled = Math.min(shown.current, files.length);
 	useEffect(() => {
 		shown.current = files.length;
 	}, [files.length]);
 	return (
-		<div className="flex gap-2 overflow-x-auto px-3.5 pt-3 pb-0.5">
-			<ul aria-label="待发送的视频和文件" className="flex gap-2">
-				<AnimatePresence>
-					{files.map((item, index) => (
-						<DraftTile
-							key={item.id}
-							item={item}
-							order={Math.max(0, index - settled)}
-							onRemove={() => onRemove(item.id)}
-						/>
-					))}
-				</AnimatePresence>
-			</ul>
-			<button
-				type="button"
-				aria-label="再加几个"
-				onClick={onAdd}
-				className="grid h-18.5 w-11.5 shrink-0 place-items-center rounded-2xl text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-			>
-				<Plus {...iconProps(20)} />
-			</button>
+		<div>
+			<div className="flex gap-2 overflow-x-auto px-3.5 pt-3 pb-0.5">
+				<ul aria-label="待发送的视频和文件" className="flex gap-2">
+					<AnimatePresence>
+						{files.map((item, index) => (
+							<DraftTile
+								key={item.id}
+								item={item}
+								order={Math.max(0, index - settled)}
+								blocked={videos?.tooBig ?? false}
+								onRemove={() => onRemove(item.id)}
+								onUploadChange={noteUpload}
+							/>
+						))}
+					</AnimatePresence>
+				</ul>
+			</div>
+			{videos && (
+				<ComposerVideoQuality
+					videos={videos}
+					uploads={files.flatMap((item) =>
+						item.kind === "video" ? (uploads[item.id] ?? []) : [],
+					)}
+					onChange={onVideoQualityChange}
+				/>
+			)}
 		</div>
 	);
 }

@@ -1,3 +1,4 @@
+import type { UploadStep } from "@shared/lib/image-upload-task";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@violet/ui";
 import { useId } from "react";
 import { MEDIA_LABELS } from "../lib/message-delivery-error";
@@ -6,7 +7,7 @@ import styles from "./MessageDeliveryStatus.module.css";
 
 /** 气泡旁的发送状态：一滴水慢慢涨满，失败时换成重发按钮，仍复用原草稿和幂等键。 */
 export interface MessageDeliveryStatusProps {
-	sending: Pick<OutgoingMessage, "status" | "progress" | "error">;
+	sending: Pick<OutgoingMessage, "status" | "progress" | "step" | "error">;
 	mediaKind?: keyof typeof MEDIA_LABELS;
 	onRetry?: () => void;
 }
@@ -58,16 +59,27 @@ export function MessageDeliveryStatus({
 			) : (
 				<>
 					<SendingDrop level={uploading ? sending.progress / 100 : undefined} />
-					{uploading && <span aria-hidden="true">{sending.progress}%</span>}
+					{uploading && (
+						<span aria-hidden="true" className="tabular-nums">
+							{sending.step ? uploadStepLabel(sending.step) : `${sending.progress}%`}
+						</span>
+					)}
 					<span className="sr-only">
-						{uploading
-							? `${MEDIA_LABELS[mediaKind]}上传中 ${sending.progress}%`
-							: "发送中"}
+						{uploading && sending.step
+							? `视频${uploadStepLabel(sending.step)}`
+							: uploading
+								? `${MEDIA_LABELS[mediaKind]}上传中 ${sending.progress}%`
+								: "发送中"}
 					</span>
 				</>
 			)}
 		</div>
 	);
+}
+
+/** 例如「正在压缩 40%」。 */
+export function uploadStepLabel({ kind, percent }: UploadStep) {
+	return `${kind === "compress" ? "正在压缩" : "正在上传"} ${percent}%`;
 }
 
 const DROP = "M5.5 1.2C8 4.4 10 6.6 10 9a4.5 4.5 0 0 1-9 0c0-2.4 2-4.6 4.5-7.8z";

@@ -22,6 +22,8 @@ export interface ChatStandaloneMediaProps {
 	/** 外面已有气泡；引用、说明和底色由气泡负责。 */
 	inBubble?: boolean;
 	sending?: ChatFileProps["sending"];
+	/** 取消还没传完的视频。 */
+	onCancelSending?: () => void;
 	reply?: ReactNode;
 	/** 附带配文节点（当单图、多图、视频或文件携带非内联配文时展示在媒体下方）。 */
 	caption?: ReactNode;
@@ -139,6 +141,7 @@ export function ChatStandaloneMedia({
 	mine,
 	inBubble = false,
 	sending,
+	onCancelSending,
 	reply,
 	caption,
 	onImage,
@@ -237,7 +240,12 @@ export function ChatStandaloneMedia({
 				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
 			>
 				{replyCapsule}
-				<ChatVideo media={layout.media} sending={sending} onExpand={onVideo} />
+				<ChatVideo
+					media={layout.media}
+					sending={sending}
+					onCancel={onCancelSending}
+					onExpand={onVideo}
+				/>
 				{captionSlot}
 			</div>
 		);

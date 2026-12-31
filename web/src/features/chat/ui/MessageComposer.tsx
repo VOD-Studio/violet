@@ -169,7 +169,8 @@ export function MessageComposer({
 									<ComposerFiles
 										files={composer.files}
 										onRemove={composer.removeFile}
-										onAdd={() => fileInputRef.current?.click()}
+										videos={composer.videos}
+										onVideoQualityChange={composer.setVideoQuality}
 									/>
 								)}
 							</div>
@@ -250,6 +251,7 @@ export function MessageComposer({
 								ref={actionRef}
 								aria-label={action.label}
 								title={action.title}
+								disabled={!recording && composer.videos?.tooBig}
 								loading={
 									!hold.holding &&
 									(voice.status === "starting" || voice.status === "encoding")
