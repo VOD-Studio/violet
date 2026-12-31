@@ -1,8 +1,8 @@
+import { fetchPublications } from "@entities/publication/api/queries";
+import type { Publication } from "@entities/publication/model/types";
 import { fetchSiteIdentity } from "@entities/site-identity/api/client";
 import type { SiteIdentity } from "@entities/site-identity/model/types";
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchPublications } from "@widgets/HomeExperience/api/client";
-import type { HomePublicationItem } from "@widgets/HomeExperience/types";
 
 const RSS_ITEM_LIMIT = 20;
 
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/feed.xml")({
 	},
 });
 
-function renderRss(identity: SiteIdentity, publications: HomePublicationItem[]): string {
+function renderRss(identity: SiteIdentity, publications: Publication[]): string {
 	const siteURL = identity.site_url.endsWith("/") ? identity.site_url : `${identity.site_url}/`;
 	const selfURL = new URL("feed.xml", siteURL).toString();
 	const lastPublishedAt = publications[0]?.published_at;
@@ -54,7 +54,7 @@ ${items}
 </rss>`;
 }
 
-function renderItem(siteURL: string, publication: HomePublicationItem): string {
+function renderItem(siteURL: string, publication: Publication): string {
 	const href = new URL(publicationPath(publication), siteURL).toString();
 	// 旧 GUID 继续标识同一篇手记；订阅链接指向新的规范地址。
 	const guid =
@@ -69,7 +69,7 @@ function renderItem(siteURL: string, publication: HomePublicationItem): string {
     </item>`;
 }
 
-function publicationPath(publication: HomePublicationItem): string {
+function publicationPath(publication: Publication): string {
 	switch (publication.kind) {
 		case "article":
 			return `/blog/${encodeURIComponent(publication.route_key)}`;

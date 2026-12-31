@@ -19,10 +19,6 @@ import { cn } from "cn";
 import { useEffect, useMemo, useState } from "react";
 
 const STORAGE_KEY = "announcement:read-ids";
-/** Header 的视觉高度：pt-2.5 + 药丸 h-10 + pb-1 */
-const HEADER_HEIGHT = 54;
-/** 与设计稿一致：离导航 8px */
-const TOP_GAP = 8;
 /** 每条公告的驻留时长 */
 const ROTATE_MS = 6000;
 /** 淡出到可以换下一条的时长，与浮条自身 180ms 的淡入区分开 */
@@ -51,7 +47,12 @@ function writeReadIds(ids: Set<number>) {
 /** 淡出中要提交的动作：切到下一条，或关闭后记已读 */
 type Pending = number | { readIds: number[] };
 
-export default function AnnouncementBar() {
+export interface AnnouncementBarProps {
+	/** 离页首多远，默认在通用页头下面 8px。 */
+	className?: string;
+}
+
+export default function AnnouncementBar({ className }: AnnouncementBarProps) {
 	const { data } = useAnnouncements();
 	const reduced = usePrefersReducedMotion();
 	const [readIds, setReadIds] = useState<Set<number> | null>(null);
@@ -112,12 +113,13 @@ export default function AnnouncementBar() {
 
 	return (
 		<div
-			// Header 是 sticky 的，浮条按页首的导航高度钉在它下面；不占高度，也不拦截周围点击
-			style={{ top: HEADER_HEIGHT + TOP_GAP, viewTransitionName: "announcement-bar" }}
+			// 浮条按页首的导航高度钉在它下面；不占高度，也不拦截周围点击
+			style={{ viewTransitionName: "announcement-bar" }}
 			className={cn(
-				"pointer-events-none absolute left-1/2 z-30 flex w-fit max-w-[min(35rem,calc(100%_-_2rem))] -translate-x-1/2 justify-center",
+				"pointer-events-none absolute top-15.5 left-1/2 z-30 flex w-fit max-w-[min(35rem,calc(100%_-_2rem))] -translate-x-1/2 justify-center",
 				pending !== null &&
 					"opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+				className,
 			)}
 			{...hoverHandlers}
 		>
