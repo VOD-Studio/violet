@@ -65,6 +65,12 @@ type ConversationRepository interface {
 	SavePollVote(ctx context.Context, messageID, userID shared.ID, optionIDs []string, now time.Time) error
 	// ClosePoll 结束投票，已结束时不变。
 	ClosePoll(ctx context.Context, messageID shared.ID, now time.Time) error
+	// ListVideoRenditions 批量读取视频消息的各档清晰度，没有分档的消息不在结果里。
+	ListVideoRenditions(ctx context.Context, messageIDs []shared.ID) (map[shared.ID][]VideoRendition, error)
+	// AttachVideoRendition 补上还没传完的一档；消息已删除或这一档不再等待时返回未找到。
+	AttachVideoRendition(ctx context.Context, messageID shared.ID, rendition VideoRendition) error
+	// DropPendingVideoRendition 去掉还没传完的一档，已经传好的不动。
+	DropPendingVideoRendition(ctx context.Context, messageID shared.ID, quality VideoQuality) error
 	// PinMessage 置顶一条消息，已置顶时不变，超过 MaxPinnedMessages 时返回冲突。
 	PinMessage(ctx context.Context, message *Message, userID shared.ID, now time.Time) error
 	// UnpinMessages 取消置顶；messageIDs 为空时取消会话的全部置顶。

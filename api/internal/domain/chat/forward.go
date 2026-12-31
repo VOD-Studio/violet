@@ -37,7 +37,7 @@ func (m *Message) Forward(in ForwardInput) (*Message, error) {
 		return nil, err
 	}
 	copied := newMessage(in.ConversationID, in.SenderID, m.messageType, in.Content, m.mediaIDs, m.sharedTweetID, nil, in.IdempotencyKey, in.Now)
-	copied.sticker, copied.musicShare = m.sticker, m.musicShare
+	copied.sticker, copied.musicShare, copied.videoRenditions = m.sticker, m.musicShare, m.videoRenditions
 	if in.WithSource {
 		origin := m.senderID
 		if m.forwardedFrom != nil {

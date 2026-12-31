@@ -199,3 +199,7 @@ func TestSendMessageRejectsDeletedReplyTarget(t *testing.T) {
 		t.Fatal("deleted reply target must not save a message")
 	}
 }
+
+func (r *replyChatRepo) ListVideoRenditions(context.Context, []domainshared.ID) (map[domainshared.ID][]domainchat.VideoRendition, error) {
+	return nil, nil
+}

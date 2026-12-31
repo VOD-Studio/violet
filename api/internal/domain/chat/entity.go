@@ -395,6 +395,8 @@ type Message struct {
 	forwardedFrom *shared.ID
 	// poll 随新消息一起保存的投票；从存储读取时不带。
 	poll *Poll
+	// videoRenditions 随新消息一起保存的视频清晰度；从存储读取时不带。
+	videoRenditions []VideoRendition
 	// idempotencyKey 客户端发送幂等键。
 	idempotencyKey string
 	// deletedAt 删除时间；非空表示内容已删除。

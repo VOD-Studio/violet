@@ -137,6 +137,11 @@ func (s *Service) forwardSource(ctx context.Context, in ForwardMessageInput) (*d
 	if len(dto.Media) > len(source.MediaIDs()) {
 		return nil, "", nil, domainshared.BadRequest("别的站点发来的图片和文件还不能转发")
 	}
+	videos, err := s.loadVideoRenditions(ctx, []*domainchat.Message{source})
+	if err != nil {
+		return nil, "", nil, err
+	}
+	source.CopyVideoRenditions(videos[source.ID()])
 	files := make([]*domainupload.File, 0, len(source.MediaIDs()))
 	for _, id := range source.MediaIDs() {
 		file, err := s.files.FindByID(ctx, id)
