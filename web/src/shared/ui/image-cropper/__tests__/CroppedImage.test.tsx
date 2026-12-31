@@ -6,7 +6,7 @@
  * 反解逻辑独立于组件实现:按 CSS 规范模拟百分比 img 盒上的
  * object-fit:cover + object-position。
  */
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -272,6 +272,26 @@ describe("CroppedImage 选区复现", () => {
 		expect(img.getAttribute("src")).toBe(loaded);
 		expect(container.querySelectorAll("source")).toHaveLength(0);
 		expect(img.style.width).toBe("200%");
+	});
+
+	it("水合前就加载失败的图片同样换成占位", async () => {
+		mockContainerBox();
+		const onError = vi.fn();
+		const ui = (
+			<CroppedImage src="https://example.test/gone.jpg" alt="封面" onError={onError} />
+		);
+		const container = document.body.appendChild(document.createElement("div"));
+		container.innerHTML = renderToString(ui);
+		const img = container.querySelector("img");
+		if (!img) throw new Error("服务端未渲染 img");
+		Object.defineProperty(img, "complete", { value: true, configurable: true });
+		Object.defineProperty(img, "currentSrc", { value: img.src, configurable: true });
+		img.decode = () => Promise.reject(new Error("坏图"));
+
+		render(ui, { container, hydrate: true });
+
+		await waitFor(() => expect(container.querySelector("img")).toBeNull());
+		expect(onError).toHaveBeenCalledTimes(1);
 	});
 
 	it("首屏保留 eager/high，SSR 候选不伪造素材像素宽度", () => {

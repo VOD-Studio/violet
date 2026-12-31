@@ -108,6 +108,23 @@ describe("Home", () => {
 		await waitFor(() => expect(router.state.location.pathname).toBe("/blog/post-1"));
 	});
 
+	it("封面加载失败时换成写着标题的水色封面", async () => {
+		answers["/posts"] = () =>
+			page(
+				posts.map((post) => ({
+					...post,
+					cover_image: `https://example.test/${post.id}.jpg`,
+				})),
+			);
+		await renderHome();
+		const cover = await screen.findByRole("button", { name: "文章 1" });
+		const image = cover.querySelector("img");
+		if (!image) throw new Error("没有封面");
+		fireEvent.error(image);
+		expect(cover.querySelector("img")).toBeNull();
+		expect(within(cover).getByText("文章 1")).toBeTruthy();
+	});
+
 	it("最近写的只列几篇，剩下的给出总数", async () => {
 		await renderHome();
 		const recent = screen.getByRole("region", { name: "最近写的" });

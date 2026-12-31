@@ -101,7 +101,7 @@ function externalSourceLabel(external: ExternalTweet): string {
 	return `X 原文作者：${author.name} @${author.handle}`;
 }
 
-export function AdminTweetsPage() {
+function AdminTweetsPage() {
 	const [tab, setTab] = useState<AdminTweetTab>("all");
 	const [keyword, setKeyword] = useState("");
 	const baseQuery = useMemo(() => ({ tab, keyword: keyword || undefined }), [tab, keyword]);
