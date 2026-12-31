@@ -516,7 +516,7 @@ func (s *Service) SearchPublished(ctx context.Context, keyword string, limit int
 }
 
 func (s *Service) publicDTOs(ctx context.Context, rows []domaingallery.PublishedGallery) ([]PublicGalleryDTO, error) {
-	ids := make([]shared.ID, 0)
+	ids := make([]shared.ID, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, fileIDs(row.Revision.Items())...)
 	}
