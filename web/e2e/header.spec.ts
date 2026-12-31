@@ -186,7 +186,7 @@ test("Header 在已登录页面登出后，导航立即回到游客入口", asyn
 test("Header 向下滚动后导航收起，往回滚恢复", async ({ page, context }) => {
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/blog");
+	await page.goto("/projects/kanban/docs");
 	await page.waitForLoadState("networkidle");
 	const bar = page.locator('[data-slot="site-navbar"]');
 	const right = page.locator('[data-slot="navbar-right"]');
@@ -219,7 +219,7 @@ test("Header 路由切换超过 300ms 才在导航下沿显示加载进度线，
 		release = resolve;
 	});
 	await page.route(
-		(url) => url.pathname === "/api/v1/notes",
+		(url) => url.pathname === "/api/v1/journal",
 		async (route) => {
 			await gate;
 			await route.fallback();

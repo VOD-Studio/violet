@@ -81,7 +81,7 @@ for (const appearance of ["light", "dark"] as const) {
 			const context = await appearanceContext(browser, appearance, { decoration });
 			const page = await context.newPage();
 			await page.setViewportSize({ width: 1440, height: 900 });
-			await page.goto("/blog", { waitUntil: "load" });
+			await page.goto("/blog/archive", { waitUntil: "load" });
 			await expect(page.locator("[data-season-backdrop]")).toHaveAttribute(
 				"data-season-backdrop",
 				decoration,

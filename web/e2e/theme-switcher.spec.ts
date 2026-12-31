@@ -6,7 +6,7 @@ import {
 	resolvePresetTheme,
 } from "../src/shared/lib/theme-preference";
 import { THEME_PRESETS } from "../src/shared/lib/theme-presets";
-import { appearanceContext, canonicalColor } from "./theme-harness";
+import { appearanceContext, canonicalColor, scopeColors } from "./theme-harness";
 
 const cookieHeader = async (page: Page) =>
 	(await page.context().cookies()).map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
@@ -177,19 +177,23 @@ test("自定义主题：实时预览，应用后刷新仍生效，选回预设�
 
 	await input.fill("#2B6CB0");
 	const expected = normalizeTheme({ version: 1, seed: "#2b6cb0" });
-	const { material, neutral } = generateScales(expected, { appearance: "light" });
-	// 浅色预览卡：主要按钮取墨色，链接取材质强调色，选中态是装饰色 16% 叠纸片底
+	const { material } = generateScales(expected, { appearance: "light" });
+	// 中性色不随种子变；浅色预览卡：主要按钮取墨色，链接取材质强调色，选中态是装饰色 16% 叠纸片底
+	const fixed = await scopeColors(page, "html", ["neutral-12", "material-sheet"]);
 	const preview = dialog.getByRole("group", { name: "生成结果预览" });
 	const computed = (target: Locator, property: "color" | "backgroundColor") =>
 		target.first().evaluate((element, key) => getComputedStyle(element)[key], property);
 	await expect
-		.poll(() => computed(preview.getByRole("button", { name: "主要按钮" }), "backgroundColor"))
-		.toBe(await canonicalColor(page, neutral.steps[12]));
-	expect(await computed(preview.getByText("链接", { exact: true }), "color")).toBe(
-		await canonicalColor(page, material.accent),
-	);
+		.poll(() => computed(preview.getByText("链接", { exact: true }), "color"))
+		.toBe(await canonicalColor(page, material.accent));
+	expect(
+		await computed(preview.getByRole("button", { name: "主要按钮" }), "backgroundColor"),
+	).toBe(fixed["neutral-12"].value);
 	expect(await computed(preview.getByText("已选中", { exact: true }), "backgroundColor")).toBe(
-		await canonicalColor(page, `color-mix(in oklab, ${material.deco} 16%, ${material.sheet})`),
+		await canonicalColor(
+			page,
+			`color-mix(in oklab, ${material.deco} 16%, ${fixed["material-sheet"].value})`,
+		),
 	);
 
 	await dialog.getByRole("button", { name: "应用" }).click();
