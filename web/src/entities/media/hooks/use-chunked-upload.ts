@@ -10,6 +10,7 @@ import {
 import { sendChunks } from "../lib/send-chunks";
 import { sha256 } from "../lib/sha256";
 import { shrinkImage } from "../lib/shrink-image";
+import { recordUploadSpeed } from "../lib/upload-speed";
 import type { InitUploadResult, UploadMediaFile } from "../model/upload";
 
 /** 分片要小：它和发消息等请求共用一条连接，慢线路上一片没传完，后面的请求都得等。 */
@@ -116,6 +117,7 @@ export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChun
 				}
 				report(uploadedBytes);
 				const { upload_id: uploadID, chunk_size: size } = init;
+				const started = performance.now();
 				await sendChunks({
 					pending: Array.from({ length: init.total_chunks }, (_, index) => index).filter(
 						(index) => !uploaded.has(index),
@@ -132,7 +134,10 @@ export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChun
 						);
 						return data.byteLength;
 					},
-					onProgress: (bytes) => report(uploadedBytes + bytes),
+					onProgress: (bytes) => {
+						recordUploadSpeed(bytes, performance.now() - started);
+						report(uploadedBytes + bytes);
+					},
 					signal,
 				});
 				const result = await completeUpload(init.upload_id, signal);
