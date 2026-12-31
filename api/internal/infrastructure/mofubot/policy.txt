@@ -189,7 +189,7 @@ danger   PATCH  /admin/roles/{id}
 danger   DELETE /admin/roles/{id}
 danger   PUT    /admin/roles/{id}/permissions
 read     GET    /admin/series
-confirm  POST   /admin/series
+write    POST   /admin/series
 confirm  POST   /admin/series/cover/generate
 read     GET    /admin/series/{id}
 confirm  PATCH  /admin/series/{id}

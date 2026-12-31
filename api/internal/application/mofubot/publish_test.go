@@ -1,6 +1,7 @@
 package mofubot
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appchat "violet-api/internal/application/chat"
+	appseries "violet-api/internal/application/series"
 	domainchat "violet-api/internal/domain/chat"
 	domain "violet-api/internal/domain/mofubot"
 	"violet-api/internal/domain/shared"
@@ -86,4 +88,106 @@ func TestRoomsMarkAdmins(t *testing.T) {
 	require.Len(t, bot.chat, 2)
 	assert.False(t, bot.chat[0].Message.Sender.Admin)
 	assert.True(t, bot.chat[1].Message.Sender.Admin)
+}
+
+type fakeRoomSeries struct {
+	items    map[string]appseries.SeriesAdminDTO
+	attached map[string][]string
+}
+
+func newFakeRoomSeries() *fakeRoomSeries {
+	return &fakeRoomSeries{
+		items:    map[string]appseries.SeriesAdminDTO{},
+		attached: map[string][]string{},
+	}
+}
+
+func (f *fakeRoomSeries) ListAdmin(_ context.Context, _, _ int) ([]appseries.SeriesAdminDTO, int64, error) {
+	out := make([]appseries.SeriesAdminDTO, 0, len(f.items))
+	for _, it := range f.items {
+		out = append(out, it)
+	}
+	return out, int64(len(out)), nil
+}
+
+func (f *fakeRoomSeries) Create(_ context.Context, in appseries.CreateInput) (appseries.SeriesAdminDTO, error) {
+	for _, it := range f.items {
+		if it.Slug == in.Slug {
+			return appseries.SeriesAdminDTO{}, appseries.ErrSlugTaken
+		}
+	}
+	id := "s-" + in.Slug
+	dto := appseries.SeriesAdminDTO{
+		SeriesDTO: appseries.SeriesDTO{
+			ID:          id,
+			Slug:        in.Slug,
+			Title:       in.Title,
+			Description: in.Description,
+			CoverImage:  in.CoverImage,
+		},
+		AuthorID: in.UserID,
+		Status:   "draft",
+	}
+	f.items[id] = dto
+	return dto, nil
+}
+
+func (f *fakeRoomSeries) Update(_ context.Context, id string, in appseries.UpdateInput) (appseries.SeriesAdminDTO, error) {
+	dto := f.items[id]
+	if in.Publish != nil && *in.Publish {
+		dto.Status = "published"
+	}
+	f.items[id] = dto
+	return dto, nil
+}
+
+func (f *fakeRoomSeries) AttachChapters(_ context.Context, seriesID string, in appseries.AttachInput) (appseries.SeriesDetailDTO, error) {
+	dto := f.items[seriesID]
+	f.attached[seriesID] = append(f.attached[seriesID], in.PostIDs...)
+	dto.TotalChapterCount = int64(len(f.attached[seriesID]))
+	f.items[seriesID] = dto
+	return appseries.SeriesDetailDTO{SeriesAdminDTO: dto}, nil
+}
+
+func TestOwnSeriesLifecycle(t *testing.T) {
+	rooms, _, bot, _ := roomSetup(t)
+	fakeSeries := newFakeRoomSeries()
+	rooms.Series = fakeSeries
+
+	catalog := []domain.Function{
+		{Name: PublishPost, Access: domain.AccessOwn},
+		{Name: CreateSeries, Access: domain.AccessOwn},
+		{Name: ListSeries, Access: domain.AccessOwn},
+		{Name: AttachSeriesChapter, Access: domain.AccessOwn},
+	}
+	service := NewService(Config{Secret: []byte("secret")}, bot, nil, nil, catalog).WithRooms(rooms)
+	call := func(function string, args map[string]any) Result {
+		raw, _ := json.Marshal(args)
+		return service.Execute(t.Context(), Call{ID: "call_series", Function: function, Arguments: raw, Own: true, ExpiresAt: time.Now().Add(time.Minute)})
+	}
+
+	// 自动生成 slug 并默认发布
+	created := call(CreateSeries, map[string]any{"title": "莫芙观察录", "description": "连载笔记"})
+	require.Equal(t, "ok", created.Status)
+	var createdBody map[string]string
+	require.NoError(t, json.Unmarshal(created.Content, &createdBody))
+	assert.Equal(t, "published", createdBody["status"])
+	assert.Equal(t, "mo-fu-guan-cha-lu", createdBody["slug"])
+	seriesID := createdBody["id"]
+
+	// 列出自己的系列
+	listed := call(ListSeries, map[string]any{})
+	require.Equal(t, "ok", listed.Status)
+	assert.Contains(t, string(listed.Content), seriesID)
+
+	// 发文章时顺带挂入系列
+	publishedPost := call(PublishPost, map[string]any{"title": "第一章", "content": "正文内容", "series_id": seriesID})
+	require.Equal(t, "ok", publishedPost.Status)
+	assert.Contains(t, string(publishedPost.Content), `"series_id":"`+seriesID+`"`)
+	assert.Equal(t, []string{"p1"}, fakeSeries.attached[seriesID])
+
+	// 独立挂章
+	attached := call(AttachSeriesChapter, map[string]any{"series_id": seriesID, "post_ids": []string{"p2"}})
+	require.Equal(t, "ok", attached.Status)
+	assert.Equal(t, []string{"p1", "p2"}, fakeSeries.attached[seriesID])
 }

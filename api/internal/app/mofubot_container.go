@@ -62,8 +62,8 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 	}, nil
 }
 
-// joinRooms 让 MofuBot 以自动账号参与聊天室与推文评论。
-func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *ChatContainer, tweet *TweetContainer, post *PostContainer, media *MediaContainer, music *MusicContainer, checker middleware.PermissionChecker, bus appshared.EventBus) {
+// joinRooms 让 MofuBot 以自动账号参与聊天室与推文评论，并发布与组织自己的内容。
+func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *ChatContainer, tweet *TweetContainer, post *PostContainer, series *SeriesContainer, media *MediaContainer, music *MusicContainer, checker middleware.PermissionChecker, bus appshared.EventBus) {
 	rooms := appmofubot.NewRooms(inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), cfg.MofuBot.Username, appmofubot.RoomPorts{
 		Accounts: mofuBotAccounts{chat.BotRepository, chat.BotService},
 		Users:    gormrepo.NewUserRepository(db),
@@ -74,6 +74,7 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 		Images:   inframofubot.NewImages(cfg.UploadDir, cfg.UploadPathPrefix, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret).WithFiles(chat.ChatService.FileForViewer),
 		Pictures: inframofubot.Pictures{},
 		Posts:    post.PostService,
+		Series:   series.SeriesService,
 		IsAdmin: func(u *domainuser.User) bool {
 			return u.IsActive() && !u.IsShadow() && checker.HasPermission(string(u.Role()), u.IsRoot(), permission.AdminAccess.String())
 		},
