@@ -337,14 +337,14 @@ func registerMediaRoutes(v1 chi.Router, d *Deps) {
 		})
 	})
 
-	// 上传写入共用额度；取消、状态与策略读取不占写配额。
+	// 上传写入共用额度，分片请求多、单独计数；取消、状态与策略读取不占写配额。
 	v1.Route("/uploads", func(r chi.Router) {
 		r.Use(d.SessionAuth)
 		if d.RuntimeSettings != nil {
 			r.Get("/policy", d.RuntimeSettings.GetUploadQueuePolicy)
 		}
 		r.With(d.limit("upload", "POST /api/v1/uploads")).Post("/", mediaH.InitUploadSession)
-		r.With(d.limit("upload", "PUT /api/v1/uploads/{uploadId}/chunks/{index}")).Put("/{uploadId}/chunks/{index}", mediaH.SaveUploadChunk)
+		r.With(d.limit("upload-chunk", "PUT /api/v1/uploads/{uploadId}/chunks/{index}")).Put("/{uploadId}/chunks/{index}", mediaH.SaveUploadChunk)
 		r.With(d.limit("upload", "POST /api/v1/uploads/{uploadId}/complete")).Post("/{uploadId}/complete", mediaH.CompleteUpload)
 		r.Delete("/{uploadId}", mediaH.CancelUpload)
 		r.Get("/{uploadId}", mediaH.GetUploadStatus)
