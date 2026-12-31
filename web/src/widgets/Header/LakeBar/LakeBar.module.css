@@ -1,0 +1,527 @@
+.bar {
+	position: fixed;
+	top: 0;
+	right: 0;
+	left: 0;
+	z-index: 40;
+	padding: 0 24px;
+	pointer-events: none;
+}
+
+/* 停在页顶时薄水收在视口外 */
+.film,
+.thumb {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.film {
+	visibility: hidden;
+	filter: drop-shadow(0 5px 18px var(--lake-shade));
+}
+
+.surface {
+	fill: var(--lake-film);
+	pointer-events: auto;
+}
+
+.glints {
+	fill: var(--lake-film-line);
+}
+
+.thumb path {
+	fill: var(--lake-film-hover);
+	opacity: 0;
+}
+
+.row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 1200px;
+	height: 66px;
+	margin: 0 auto;
+}
+
+.row > :not(span) {
+	pointer-events: auto;
+}
+
+.logo {
+	display: block;
+	height: 46px;
+	margin: 0 22px 0 -4px;
+	padding: 7px 4px;
+	border-radius: 12px;
+	color: var(--primary-text);
+}
+
+/* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules 的全局类引用，非标准伪类 */
+:global(.dark) .logo {
+	color: var(--foreground);
+}
+
+.letters {
+	display: block;
+	width: 83px;
+	height: 32px;
+}
+
+.nav {
+	position: relative;
+	display: flex;
+	align-items: center;
+	white-space: nowrap;
+}
+
+.item {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	height: 40px;
+	padding: 0 16px;
+	border-radius: 20px;
+	font-weight: 500;
+}
+
+.dot {
+	display: inline-block;
+	flex: none;
+	width: 7px;
+	height: 7px;
+	margin: -11px 0 0 -1px;
+	background: var(--lake-coral);
+	border-radius: 2px 5px 5px 5px;
+}
+
+.icon {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 42px;
+	height: 42px;
+	border-radius: 21px;
+	transition: background-color 150ms;
+}
+
+.icon:is(button):hover {
+	background: var(--lake-film-hover);
+}
+
+.icon .dot {
+	position: absolute;
+	top: 6px;
+	right: 5px;
+	margin: 0;
+}
+
+.glyph {
+	width: 21px;
+	height: 21px;
+	animation: arrive 560ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0;
+		transform: translateY(15px) scale(0.7);
+	}
+}
+
+.menu {
+	display: none;
+}
+
+.mine {
+	margin-left: 6px;
+}
+
+.logo:focus-visible,
+.item:focus-visible,
+.icon:focus-visible,
+.opener:focus-visible,
+.clear:focus-visible,
+.entry:focus-visible,
+.post:focus-visible,
+.tweet:focus-visible,
+.albums a:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+/* 搜索框从 .slot 往两边展开，里面几样东西的显隐由脚本给的变量定 */
+.slot {
+	position: relative;
+	flex: none;
+	width: 96px;
+	height: 42px;
+}
+
+.search {
+	--field: 0;
+	--input: 0;
+	--word: 1;
+
+	position: absolute;
+	top: -1px;
+	left: 0;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	width: 100%;
+	height: 44px;
+	padding: 0 6px 0 13px;
+}
+
+.search::before {
+	position: absolute;
+	inset: 0;
+	background: var(--lake-film-field);
+	border-radius: 22px;
+	content: "";
+	opacity: var(--field);
+}
+
+.search:not([data-open]):hover::before {
+	opacity: max(0.55, var(--field));
+}
+
+/* 正在输入时下沿亮起一道粼光 */
+.search::after {
+	position: absolute;
+	right: 22px;
+	bottom: 4px;
+	left: 22px;
+	height: 3px;
+	background: radial-gradient(50% 50% at 50% 50%, var(--primary) 30%, transparent);
+	border-radius: 50%;
+	content: "";
+	opacity: 0;
+	pointer-events: none;
+	transform: scaleX(0.2);
+	transition:
+		transform 500ms cubic-bezier(0.2, 0.9, 0.3, 1.1),
+		opacity 250ms;
+}
+
+.search:has(input:focus)::after {
+	opacity: 0.85;
+	transform: none;
+}
+
+.lens {
+	position: relative;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	pointer-events: none;
+}
+
+.search input {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	height: 44px;
+	background: none;
+	outline: none;
+	opacity: var(--input);
+}
+
+.search input::placeholder {
+	color: var(--muted-foreground);
+	opacity: 1;
+}
+
+.search:not([data-open]) :is(input, .clear) {
+	pointer-events: none;
+}
+
+.clear {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 17px;
+	opacity: var(--input);
+}
+
+.clear:hover {
+	background: var(--lake-film-hover);
+}
+
+.opener {
+	position: absolute;
+	inset: 1px 0;
+	padding-left: 42px;
+	overflow: hidden;
+	border-radius: 21px;
+	font-weight: 500;
+	text-align: left;
+	white-space: nowrap;
+}
+
+.opener > span {
+	opacity: var(--word);
+}
+
+.opener[inert] {
+	visibility: hidden;
+}
+
+.drawer {
+	position: absolute;
+	top: 66px;
+	left: 0;
+	max-height: calc(100dvh - 80px);
+	padding: 10px 14px 18px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	opacity: 0;
+	pointer-events: auto;
+}
+
+.drawer:empty,
+.drawer[inert] {
+	pointer-events: none;
+}
+
+.drawer::-webkit-scrollbar {
+	display: none;
+}
+
+.entry {
+	display: flex;
+	align-items: center;
+	gap: 13px;
+	width: 100%;
+	min-height: 54px;
+	padding: 6px 14px;
+	border-radius: 18px;
+	text-align: left;
+}
+
+.entry:hover,
+.post:hover,
+.tweet:hover {
+	background: var(--lake-film-hover);
+}
+
+.rowIcon {
+	flex: none;
+	width: 21px;
+	height: 21px;
+	color: var(--primary-text);
+}
+
+.entry b,
+.who b,
+.post b {
+	display: block;
+	font-weight: 600;
+	font-size: 15px;
+	line-height: 1.4;
+}
+
+.entry .dot {
+	margin: 0 0 8px 3px;
+}
+
+.entry small,
+.who small,
+.post small,
+.tweet small {
+	display: block;
+	color: var(--muted-foreground);
+	font-size: 13px;
+	line-height: 1.4;
+}
+
+.who {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 14px 12px;
+}
+
+.narrowOnly {
+	display: none;
+}
+
+.results {
+	padding: 2px 2px 4px;
+}
+
+.two {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+	gap: 28px;
+}
+
+.results section + section {
+	margin-top: 16px;
+}
+
+.results h3 {
+	padding: 4px 10px 6px;
+	color: var(--muted-foreground);
+	font-weight: 600;
+	font-size: 14px;
+}
+
+.results mark {
+	color: var(--primary-text);
+	background: none;
+}
+
+.nothing {
+	padding: 26px 12px;
+	color: var(--muted-foreground);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.post {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 8px 10px;
+	border-radius: 18px;
+}
+
+.post b {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cover {
+	flex: none;
+	width: 64px;
+	height: 44px;
+	background: linear-gradient(135deg, var(--lake-mine-from), var(--lake-mine-to));
+	border-radius: 12px;
+}
+
+.tweet {
+	display: block;
+	padding: 8px 10px;
+	border-radius: 16px;
+	font-size: 15px;
+	line-height: 1.6;
+}
+
+.albums {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 8px;
+	padding: 2px 10px;
+}
+
+.albums a {
+	border-radius: 12px;
+}
+
+.albums img {
+	width: 100%;
+	height: 58px;
+	border-radius: inherit;
+	object-fit: cover;
+}
+
+@media (max-width: 1080px) {
+	.item {
+		padding: 0 11px;
+	}
+
+	.slot {
+		width: 46px;
+	}
+
+	.opener > span {
+		display: none;
+	}
+}
+
+@media (max-width: 899px) {
+	.bar {
+		padding: 0 14px;
+	}
+
+	.row {
+		height: 58px;
+	}
+
+	.nav,
+	.row > .mine {
+		display: none;
+	}
+
+	.menu {
+		display: grid;
+	}
+
+	.logo {
+		margin: 0;
+	}
+
+	.letters {
+		width: 75px;
+		height: 29px;
+	}
+
+	.slot {
+		width: 42px;
+	}
+
+	.search {
+		padding-left: 11px;
+	}
+
+	.drawer {
+		top: 58px;
+		padding: 8px 14px 24px;
+	}
+
+	.narrowOnly {
+		display: block;
+	}
+
+	.entries,
+	.entries > .narrowOnly {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+	}
+
+	.entries > .narrowOnly {
+		display: contents;
+	}
+
+	.two {
+		display: block;
+	}
+
+	.two > div {
+		margin-top: 16px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.glyph {
+		animation: none;
+	}
+
+	.search::after {
+		transition: none;
+	}
+}
