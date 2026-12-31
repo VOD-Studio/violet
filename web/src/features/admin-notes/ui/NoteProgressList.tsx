@@ -93,8 +93,12 @@ export function NoteProgressList() {
 				</div>
 			)}
 			<p className="text-xs text-muted-foreground">
-				<Link to="/journal" className="underline-offset-4 hover:underline">
-					在公开手记查看完整时间线
+				<Link
+					to="/projects"
+					search={{ status: "progress" }}
+					className="underline-offset-4 hover:underline"
+				>
+					在项目页查看完整仓库进展
 				</Link>
 			</p>
 		</section>

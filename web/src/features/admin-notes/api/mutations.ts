@@ -2,6 +2,8 @@ import { publishedNoteKeys } from "@entities/note/api/keys";
 import { adminPostsRootKey } from "@entities/post/api/admin-list";
 import type {
 	AdminNote,
+	AdminNotebook,
+	NotebookSaveRequest,
 	NotePostDraftResult,
 	NoteSaveRequest,
 } from "@features/admin-notes/model/types";
@@ -11,6 +13,7 @@ import { adminNoteKeys } from "./keys";
 
 function invalidateNoteCaches(queryClient: ReturnType<typeof useQueryClient>, note?: AdminNote) {
 	queryClient.invalidateQueries({ queryKey: adminNoteKeys.lists() });
+	queryClient.invalidateQueries({ queryKey: adminNoteKeys.notebooks() });
 	// 公开侧地址按 ID，无 slug，直接失效整个公开笔记族
 	queryClient.invalidateQueries({ queryKey: publishedNoteKeys.all });
 	if (note) {
@@ -93,13 +96,53 @@ export function useDeleteNote(id: string) {
 		onSuccess: () => {
 			queryClient.removeQueries({ queryKey: adminNoteKeys.detail(id) });
 			queryClient.invalidateQueries({ queryKey: adminNoteKeys.lists() });
+			queryClient.invalidateQueries({ queryKey: adminNoteKeys.notebooks() });
+			queryClient.invalidateQueries({ queryKey: publishedNoteKeys.all });
+		},
+	});
+}
+
+/** 新建轻量笔记本。 */
+export function useCreateNotebook() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: NotebookSaveRequest) =>
+			apiPost<AdminNotebook>("/admin/notebooks", input),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: adminNoteKeys.notebooks() });
+			queryClient.invalidateQueries({ queryKey: publishedNoteKeys.all });
+		},
+	});
+}
+
+/** 编辑轻量笔记本标题与简介。 */
+export function useUpdateNotebook() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, ...input }: NotebookSaveRequest & { id: string }) =>
+			apiPut<AdminNotebook>(`/admin/notebooks/${id}`, input),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: adminNoteKeys.notebooks() });
+			queryClient.invalidateQueries({ queryKey: publishedNoteKeys.all });
+		},
+	});
+}
+
+/** 删除轻量笔记本（不会删除其中的笔记）。 */
+export function useDeleteNotebook() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => apiDelete<null>(`/admin/notebooks/${id}`),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: adminNoteKeys.notebooks() });
+			queryClient.invalidateQueries({ queryKey: adminNoteKeys.lists() });
 			queryClient.invalidateQueries({ queryKey: publishedNoteKeys.all });
 		},
 	});
 }
 
 /**
- * 按已保存的内容把手记转为文章草稿；已转出过时服务端返回那篇文章，不重复创建。
+ * 按已保存的内容把笔记转为文章草稿；已转出过时服务端返回那篇文章，不重复创建。
  */
 export function useConvertNoteToPostDraft(id: string) {
 	const queryClient = useQueryClient();
@@ -115,7 +158,7 @@ export function useConvertNoteToPostDraft(id: string) {
 }
 
 /**
- * 清单行内切换踩坑「已解决」：读出完整笔记再整组保存手记属性，正文与标签原样带回。
+ * 清单行内切换踩坑「已解决」：读出完整笔记再整组保存属性，正文与标签原样带回。
  */
 export function useTogglePitfallResolved() {
 	const queryClient = useQueryClient();
@@ -124,7 +167,7 @@ export function useTogglePitfallResolved() {
 			const note = await apiGet<AdminNote>(`/admin/notes/${id}`);
 			const pitfall = note.journal.pitfall;
 			if (note.journal.type !== "pitfall" || !pitfall) {
-				throw new Error("这条手记不是踩坑");
+				throw new Error("这条笔记不是踩坑");
 			}
 			return apiPut<AdminNote>(`/admin/notes/${id}`, {
 				title: note.title,
@@ -137,7 +180,7 @@ export function useTogglePitfallResolved() {
 	});
 }
 
-/** 清单行内把手记转成文章草稿；已转出过时服务端返回那篇文章。 */
+/** 清单行内把笔记转成文章草稿；已转出过时服务端返回那篇文章。 */
 export function useConvertListedNoteToPostDraft() {
 	const queryClient = useQueryClient();
 	return useMutation({

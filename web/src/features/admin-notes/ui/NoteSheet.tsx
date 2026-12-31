@@ -208,7 +208,7 @@ export function NoteSheet({ open, onOpenChange, noteId }: NoteSheetProps) {
 								aria-label="查看前台公开页"
 								title="查看前台公开页"
 							>
-								<a href={`/journal/${note.id}`} target="_blank" rel="noreferrer">
+								<a href={`/notes/${note.id}`} target="_blank" rel="noreferrer">
 									<ExternalLink className="size-4" />
 								</a>
 							</Button>

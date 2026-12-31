@@ -1,16 +1,43 @@
-import { NOTE_TYPE_LABELS, type NotePitfall, type PublicNote } from "@entities/note/model/types";
+import {
+	isQuickLikeNoteType,
+	NOTE_TYPE_LABELS,
+	type NotePitfall,
+	type PublicNote,
+} from "@entities/note/model/types";
 import type { Tag as PublicTag } from "@entities/tag/model/types";
 import { Link } from "@tanstack/react-router";
-import { Badge, CodeBlock, Tag } from "@violet/ui";
-import type { JournalSearch } from "../model/navigation";
+import { Badge, CodeBlock, iconProps, Tag } from "@violet/ui";
+import { BookMarked } from "lucide-react";
+import type { NotesSearch } from "../model/navigation";
 
-/** 分类、关联项目和作者记录的踩坑状态。 */
-export function NoteBadges({ note }: { note: PublicNote }) {
+/** 形态标签、所属笔记本、关联项目与踩坑状态。 */
+export function NoteBadges({
+	note,
+	showType = true,
+}: {
+	note: PublicNote;
+	/** 随记在时间线直出时可隐藏类型徽章以减少视觉噪声。 */
+	showType?: boolean;
+}) {
+	const badgeLabel = isQuickLikeNoteType(note.type) ? "随记" : NOTE_TYPE_LABELS[note.type];
+	const badgeTone =
+		note.type === "pitfall" ? "danger" : note.type === "topic" ? "accent" : "neutral";
+
 	return (
 		<div className="flex min-w-0 flex-wrap items-center gap-2">
-			<Badge tone={note.type === "pitfall" ? "danger" : "neutral"}>
-				{NOTE_TYPE_LABELS[note.type]}
-			</Badge>
+			{showType && <Badge tone={badgeTone}>{badgeLabel}</Badge>}
+			{note.notebook && (
+				<Tag asChild size="sm" tone="neutral" className="max-w-full">
+					<Link
+						to="/notes/book/$id"
+						params={{ id: note.notebook.id }}
+						className="inline-flex items-center gap-1"
+					>
+						<BookMarked {...iconProps(12)} />
+						<span className="truncate">{note.notebook.title}</span>
+					</Link>
+				</Tag>
+			)}
 			{note.project && (
 				<Tag size="sm" title={note.project.title} className="max-w-full">
 					<span className="truncate">{note.project.title}</span>
@@ -32,8 +59,8 @@ export function NoteTags({
 	search = {},
 }: {
 	names: string[];
-	catalog: PublicTag[];
-	search?: JournalSearch;
+	catalog: Pick<PublicTag, "name" | "slug">[];
+	search?: NotesSearch;
 }) {
 	if (names.length === 0) return null;
 	return (
@@ -44,10 +71,10 @@ export function NoteTags({
 					<li className="min-w-0 max-w-full wrap-anywhere" key={name}>
 						{slug ? (
 							<Link
-								to="/journal"
-								search={{ ...search, tag: slug }}
+								to="/notes"
+								search={{ ...search, tag: slug === search.tag ? undefined : slug }}
 								aria-current={slug === search.tag ? "true" : undefined}
-								className="rounded-sm text-muted-foreground underline-offset-4 hover:underline aria-[current=true]:text-foreground"
+								className="rounded-sm text-muted-foreground underline-offset-4 hover:underline aria-[current=true]:font-medium aria-[current=true]:text-foreground"
 							>
 								#{name}
 							</Link>
