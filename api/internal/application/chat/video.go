@@ -45,9 +45,15 @@ func (s *Service) AttachVideoQuality(ctx context.Context, in VideoQualityInput, 
 		return err
 	}
 	if err := s.repo.AttachVideoRendition(ctx, message.ID(), rendition); err != nil {
-		// 上传途中消息可能刚被撤回，引用要一起放掉。
+		// 上传途中消息可能刚被撤回，也可能被同时提交的另一份抢先，引用要跟回实际留下的文件。
 		rendition.MediaID = nil
+		if _, kept, readErr := s.ownVideoQuality(ctx, in); readErr == nil {
+			rendition = kept
+		}
 		_ = s.referenceVideoQuality(ctx, message, rendition)
+		if rendition.MediaID != nil && rendition.MediaID.Equal(mediaID) {
+			return nil
+		}
 		return err
 	}
 	return s.notifyMessageUpdated(ctx, in.ConversationID, in.MessageID)

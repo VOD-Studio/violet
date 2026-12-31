@@ -11,15 +11,30 @@ import (
 	appchat "violet-api/internal/application/chat"
 	"violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/upload"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
+
+// racingRefs 在第一次登记引用之前先让另一个请求完成。
+type racingRefs struct {
+	*MediaReferenceRepository
+	first func()
+}
+
+func (r *racingRefs) SyncOwnerField(ctx context.Context, src upload.ReferenceSource, target upload.ReferenceTarget, reason string) error {
+	if first := r.first; first != nil {
+		r.first = nil
+		first()
+	}
+	return r.MediaReferenceRepository.SyncOwnerField(ctx, src, target, reason)
+}
 
 func TestChatVideoQualityIntegration(t *testing.T) {
 	db := setupIntegrationDB(t)
 	ctx := context.Background()
 	owner, friend := preseedAuthor(t, db), preseedAuthor(t, db)
 	now := time.Now()
-	refs := NewMediaReferenceRepository(db, "/uploads/")
+	refs := &racingRefs{MediaReferenceRepository: NewMediaReferenceRepository(db, "/uploads/")}
 	notifier := &recordingChatNotifier{}
 	svc := appchat.NewService(NewChatRepository(db), NewUserRepository(db), NewFileRepository(db), notifier, appchat.NoopPushSender{}, "", func() time.Time { return now }, nil, nil, nil, nil).WithMediaRefs(refs)
 	id := func(value string) shared.ID {
@@ -92,4 +107,13 @@ func TestChatVideoQualityIntegration(t *testing.T) {
 	require.NoError(t, svc.DeleteMessage(ctx, owner, room, id(sent.ID), false))
 	assert.Equal(t, 1, galleryRefCount(t, db, small), "撤回后只剩收藏里的那条")
 	require.Error(t, svc.AttachVideoQuality(ctx, in, small))
+
+	raced, err := send("race", main, chat.Video720p, chat.Video480p)
+	require.NoError(t, err)
+	in.MessageID = id(raced.ID)
+	winner, loser := video(owner, "winner.mp4"), video(owner, "loser.mp4")
+	refs.first = func() { require.NoError(t, svc.AttachVideoQuality(ctx, in, winner)) }
+	require.Error(t, svc.AttachVideoQuality(ctx, in, loser))
+	assert.Equal(t, 1, galleryRefCount(t, db, winner), "抢先的那份仍然保留")
+	assert.Equal(t, 0, galleryRefCount(t, db, loser))
 }
