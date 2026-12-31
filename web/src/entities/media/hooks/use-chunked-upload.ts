@@ -7,13 +7,20 @@ import {
 	initUpload,
 	uploadChunk,
 } from "../api/upload-session";
+import { sendChunks } from "../lib/send-chunks";
 import { sha256 } from "../lib/sha256";
 import { shrinkImage } from "../lib/shrink-image";
 import type { InitUploadResult, UploadMediaFile } from "../model/upload";
 
+/** 分片要小：它和发消息等请求共用一条连接，慢线路上一片没传完，后面的请求都得等。 */
+const MIN_CHUNK = 512 * 1024;
+/** 大文件按这个片数放大分片，避免请求太多。 */
+const MAX_CHUNKS = 200;
+
 /** 分片上传用途与首次初始化的建议分片大小。 */
 export interface UseChunkedUploadOptions {
 	purpose?: string;
+	/** @default 按文件大小决定，从 512 KB 起，最多约 200 片 */
 	chunkSize?: number;
 	/** 上传前把大图缩小重编码，见 shrinkImage。 */
 	shrinkImages?: boolean;
@@ -37,10 +44,7 @@ interface FileSession {
 export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChunkedUploadResult {
 	const purpose = options.purpose ?? "material";
 	const shrinkImages = options.shrinkImages ?? false;
-	const chunkSize = Math.min(
-		32 * 1024 * 1024,
-		Math.max(1024 * 1024, options.chunkSize ?? 5 * 1024 * 1024),
-	);
+	const chunkSize = options.chunkSize;
 	const sessions = useRef(new WeakMap<File, FileSession>());
 	// 重试要用同一份缩小后的文件，才能续传
 	const shrunk = useRef(new WeakMap<File, File>());
@@ -76,7 +80,10 @@ export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChun
 							fileSize: file.size,
 							fileHash: session.hash,
 							mimeType: file.type || undefined,
-							chunkSize,
+							chunkSize: Math.min(
+								32 * 1024 * 1024,
+								chunkSize ?? Math.max(MIN_CHUNK, Math.ceil(file.size / MAX_CHUNKS)),
+							),
 							purpose,
 							clientUploadId: session.id,
 						},
@@ -108,26 +115,26 @@ export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChun
 						);
 				}
 				report(uploadedBytes);
-				for (let index = 0; index < init.total_chunks; index++) {
-					signal?.throwIfAborted();
-					if (uploaded.has(index)) continue;
-					const start = index * init.chunk_size;
-					const data = await readBlob(
-						file.slice(start, Math.min(start + init.chunk_size, file.size)),
-						signal,
-					);
-					try {
-						await uploadChunk(init.upload_id, index, data, signal, (sent) =>
-							report(uploadedBytes + Math.min(sent, data.byteLength)),
+				const { upload_id: uploadID, chunk_size: size } = init;
+				await sendChunks({
+					pending: Array.from({ length: init.total_chunks }, (_, index) => index).filter(
+						(index) => !uploaded.has(index),
+					),
+					send: async (index, onSent) => {
+						const start = index * size;
+						const data = await readBlob(
+							file.slice(start, Math.min(start + size, file.size)),
+							signal,
 						);
-					} catch (error) {
-						// 没传完的分片要重新发送，进度退回到服务端已保存的部分
-						report(uploadedBytes);
-						throw error;
-					}
-					uploadedBytes += data.byteLength;
-					report(uploadedBytes);
-				}
+						// 浏览器报告的字节数可能含请求头
+						await uploadChunk(uploadID, index, data, signal, (sent) =>
+							onSent(Math.min(sent, data.byteLength)),
+						);
+						return data.byteLength;
+					},
+					onProgress: (bytes) => report(uploadedBytes + bytes),
+					signal,
+				});
 				const result = await completeUpload(init.upload_id, signal);
 				report(file.size);
 				return result;
