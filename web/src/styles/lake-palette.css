@@ -120,6 +120,10 @@
 	--lake-far: #bcdce8;
 	--lake-band: #a4d0df;
 	--lake-glint: #ffffffcc;
+	/* 换深浅时水上短暂的晚霞，上中下三段 */
+	--lake-glow-high: #ef9f8a2e;
+	--lake-glow: #ec8f8052;
+	--lake-glow-low: #7f7fb01c;
 	--lake-sky: #e9f6fb;
 	--lake-film: #e4f1f7;
 	--lake-film-line: #ffffffd9;
