@@ -1,0 +1,193 @@
+.footer {
+	--selected: var(--lake-float);
+
+	position: relative;
+	container-type: inline-size;
+}
+
+/*
+ * 底图在 `--scale` 倍时的高度，加上中间多出来的水深，算法与 bed-painter 的 bedScale 一致，
+ * 首帧就是最终高度。
+ */
+.deep {
+	--word: min(960px, 60cqw);
+	--word-height: calc(var(--word) * 103 / 266);
+	--sunk: 0.64;
+	--depth: max(444px, 100cqw * 555 / 1800);
+
+	position: relative;
+	overflow: hidden;
+	padding-bottom: calc(var(--word-height) * var(--sunk) + var(--depth));
+}
+
+.water {
+	position: absolute;
+	inset: 0;
+}
+
+.water[data-flat] {
+	background: linear-gradient(transparent, var(--lake-sky) 170px);
+}
+
+.water[data-flat]::after {
+	position: absolute;
+	inset: auto 0 0;
+	height: calc(var(--depth) / 0.6036);
+	background: url("./bed-day.webp") 50% 100% / auto 100%;
+	content: "";
+}
+
+/* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules 的全局类引用，非标准伪类 */
+:global(.dark) .water[data-flat]::after {
+	background-image: url("./bed-night.webp");
+}
+
+.top {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0 60px;
+	max-width: 1200px;
+	margin: 0 auto;
+	padding: 118px 0 8px;
+}
+
+.heading {
+	font-weight: 700;
+	font-size: 30px;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+}
+
+.nav {
+	display: flex;
+	grid-row: span 2;
+	gap: 56px;
+}
+
+.nav > div {
+	display: grid;
+	align-content: start;
+	gap: 2px;
+}
+
+.nav b {
+	margin-bottom: 4px;
+	font-weight: 600;
+}
+
+.nav a {
+	display: flex;
+	align-items: center;
+	height: 32px;
+	color: var(--muted-foreground);
+}
+
+.meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 18px;
+	align-self: end;
+	margin-top: 22px;
+	color: var(--muted-foreground);
+	font-size: 14px;
+}
+
+.nav a:hover,
+.meta a:hover {
+	color: var(--primary-text);
+}
+
+.nav a:focus-visible,
+.meta a:focus-visible,
+.word:focus-visible {
+	border-radius: 6px;
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.word {
+	position: absolute;
+	bottom: calc(var(--depth) - var(--word-height) * (1 - var(--sunk)));
+	left: calc((100cqw - var(--word)) / 2);
+	width: var(--word);
+	height: var(--word-height);
+	color: var(--primary-text);
+}
+
+/* 字由画布画出来，画不了时才用这一份 */
+.letters {
+	display: block;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+}
+
+.water[data-flat] ~ .word .letters {
+	opacity: 1;
+}
+
+.list {
+	position: absolute;
+	top: 50%;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.tip {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: max-content;
+	max-width: min(400px, calc(100% - 28px));
+	padding: 10px 17px 11px;
+	color: var(--popover-foreground);
+	background: var(--popover);
+	border-radius: 21px;
+	font-weight: 600;
+	font-size: 15px;
+	line-height: 1.5;
+	opacity: 0;
+	pointer-events: none;
+	transform-origin: 50% 100%;
+}
+
+@media (max-width: 1260px) {
+	.top {
+		padding-right: 28px;
+		padding-left: 28px;
+	}
+}
+
+@media (max-width: 1080px) {
+	.nav {
+		gap: 40px;
+	}
+}
+
+@media (max-width: 899px) {
+	.deep {
+		--word: calc(100cqw - 36px);
+		--sunk: 0.66;
+		/* 图固定缩到 0.8 倍，另加 210px 水深 */
+		--depth: 559.6px;
+	}
+
+	.top {
+		display: block;
+		padding: 104px 20px 30px;
+	}
+
+	.heading {
+		font-size: 24px;
+	}
+
+	.nav {
+		justify-content: space-between;
+		gap: 20px;
+		margin-top: 34px;
+	}
+}
