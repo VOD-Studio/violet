@@ -38,6 +38,18 @@ afterEach(() => {
 });
 
 describe("ScrollArea", () => {
+	it("鼠标移入时标记悬停，触屏不标记", () => {
+		render(<ScrollArea aria-label="章节">内容</ScrollArea>);
+		const root = screen.getByRole("region", { name: "章节" }).parentElement as HTMLElement;
+
+		fireEvent.pointerEnter(root, { pointerType: "touch" });
+		expect(root.hasAttribute("data-hovered")).toBe(false);
+		fireEvent.pointerEnter(root, { pointerType: "mouse" });
+		expect(root.hasAttribute("data-hovered")).toBe(true);
+		fireEvent.pointerLeave(root, { pointerType: "mouse" });
+		expect(root.hasAttribute("data-hovered")).toBe(false);
+	});
+
 	it("纵向区域即使内容更宽也不显示横向翻页按钮", () => {
 		render(<ScrollArea aria-label="章节">内容</ScrollArea>);
 		const viewport = screen.getByRole("region", { name: "章节" });
