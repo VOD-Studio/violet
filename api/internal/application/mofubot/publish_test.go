@@ -31,7 +31,7 @@ func TestPublishAsOwnAccount(t *testing.T) {
 	account := site.bot.UserID().String()
 
 	assert.Equal(t, "invalid_call", call(PublishTweet, false, map[string]any{"content": "嗨"}).Error.Code, "用户的调用不能借用 MofuBot 的账号")
-	assert.Equal(t, "invalid_arguments", call(PublishTweet, true, map[string]any{"content": strings.Repeat("长", 501)}).Error.Code)
+	assert.Equal(t, "invalid_arguments", call(PublishTweet, true, map[string]any{"content": strings.Repeat("长", 12501)}).Error.Code)
 	require.Empty(t, site.published)
 
 	result := call(PublishTweet, true, map[string]any{"content": " 今天下雨 "}, "a", "b")

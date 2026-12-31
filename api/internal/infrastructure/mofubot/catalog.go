@@ -257,8 +257,8 @@ func ownFunctions() []domain.Function {
 	return []domain.Function{
 		{
 			Name: app.PublishTweet, Title: "发自己的推文", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"动态", "日记", "推文"},
-			Description: "用你自己的账号发一条推文，所有人可见。最多 500 字，支持 #话题。你画好的图片会自动附上，最多 4 张。",
-			Parameters:  json.RawMessage(`{"type":"object","properties":{"content":{"type":"string","maxLength":500}},"required":["content"]}`),
+			Description: "用你自己的账号发一条推文，所有人可见。支持 #话题，按 Twitter/X 标准计字（标准短推 280 权重字符，长推最多 25000，URL 固定 23，表情 2）。你画好的图片会自动附上，最多 4 张。",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"content":{"type":"string"}},"required":["content"]}`),
 		},
 		{
 			Name: app.PublishPost, Title: "发自己的文章", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"文章", "博客"},

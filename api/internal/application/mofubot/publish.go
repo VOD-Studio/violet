@@ -89,8 +89,8 @@ func (r *Rooms) publish(ctx context.Context, call Call) Result {
 }
 
 func (r *Rooms) publishTweet(ctx context.Context, bot *domainchat.Bot, callID, content string, images []string) Result {
-	if n := len([]rune(content)); n > domaintweet.MaxContentRunes {
-		return failure("invalid_arguments", fmt.Sprintf("推文最多 %d 字，现在有 %d 字", domaintweet.MaxContentRunes, n))
+	if n := domaintweet.WeightedLength(content); n > domaintweet.MaxWeightedLength {
+		return failure("invalid_arguments", fmt.Sprintf("推文最多 %d 权重字符，现在有 %d", domaintweet.MaxWeightedLength, n))
 	}
 	urls, err := r.saveAll(ctx, bot, images, r.Media.SaveBotTweetImage)
 	if err != nil {
