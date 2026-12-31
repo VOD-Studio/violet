@@ -78,11 +78,14 @@ export function ConversationTimeline({
 	onReedit,
 }: ConversationTimelineProps) {
 	const groupKeys = useRef(new Map<string, string>());
+	/** 分隔线到过的位置。它挪走后这里仍然断开：两组并成一组会让后一组重建，正在播的视频从头开始。 */
+	const splits = useRef(new Set<string>());
 	const units = useMemo(() => {
 		const result: TimelineUnit[] = [];
 		let day = "";
 		let group: Extract<TimelineUnit, { kind: "group" }> | null = null;
 		let dividerPlaced = false;
+		if (unreadDividerAfterID) splits.current.add(unreadDividerAfterID);
 		let lastAt = Number.NaN;
 		let writtenAt = Number.NaN;
 
@@ -149,10 +152,10 @@ export function ConversationTimeline({
 				message.id === unreadDividerAfterID &&
 				i < messages.length - 1
 			) {
-				group = null;
 				result.push({ kind: "unread-divider", id: `unread-divider-${message.id}` });
 				dividerPlaced = true;
 			}
+			if (splits.current.has(message.id)) group = null;
 		}
 		groupKeys.current = keepGroupKeys(result, groupKeys.current);
 		return result;

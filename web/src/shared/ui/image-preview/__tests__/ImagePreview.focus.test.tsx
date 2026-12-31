@@ -76,6 +76,15 @@ describe("ImagePreview 焦点管理", () => {
 		expect(activeElement()).toBe(trigger);
 	});
 
+	it("开关时不改 body 的指针事件，整页不用重算样式", () => {
+		render(<Harness />);
+
+		fireEvent.click(document.querySelector("button") as HTMLButtonElement);
+
+		expect(dialog()).not.toBeNull();
+		expect(document.body.style.pointerEvents).toBe("");
+	});
+
 	it("Tab 在灯箱内首尾循环，不逃出遮罩层", () => {
 		render(<Harness />);
 

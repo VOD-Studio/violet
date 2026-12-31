@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useComposedRefs } from "radix-ui/internal";
-import { type ComponentProps, useId, useRef } from "react";
+import { type ComponentProps, type PointerEvent, useId, useRef } from "react";
 import { Button } from "../button";
 import { iconProps } from "../icons";
 import { type ScrollEdge, type ScrollOrientation, scrollEdges } from "./scroll-metrics";
@@ -12,6 +12,14 @@ import { useScrollState } from "./use-scroll-state";
 const PAGE_RATIO = 0.8;
 
 const FADE_EDGES: ScrollEdge[] = ["top", "bottom", "left", "right"];
+
+/** 直接改属性，指针进出不触发渲染。触屏没有悬停，滑块只在滚动时出现。 */
+function markHovered(event: PointerEvent<HTMLDivElement>) {
+	event.currentTarget.toggleAttribute(
+		"data-hovered",
+		event.type === "pointerenter" && event.pointerType !== "touch",
+	);
+}
 
 type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
 
@@ -82,6 +90,8 @@ export function ScrollArea({
 			className={cn("v-scroll-area", className)}
 			data-orientation={orientation}
 			data-scrolling={scrolling || undefined}
+			onPointerEnter={markHovered}
+			onPointerLeave={markHovered}
 		>
 			<div
 				{...props}

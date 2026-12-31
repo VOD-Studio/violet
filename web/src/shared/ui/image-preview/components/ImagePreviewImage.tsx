@@ -596,6 +596,8 @@ export function ImagePreviewImage({
 		reducedMotion || pinching || progress > 0 ? "none" : "transform 0.2s ease-out",
 	);
 
+	// 退场时单独成层，大图只画一次；平时不提升，放大后仍按实际倍率绘制
+	const leaving = isPresent ? undefined : "transform, opacity";
 	return (
 		<motion.div
 			ref={stageRef}
@@ -642,9 +644,11 @@ export function ImagePreviewImage({
 		>
 			<motion.div
 				className="absolute inset-0 flex items-center justify-center"
-				style={{ x: returnX, y: returnY }}
+				style={{ x: returnX, y: returnY, willChange: leaving }}
 			>
-				<motion.div style={{ scale: returnScale, opacity: returnOpacity }}>
+				<motion.div
+					style={{ scale: returnScale, opacity: returnOpacity, willChange: leaving }}
+				>
 					{box ? (
 						<motion.div
 							data-preview-frame

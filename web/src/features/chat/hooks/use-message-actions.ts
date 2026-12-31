@@ -17,6 +17,8 @@ export interface MessageActions {
 	canStopAny: boolean;
 	/** 放大看灵伴做了什么。 */
 	openWork: (message: ChatMessage, at?: BotWorkPlace) => void;
+	/** 菜单开着时让这条消息留在原处，返回的函数解除。 */
+	hold: (article: HTMLElement) => () => void;
 }
 
 /** 放大看时先显示哪一部分。 */
