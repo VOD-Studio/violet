@@ -29,5 +29,9 @@ export interface PostSearchResult {
 	/** 命中上下文片段（高亮定位用，非全文） */
 	snippet: string;
 	tags: string[];
+	/** 封面图 URL；没有封面时省略 */
+	cover_image?: string;
+	/** 发布时间，RFC3339；没有记录时省略 */
+	published_at?: string;
 	updated_at: string;
 }

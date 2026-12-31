@@ -33,6 +33,10 @@ export interface SeriesChapter {
 	title: string;
 	/** 全书展示序号（1 起，按可见章节连续编号） */
 	chapter_no: number;
+	/** 摘要；未填写时为空串 */
+	excerpt: string;
+	/** 按正文字数估算的阅读时长，分钟，至少 1 */
+	reading_minutes: number;
 	/** RFC3339 */
 	published_at: string;
 }

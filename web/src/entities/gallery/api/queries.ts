@@ -35,6 +35,20 @@ export function usePublishedGalleries(query: PublishedGalleryListQuery = {}) {
 	});
 }
 
+/** 按关键词搜索公开图集。关键词为空时不查。 */
+export function useSearchGalleries(query: string, limit: number) {
+	return useQuery({
+		queryKey: publishedGalleryKeys.search(query, limit),
+		queryFn: ({ signal }) =>
+			apiGet<PublishedGallery[]>("/galleries/search", {
+				params: { q: query, limit },
+				signal,
+			}),
+		enabled: query.length > 0,
+		staleTime: 60_000,
+	});
+}
+
 /** 将公开图集的游标页组合为可重试的连续浏览流。 */
 export function usePublishedGalleryFeed(limit: number) {
 	const first = usePublishedGalleries({ limit });
