@@ -1,7 +1,7 @@
 import type { Post } from "@entities/post/model/types";
 import { CroppedImage } from "@shared/ui/image-cropper/CroppedImage";
 import { cn } from "cn";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 /** 屏幕像素密度各准备一档。 */
 const DENSITIES = [1, 2, 3];
@@ -23,7 +23,7 @@ export interface PostCoverProps {
 	className?: string;
 }
 
-/** 文章封面，铺满容器。没有封面时是一块水色，写着标题。 */
+/** 文章封面，铺满容器。没有封面或封面加载失败时是一块水色，写着标题。 */
 export function PostCover({
 	post,
 	width,
@@ -37,7 +37,8 @@ export function PostCover({
 		() => widths ?? DENSITIES.map((density) => width * density),
 		[width, widths],
 	);
-	if (!post.cover_image) {
+	const [failed, setFailed] = useState("");
+	if (!post.cover_image || failed === post.cover_image) {
 		return (
 			<span
 				className={cn(
@@ -62,6 +63,7 @@ export function PostCover({
 			loading={priority ? "eager" : "lazy"}
 			fetchPriority={priority ? "high" : undefined}
 			className={cn("size-full", className)}
+			onError={() => setFailed(post.cover_image)}
 		/>
 	);
 }
