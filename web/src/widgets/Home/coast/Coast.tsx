@@ -127,7 +127,7 @@ function Shore({ posts }: Pick<CoastProps, "posts">) {
 								onBlur={() => flood(null)}
 							>
 								<span className={styles.thumb}>
-									<PostCover compact post={post} widths={[96, 192]} />
+									<PostCover compact post={post} width={96} />
 								</span>
 								<span className="min-w-0 flex-1">
 									<b className={styles.title}>{post.title}</b>
@@ -151,7 +151,7 @@ function Shore({ posts }: Pick<CoastProps, "posts">) {
 			<div ref={driftRef} aria-hidden="true" className={styles.drift}>
 				{recent?.map((post) => (
 					<span key={post.id} data-on={post.id === floating || undefined}>
-						<PostCover compact post={post} widths={[136, 272]} />
+						<PostCover compact post={post} width={136} />
 					</span>
 				))}
 			</div>

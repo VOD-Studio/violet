@@ -29,8 +29,10 @@ const SWIPE = 44;
 const KEYS_WITHIN = 240;
 /** 倒影在水里晃，用小图就够。 */
 const MIRROR_WIDTH = 480;
-const FRONT_WIDTHS = [480, 720, 960, 1440];
-const SMALL_WIDTHS = [160, 240, 360];
+/** 封面按高度铺满，16:9 的整张图最宽显示多少像素。 */
+const FRONT_WIDTH = 860;
+const SMALL_WIDTH = 240;
+const FRONT_WIDTHS = [480, 860, 1290, 1720, 2580];
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -181,7 +183,8 @@ export function Hero({ posts }: { posts: Post[] }) {
 									<PostCover
 										post={post}
 										priority={slot === 0}
-										widths={slot === 0 ? FRONT_WIDTHS : SMALL_WIDTHS}
+										width={slot === 0 ? FRONT_WIDTH : SMALL_WIDTH}
+										widths={slot === 0 ? FRONT_WIDTHS : undefined}
 									/>
 								</span>
 							</button>
