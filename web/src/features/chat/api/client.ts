@@ -98,6 +98,8 @@ export const leaveChatConversation = (id: string) =>
 export const sendChatMessage = (id: string, input: SendMessageInput, idempotencyKey: string) =>
 	apiPost<ChatMessage>(`/chat/conversations/${id}/messages`, input, {
 		headers: { "Idempotency-Key": idempotencyKey },
+		// 同时在传文件时，慢线路上要排一会儿队，默认的 15 秒会误报没发出去
+		timeout: 60_000,
 	});
 
 export const addChatMessageReaction = (
