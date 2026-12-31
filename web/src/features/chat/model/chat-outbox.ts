@@ -4,8 +4,9 @@ import type { QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { sendChatMessage } from "../api/client";
 import { chatKeys } from "../api/keys";
-import { knownVideoInfo } from "../lib/compress-video";
+import { knownVideoInfo, readVideoInfo, sentVideo } from "../lib/compress-video";
 import { MEDIA_LABELS, messageDeliveryError } from "../lib/message-delivery-error";
+import { sendExtraQualities, stopExtraQualities } from "./extra-qualities";
 import { hasMessage, placeMessage } from "./message-cache";
 import { clearSentPreviews, keepSentPreview } from "./sent-previews";
 import type { ChatMessage, SendMessageInput } from "./types";
@@ -77,6 +78,7 @@ export function reconcileChatOutbox(messages: ChatMessage[]) {
 export function clearChatOutbox() {
 	for (const entry of useChatOutbox.getState().entries) entry.release();
 	useChatOutbox.setState({ entries: [] });
+	stopExtraQualities();
 	clearSentPreviews();
 }
 
@@ -125,7 +127,43 @@ export function enqueueChatMessage(qc: QueryClient, request: ChatSendRequest): P
 		},
 	};
 	useChatOutbox.setState(({ entries }) => ({ entries: [...entries, entry] }));
+	void fillVideoSize(entry);
 	return deliver(qc, entry);
+}
+
+/** 刚选好就发出的视频还没读到宽高，读到后补上，占位才和画面一致。 */
+async function fillVideoSize({ message, request }: OutgoingMessage) {
+	const file = request.images?.[0]?.task.file;
+	if (request.input.type !== "video" || !file || message.media?.[0]?.width) return;
+	const { width, height } = await readVideoInfo(file);
+	const current = useChatOutbox
+		.getState()
+		.entries.find((item) => item.request.idempotencyKey === request.idempotencyKey);
+	if (!width || !current || current.status === "sent") return;
+	update(request.idempotencyKey, {
+		message: {
+			...current.message,
+			media: current.message.media?.map((media) => ({ ...media, width, height })),
+		},
+	});
+}
+
+/** 等到没有正在上传的消息。 */
+function uploadsSettled(signal: AbortSignal) {
+	const busy = () =>
+		useChatOutbox.getState().entries.some(({ status }) => status === "uploading");
+	return new Promise<void>((resolve, reject) => {
+		const check = () => {
+			if (!signal.aborted && busy()) return;
+			stop();
+			signal.removeEventListener("abort", check);
+			if (signal.aborted) reject(signal.reason);
+			else resolve();
+		};
+		const stop = useChatOutbox.subscribe(check);
+		signal.addEventListener("abort", check);
+		check();
+	});
 }
 
 export function retryChatMessage(qc: QueryClient, key: string): Promise<void> {
@@ -156,6 +194,7 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 	update(key, { status: uploading ? "uploading" : "sending", error: undefined });
 	try {
 		let input = request.input;
+		let video: ReturnType<typeof sentVideo>;
 		if (images.length) {
 			const uploaded = await Promise.allSettled(
 				images.map(({ task }) =>
@@ -192,6 +231,10 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 				return result.id;
 			});
 			input = { ...input, content, media_ids: mediaIDs };
+			if (input.type === "video") {
+				video = sentVideo(images[0].task.file);
+				input.video_qualities = video?.qualities;
+			}
 		}
 		if (!active()) return;
 		uploading = false;
@@ -202,6 +245,10 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 		}
 		const response = await sendChatMessage(request.id, input, key);
 		if (!active()) return;
+		if (video) {
+			const [, ...extras] = video.qualities;
+			void sendExtraQualities(response, video.file, extras, uploadsSettled);
+		}
 		const messagesKey = chatKeys.messages(request.id);
 		const interrupted = qc.isFetching({ queryKey: messagesKey }) > 0;
 		await qc.cancelQueries({ queryKey: messagesKey });

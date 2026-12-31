@@ -1,7 +1,14 @@
 import type { UploadStep } from "@shared/lib/image-upload-task";
 import type { Input } from "mediabunny";
 import { MAX_CHAT_FILE_BYTES } from "./chat-file";
-import { planVideo, type VideoInfo, type VideoQuality, videoTarget } from "./video-quality";
+import {
+	type ExtraQuality,
+	extraQualities,
+	planVideo,
+	type VideoInfo,
+	type VideoQuality,
+	videoTarget,
+} from "./video-quality";
 
 /** 高帧率视频降到这个帧率，码率才够用。 */
 const MAX_FPS = 30;
@@ -88,13 +95,15 @@ interface CompressOptions {
 	onProgress: (ratio: number) => void;
 }
 
+type Target = Exclude<VideoQuality, "original"> | ExtraQuality;
+
 /** 同时压几个会抢同一个编码器，排队一个个来。 */
 let queue: Promise<unknown> = Promise.resolve();
 
 function compress(
 	file: File,
 	info: VideoInfo,
-	quality: Exclude<VideoQuality, "original">,
+	quality: Target,
 	options: CompressOptions,
 ): Promise<File> {
 	const result = queue.then(() => convert(file, info, quality, options));
@@ -105,7 +114,7 @@ function compress(
 async function convert(
 	file: File,
 	info: VideoInfo,
-	quality: Exclude<VideoQuality, "original">,
+	quality: Target,
 	{ signal, onProgress }: CompressOptions,
 ) {
 	signal.throwIfAborted();
@@ -166,17 +175,53 @@ async function convert(
 
 const TOO_BIG = "压缩后仍超过 50MB，请剪短一些再发";
 
+/** 每个视频实际按哪一档发的，以及发出去的文件。 */
+const prepared = new WeakMap<File, { quality: VideoQuality; result: File }>();
+
+export interface SentVideo {
+	/** 发出去的文件，更省流量的从它接着压，不必再解一遍原片。 */
+	file: File;
+	/** 第一档是发出去的，其余要另外补。 */
+	qualities: [VideoQuality, ...ExtraQuality[]];
+}
+
+/** 视频传好后要分哪几档；不用分档时为空。 */
+export function sentVideo(file: File): SentVideo | undefined {
+	const info = infos.get(file);
+	const sent = prepared.get(file);
+	if (!info || !sent) return undefined;
+	const { quality, result } = sent;
+	const extras = extraQualities(info, { quality, bytes: result.size });
+	return extras.length ? { file: result, qualities: [quality, ...extras] } : undefined;
+}
+
+/** 再压一份更省流量的。 */
+export async function compressExtra(file: File, quality: ExtraQuality, signal: AbortSignal) {
+	return compress(file, await readVideoInfo(file), quality, { signal, onProgress: () => {} });
+}
+
 /** 按选的清晰度得到要上传的文件；压不了、压完更大时用原片，超过上限时抛出可展示的原因。 */
 export async function prepareVideo(
 	file: File,
 	wanted: VideoQuality,
 	options: CompressOptions,
 ): Promise<File> {
+	const video = await prepare(file, wanted, options);
+	prepared.set(file, video);
+	return video.result;
+}
+
+async function prepare(
+	file: File,
+	wanted: VideoQuality,
+	options: CompressOptions,
+): Promise<{ quality: VideoQuality; result: File }> {
+	const original = { quality: "original", result: file } as const;
 	const info = await readVideoInfo(file);
 	options.signal.throwIfAborted();
 	const { quality } = planVideo({ info, size: file.size }, wanted);
 	if (!quality) throw new Error(info.canCompress ? TOO_BIG : "视频大小不能超过 50MB");
-	if (quality === "original") return file;
+	if (quality === "original") return original;
 	const originalFits = file.size <= MAX_CHAT_FILE_BYTES;
 	let compressed: File;
 	try {
@@ -184,12 +229,12 @@ export async function prepareVideo(
 	} catch (error) {
 		options.signal.throwIfAborted();
 		infos.set(file, { ...info, canCompress: false });
-		if (originalFits) return file;
+		if (originalFits) return original;
 		throw new Error("这个浏览器压不了这个视频，原片又超过 50MB", { cause: error });
 	}
-	if (originalFits && compressed.size >= file.size) return file;
+	if (originalFits && compressed.size >= file.size) return original;
 	if (compressed.size > MAX_CHAT_FILE_BYTES) throw new Error(TOO_BIG);
-	return compressed;
+	return { quality, result: compressed };
 }
 
 /**

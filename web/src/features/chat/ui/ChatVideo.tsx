@@ -2,6 +2,8 @@ import { VideoPlayer, type VideoSnapshot } from "@shared/ui/video-preview";
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { X } from "lucide-react";
+import { useMemo } from "react";
+import { videoSources } from "../lib/video-sources";
 import type { OutgoingMessage } from "../model/chat-outbox";
 import type { ChatMedia } from "../model/types";
 import { FillingDrop } from "./FillingDrop";
@@ -24,6 +26,7 @@ export interface ChatVideoProps {
 /** 消息里的视频：先按宽高占好位置，点开就地播放，右上角放大；上传时中间的水滴随进度涨满。 */
 export function ChatVideo({ media, sending, onCancel, onExpand }: ChatVideoProps) {
 	const { width, height } = media;
+	const sources = useMemo(() => videoSources(media), [media]);
 	// 不知道宽高时按 16:9 占位，取到以后也不改，免得下面的消息跳动
 	const ratio =
 		width && height ? Math.max(MIN_RATIO, Math.min(width / height, MAX_RATIO)) : 16 / 9;
@@ -36,6 +39,7 @@ export function ChatVideo({ media, sending, onCancel, onExpand }: ChatVideoProps
 			<VideoPlayer
 				size="compact"
 				url={media.url}
+				sources={sources}
 				name={media.alt || "聊天视频"}
 				poster={media.thumbnail}
 				onExpand={onExpand && ((snapshot) => onExpand(media, snapshot))}

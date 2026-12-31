@@ -7,8 +7,15 @@ export const DEFAULT_VIDEO_QUALITY: VideoQuality = "720p";
 
 type Compressed = Exclude<VideoQuality, "original">;
 
+/** 发出后另外补给看的人的清晰度，更省流量。 */
+export type ExtraQuality = "720p" | "480p";
+
+/** 看视频时能选到的清晰度。 */
+export type WatchQuality = VideoQuality | ExtraQuality;
+
 /** 每一档的短边像素和画面码率（比特每秒）。 */
-const LEVELS: Record<Compressed, { side: number; bitrate: number }> = {
+export const VIDEO_LEVELS: Record<Compressed | ExtraQuality, { side: number; bitrate: number }> = {
+	"480p": { side: 480, bitrate: 600_000 },
 	"720p": { side: 720, bitrate: 1_300_000 },
 	"1080p": { side: 1080, bitrate: 2_900_000 },
 };
@@ -36,15 +43,15 @@ export interface SourceVideo {
 }
 
 /** 压缩后的宽高和画面码率；不放大，边长取偶数，编码器要求如此。 */
-export function videoTarget(info: VideoInfo, quality: Compressed) {
-	const { side, bitrate } = LEVELS[quality];
+export function videoTarget(info: VideoInfo, quality: Compressed | ExtraQuality) {
+	const { side, bitrate } = VIDEO_LEVELS[quality];
 	const scale = Math.min(1, side / Math.min(info.width, info.height));
 	const even = (length: number) => Math.max(2, Math.round((length * scale) / 2) * 2);
 	return { width: even(info.width), height: even(info.height), bitrate };
 }
 
-function compressedBytes(info: VideoInfo, quality: Compressed) {
-	return ((LEVELS[quality].bitrate + info.audioBitrate) * info.duration) / 8;
+function compressedBytes(info: VideoInfo, quality: Compressed | ExtraQuality) {
+	return ((VIDEO_LEVELS[quality].bitrate + info.audioBitrate) * info.duration) / 8;
 }
 
 /** 这个视频值得压到这一档，而且压完发得出去。 */
@@ -56,7 +63,7 @@ function worth({ info, size }: SourceVideo, quality: Compressed) {
 		// 原片超过上限时，能压进上限就值得
 		(size > MAX_CHAT_FILE_BYTES || bytes < size * WORTH) &&
 		// 原片已经是 1080p 时，1080p 这一档和原画差不多
-		(quality === "720p" || Math.min(info.width, info.height) > LEVELS[quality].side)
+		(quality === "720p" || Math.min(info.width, info.height) > VIDEO_LEVELS[quality].side)
 	);
 }
 
@@ -84,6 +91,24 @@ export function planVideo(source: SourceVideo, wanted: VideoQuality): VideoPlan 
 		}
 	}
 	return { bytes: info.canCompress ? compressedBytes(info, "720p") : size };
+}
+
+/** 发出去的这一份之外还值得补哪几档：画面比它小，而且明显更省流量。 */
+export function extraQualities(
+	info: VideoInfo,
+	sent: { quality: VideoQuality; bytes: number },
+): ExtraQuality[] {
+	if (!info.canCompress) return [];
+	const shortSide = Math.min(info.width, info.height);
+	const side =
+		sent.quality === "original"
+			? shortSide
+			: Math.min(shortSide, VIDEO_LEVELS[sent.quality].side);
+	return (["720p", "480p"] as const).filter(
+		(quality) =>
+			VIDEO_LEVELS[quality].side < side &&
+			compressedBytes(info, quality) < sent.bytes * WORTH,
+	);
 }
 
 /** 清晰度菜单里的一项，大小是全部视频加起来的。 */

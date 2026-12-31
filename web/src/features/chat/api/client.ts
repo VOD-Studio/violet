@@ -1,5 +1,5 @@
 import type { AggregatedReaction } from "@entities/reaction/model/types";
-import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost } from "@shared/api/request";
+import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost, apiPut } from "@shared/api/request";
 import type {
 	ChatBotCommands,
 	ChatConversation,
@@ -101,6 +101,21 @@ export const sendChatMessage = (id: string, input: SendMessageInput, idempotency
 		// 同时在传文件时，慢线路上要排一会儿队，默认的 15 秒会误报没发出去
 		timeout: 60_000,
 	});
+
+const videoQualityPath = (conversationID: string, messageID: string, quality: string) =>
+	`/chat/conversations/${conversationID}/messages/${messageID}/videos/${quality}`;
+
+/** 给自己发的视频补上一档。 */
+export const attachVideoQuality = (
+	conversationID: string,
+	messageID: string,
+	quality: string,
+	mediaID: string,
+) => apiPut<null>(videoQualityPath(conversationID, messageID, quality), { media_id: mediaID });
+
+/** 放弃还没传的一档，看的人不再等它。 */
+export const dropVideoQuality = (conversationID: string, messageID: string, quality: string) =>
+	apiDelete<null>(videoQualityPath(conversationID, messageID, quality));
 
 export const addChatMessageReaction = (
 	conversationID: string,
