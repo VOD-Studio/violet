@@ -108,7 +108,6 @@ func TestUploadQuotaDoesNotBlockCancellationStatusOrPolicy(t *testing.T) {
 	}
 	for _, endpoint := range []struct{ method, path string }{
 		{http.MethodPost, "/api/v1/uploads/"},
-		{http.MethodPut, "/api/v1/uploads/invalid/chunks/0"},
 		{http.MethodPost, "/api/v1/uploads/invalid/complete"},
 		{http.MethodPost, "/api/v1/uploads/thumbnail"},
 		{http.MethodPost, "/api/v1/uploads/replace"},
@@ -116,6 +115,14 @@ func TestUploadQuotaDoesNotBlockCancellationStatusOrPolicy(t *testing.T) {
 	} {
 		assert.Equal(t, http.StatusTooManyRequests, request(endpoint.method, endpoint.path, true).Code)
 	}
+	// 分片用自己的额度：一个文件的分片多，不能挤占其他上传，也不能被它们挡住
+	chunk := func() int {
+		return request(http.MethodPut, "/api/v1/uploads/invalid/chunks/0", true).Code
+	}
+	for range 600 {
+		require.NotEqual(t, http.StatusTooManyRequests, chunk())
+	}
+	assert.Equal(t, http.StatusTooManyRequests, chunk())
 	for _, method := range []string{http.MethodDelete, http.MethodGet} {
 		response := request(method, "/api/v1/uploads/invalid", true)
 		assert.NotEqual(t, http.StatusTooManyRequests, response.Code)

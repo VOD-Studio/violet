@@ -21,6 +21,7 @@ var rateBindings = map[string]rateBinding{
 	"comment":           {"评论与评论反应", "ip", 60, 3},
 	"comment_code":      {"评论验证码", "ip", 60, 5},
 	"upload":            {"文件上传", "ip", 60, 30},
+	"upload-chunk":      {"文件分片上传", "ip", 60, 600},
 	"tweet":             {"发布推文", "user", 3600, 10},
 	"tweet-views":       {"登记推文浏览", "ip", 60, 120},
 	"chat_typing":       {"聊天输入状态", "user", 60, 60},

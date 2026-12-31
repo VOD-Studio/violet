@@ -110,6 +110,55 @@ it("自己刚撤回的文字可以放回输入框，不能说话时没有按钮"
 	expect(screen.queryByRole("button")).toBeNull();
 });
 
+it("失败的消息重发时挪到最后，原处不留残影", () => {
+	const timeline = (messages: ChatMessage[]) => (
+		<ConversationTimeline
+			messages={messages}
+			currentUserID="me"
+			renderMessage={(item) => <article>{item.content}</article>}
+		/>
+	);
+	const first = message("a", "bob", "08:00");
+	const video = message("v", "me", "08:01");
+	const later = [message("p", "bob", "08:08"), message("n", "me", "08:09")];
+	const failed = timeline([first, video, ...later]);
+	const resending = timeline([first, ...later, video]);
+	const { rerender } = render(failed);
+	for (const [view, order] of [
+		[resending, "apnv"],
+		[failed, "avpn"],
+		[resending, "apnv"],
+	] as const) {
+		rerender(view);
+		expect(
+			screen
+				.getAllByRole("article")
+				.map((node) => node.textContent)
+				.join(""),
+		).toBe(order);
+	}
+});
+
+it("一组的第一条被撤回时，说明行和余下的气泡都只有一份", () => {
+	const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+	const timeline = (messages: ChatMessage[]) => (
+		<ConversationTimeline
+			messages={messages}
+			currentUserID="me"
+			renderMessage={(item) => <article>{item.content}</article>}
+		/>
+	);
+	const first = message("a", "bob", "08:00");
+	const second = message("b", "bob", "08:00");
+	const { rerender } = render(timeline([first, second]));
+	rerender(timeline([{ ...first, content: "", is_deleted: true, is_recalled: true }, second]));
+	rerender(timeline([second]));
+	expect(screen.getAllByRole("article")).toHaveLength(1);
+	expect(screen.queryByText("bob 撤回了一条消息")).toBeNull();
+	expect(errors).not.toHaveBeenCalled();
+	errors.mockRestore();
+});
+
 it("未读分隔线挪走后，两边的消息留在原来的组里，正在播的视频不会重建", () => {
 	const messages = ["a", "b", "c"].map((id) => message(id, "bob", "08:00"));
 	const timeline = (count: number, divider: string | null) => (
