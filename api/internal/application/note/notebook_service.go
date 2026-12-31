@@ -43,7 +43,13 @@ func (s *NotebookService) Create(ctx context.Context, in CreateNotebookInput) (N
 	if err != nil {
 		return NotebookAdminDTO{}, err
 	}
-	nextOrder := len(existing) + 1
+	maxOrder := 0
+	for _, row := range existing {
+		if order := row.Notebook.SortOrder(); order > maxOrder {
+			maxOrder = order
+		}
+	}
+	nextOrder := maxOrder + 1
 	nb, err := domainnote.NewNotebook(shared.NewID(), authorID, in.Title, in.Description, nextOrder, s.clock())
 	if err != nil {
 		return NotebookAdminDTO{}, err
