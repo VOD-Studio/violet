@@ -177,7 +177,7 @@ for (const width of [1440, 390]) {
 	});
 }
 
-/** 一批未读，中间夹着没写尺寸的图片：加载完才撑开。 */
+/** 一批未读，中间夹着没写尺寸的竖图：先占一块，加载完再撑高。 */
 const unread = Array.from({ length: 24 }, (_, index) => ({
 	id: `u${index}`,
 	conversation_id: "c1",
@@ -205,7 +205,7 @@ test("进入未读多的会话直接停在第一条未读，图片撑开后也�
 	const image = {
 		contentType: "image/svg+xml",
 		body: Buffer.from(
-			'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="teal"/></svg>',
+			'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="teal"/></svg>',
 		),
 		ready: new Promise<void>((resolve) => {
 			release = resolve;

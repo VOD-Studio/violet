@@ -9,7 +9,7 @@ import { PhotoStack } from "@shared/ui/photo-stack";
 import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { cn } from "cn";
 import { ImageOff } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import type { ChatStandaloneMediaLayout } from "../lib/chat-media-layout";
 import type { ChatMedia } from "../model/types";
 import { ChatEmojiImage } from "./ChatEmojiImage";
@@ -42,7 +42,13 @@ const MAX_SINGLE_RATIO = 2.2;
 const MAX_SINGLE_WIDTH = 340;
 const MAX_SINGLE_HEIGHT = 360;
 
-function singleImageStyle(media: ChatMedia): CSSProperties | undefined {
+/** 别的站点发来的图片常不带宽高，加载出来之前先占这么大。 */
+const PENDING_SIZE = { width: 216, height: 216 };
+
+/** 加载过的图片的实际宽高，再次显示时直接按它占位，不用再撑开一次。 */
+const loadedSizes = new Map<string, { width: number; height: number }>();
+
+function singleImageStyle(media: Pick<ChatMedia, "width" | "height">): CSSProperties | undefined {
 	if (!media.width || !media.height || media.width <= 0 || media.height <= 0) {
 		return undefined;
 	}
@@ -78,12 +84,18 @@ function SingleImage({
 }) {
 	const { attempt, waiting, failed, onError, retry } = useImageRetry();
 	const local = media.thumbnail?.startsWith("blob:");
+	const src = media.thumbnail || media.url;
+	const [loaded, setLoaded] = useState(() => loadedSizes.get(src));
+	const style = singleImageStyle(media) ?? (loaded && singleImageStyle(loaded));
 	return (
 		<button
 			type="button"
 			aria-label={failed ? "图片没加载出来，点击重试" : "查看图片"}
 			onClick={(event) => (failed ? retry() : onImage(media, event.currentTarget))}
-			className="group/photo relative block overflow-hidden rounded-[14px] bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			className={cn(
+				"group/photo relative block overflow-hidden rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+				style || failed ? "bg-muted/30" : "bg-muted",
+			)}
 		>
 			{failed ? (
 				<span className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
@@ -93,13 +105,20 @@ function SingleImage({
 			) : (
 				<img
 					key={attempt}
-					src={media.thumbnail || media.url}
+					src={src}
 					alt={media.alt || "聊天图片"}
-					style={singleImageStyle(media)}
+					style={style ?? PENDING_SIZE}
 					className={cn(
 						"block max-h-90 w-full max-w-85 object-cover",
-						waiting && "invisible",
+						// 还不知道多大时不露出来，免得先看到裁成方形的半张图
+						(waiting || !style) && "opacity-0",
 					)}
+					onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
+						// 有的 SVG 没有自带宽高，就用占位的大小显示
+						const size = width && height ? { width, height } : PENDING_SIZE;
+						loadedSizes.set(src, size);
+						setLoaded(size);
+					}}
 					loading={local ? "eager" : "lazy"}
 					decoding={local ? "sync" : "auto"}
 					draggable={false}
