@@ -7,6 +7,19 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.5](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.4...v3.0.0-beta.5) (2026-12-31)
+
+
+### 修复
+
+* **home:** 封面加载失败时换成写着标题的水色封面 ([3dd1d03](https://github.com/VOD-Studio/violet/commit/3dd1d033bc180a213dbfb4c1e8ad2b61b37d51fa))
+* **home:** 封面读不到时不再露出破图标，主脚本减小 140 KB ([dabb6a5](https://github.com/VOD-Studio/violet/commit/dabb6a505bff475273c04b083cd54084acc1775a))
+
+
+### 性能优化
+
+* **web:** 域名表不再进全站主脚本 ([14cd0bb](https://github.com/VOD-Studio/violet/commit/14cd0bb8bb0a7cc76676b86f6bda8acf7edf7bc9))
+
 ## [3.0.0-beta.4](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.3...v3.0.0-beta.4) (2026-12-31)
 
 
