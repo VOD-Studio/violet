@@ -20,6 +20,7 @@ import { ChatMotionProvider, useTimelineMotion } from "../hooks/use-chat-motion"
 import { useComposerDock } from "../hooks/use-composer-dock";
 import { useConversationPins } from "../hooks/use-conversation-pins";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
+import { useLatestLoaded } from "../hooks/use-latest-loaded";
 import {
 	type BotWorkPlace,
 	type MessageActions,
@@ -212,14 +213,19 @@ export function ConversationPanel({
 			),
 		[outgoing],
 	);
+	const latestLoaded = useLatestLoaded({
+		conversation,
+		messages: serverMessages,
+		loaded: messagePages !== undefined,
+		fetching: messagesFetching,
+		refetch: reloadMessages,
+	});
 	const scroll = useConversationScroll({
 		conversationID: conversation.id,
 		currentUserID,
 		messages,
 		historyLoaded: messagePages !== undefined,
-		latestLoaded:
-			!messagesFetching ||
-			serverMessages.some(({ id }) => id === conversation.last_message?.id),
+		latestLoaded,
 		unreadCount: conversation.unread_count,
 		unreadMentionCount: conversation.unread_mention_count,
 		// 被移出后读到哪儿不再有人记
