@@ -49,6 +49,9 @@ type SearchPostItem struct {
 	Tags      []string  `json:"tags"`
 	Snippet   string    `json:"snippet"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// CoverImage、PublishedAt 仅公开搜索返回，供结果列表展示。
+	CoverImage  string `json:"cover_image,omitempty"`
+	PublishedAt string `json:"published_at,omitempty"`
 }
 
 // SearchPostsResult 文章检索结果 + 分页元数据。
@@ -131,15 +134,20 @@ func (s *Service) SearchPublished(ctx context.Context, query string, q shared.Pa
 	keywords := strings.Fields(query)
 	items := make([]SearchPostItem, 0, len(result.Items))
 	for _, p := range result.Items {
-		items = append(items, SearchPostItem{
-			ID:        p.ID().String(),
-			Slug:      p.Slug(),
-			Title:     p.Title(),
-			Status:    p.Status(),
-			Tags:      p.Tags(),
-			Snippet:   makeSnippet(p.Title(), p.Excerpt(), p.ContentMD(), keywords, snippetWindow),
-			UpdatedAt: p.UpdatedAt(),
-		})
+		item := SearchPostItem{
+			ID:         p.ID().String(),
+			Slug:       p.Slug(),
+			Title:      p.Title(),
+			Status:     p.Status(),
+			Tags:       p.Tags(),
+			Snippet:    makeSnippet(p.Title(), p.Excerpt(), p.ContentMD(), keywords, snippetWindow),
+			UpdatedAt:  p.UpdatedAt(),
+			CoverImage: p.CoverImage(),
+		}
+		if at := p.PublishedAt(); at != nil {
+			item.PublishedAt = at.UTC().Format(time.RFC3339Nano)
+		}
+		items = append(items, item)
 	}
 	return &SearchPostsResult{
 		Posts:    items,

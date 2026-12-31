@@ -205,6 +205,8 @@ type chapterRow struct {
 	ID              uuid.UUID  `gorm:"column:id"`
 	Slug            string     `gorm:"column:slug"`
 	Title           string     `gorm:"column:title"`
+	Excerpt         string     `gorm:"column:excerpt"`
+	ContentLength   int        `gorm:"column:content_length"`
 	Status          string     `gorm:"column:status"`
 	SeriesSectionID *uuid.UUID `gorm:"column:series_section_id"`
 	ChapterOrder    *int       `gorm:"column:chapter_order"`
@@ -215,7 +217,7 @@ type chapterRow struct {
 func (r *SeriesRepository) FindChapters(ctx context.Context, seriesID domainshared.ID) ([]domainseries.Chapter, error) {
 	var rows []chapterRow
 	err := r.db.WithContext(ctx).Model(&model.Post{}).
-		Select("id, slug, title, status, series_section_id, chapter_order, published_at").
+		Select("id, slug, title, excerpt, "+contentLengthColumn+" AS content_length, status, series_section_id, chapter_order, published_at").
 		Where("series_id = ?", seriesID.UUID()).
 		Find(&rows).Error
 	if err != nil {
@@ -224,10 +226,12 @@ func (r *SeriesRepository) FindChapters(ctx context.Context, seriesID domainshar
 	chapters := make([]domainseries.Chapter, 0, len(rows))
 	for _, row := range rows {
 		ch := domainseries.Chapter{
-			PostID: domainshared.IDFromUUID(row.ID),
-			Slug:   row.Slug,
-			Title:  row.Title,
-			Status: row.Status,
+			PostID:        domainshared.IDFromUUID(row.ID),
+			Slug:          row.Slug,
+			Title:         row.Title,
+			Excerpt:       row.Excerpt,
+			ContentLength: row.ContentLength,
+			Status:        row.Status,
 		}
 		if row.SeriesSectionID != nil {
 			sid := domainshared.IDFromUUID(*row.SeriesSectionID)

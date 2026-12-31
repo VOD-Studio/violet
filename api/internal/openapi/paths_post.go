@@ -58,21 +58,22 @@ func registerPostPaths(t *openapi3.T) {
 
 	// 文章列表项（不含正文，避免响应过大）。ListPublished 与 ListAll 共用。
 	registerSchema(t, "PostListItemDTO", openapi3.Schemas{
-		"id":            reqStr("文章 ID（UUID）"),
-		"slug":          reqStr("URL slug"),
-		"title":         reqStr("标题"),
-		"excerpt":       optStr("摘要"),
-		"cover_image":   optStr("封面图 URL"),
-		"status":        strEnum("状态", "draft", "scheduled", "published", "archived"),
-		"is_featured":   optBool("是否精选"),
-		"view_count":    optInt("浏览数"),
-		"comment_count": optInt64("已通过评论数"),
-		"published_at":  optStr("发布时间（RFC3339，可空）"),
-		"scheduled_at":  optStr("计划发布时间（RFC3339），仅定时文章返回"),
-		"updated_at":    optStr("最后更新时间（RFC3339）"),
-		"canonical_url": optStr("转载源 URL；缺省或空串为原创，非空为转载"),
-		"series":        &openapi3.SchemaRef{Ref: "#/components/schemas/PostSeriesDTO"},
-		"tags":          strArray("标签名列表"),
+		"id":              reqStr("文章 ID（UUID）"),
+		"slug":            reqStr("URL slug"),
+		"title":           reqStr("标题"),
+		"excerpt":         optStr("摘要"),
+		"cover_image":     optStr("封面图 URL"),
+		"status":          strEnum("状态", "draft", "scheduled", "published", "archived"),
+		"is_featured":     optBool("是否精选"),
+		"view_count":      optInt("浏览数"),
+		"comment_count":   optInt64("已通过评论数"),
+		"reading_minutes": optInt("按正文字数估算的阅读分钟数，至少为 1"),
+		"published_at":    optStr("发布时间（RFC3339，可空）"),
+		"scheduled_at":    optStr("计划发布时间（RFC3339），仅定时文章返回"),
+		"updated_at":      optStr("最后更新时间（RFC3339）"),
+		"canonical_url":   optStr("转载源 URL；缺省或空串为原创，非空为转载"),
+		"series":          &openapi3.SchemaRef{Ref: "#/components/schemas/PostSeriesDTO"},
+		"tags":            strArray("标签名列表"),
 	}, "id", "slug", "title")
 
 	registerSchema(t, "PublishedTagDTO", openapi3.Schemas{
@@ -207,13 +208,15 @@ func registerPostPaths(t *openapi3.T) {
 
 	// 搜索结果项
 	registerSchema(t, "SearchPostItemDTO", openapi3.Schemas{
-		"id":         reqStr("文章 ID（UUID）"),
-		"slug":       reqStr("URL slug"),
-		"title":      reqStr("标题"),
-		"status":     strEnum("文章状态", "draft", "scheduled", "published", "archived"),
-		"tags":       strArray("标签列表"),
-		"snippet":    optStr("命中片段摘要"),
-		"updated_at": reqStr("更新时间（RFC3339）"),
+		"id":           reqStr("文章 ID（UUID）"),
+		"slug":         reqStr("URL slug"),
+		"title":        reqStr("标题"),
+		"status":       strEnum("文章状态", "draft", "scheduled", "published", "archived"),
+		"tags":         strArray("标签列表"),
+		"snippet":      optStr("命中片段摘要"),
+		"updated_at":   reqStr("更新时间（RFC3339）"),
+		"cover_image":  optStr("封面图 URL；没有封面时缺省"),
+		"published_at": optStr("发布时间（RFC3339）"),
 	})
 
 	// 批注块计数（/posts/{postId}/annotations/summary）

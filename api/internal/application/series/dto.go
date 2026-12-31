@@ -4,6 +4,7 @@ package series
 import (
 	"time"
 
+	domainpost "violet-api/internal/domain/post"
 	domain "violet-api/internal/domain/series"
 )
 
@@ -46,6 +47,10 @@ type ChapterDTO struct {
 	PostID string `json:"post_id"`
 	Slug   string `json:"slug"`
 	Title  string `json:"title"`
+	// Excerpt 文章摘要，可能为空串
+	Excerpt string `json:"excerpt"`
+	// ReadingMinutes 按正文字数估算的阅读分钟数，至少为 1
+	ReadingMinutes int `json:"reading_minutes"`
 	// ChapterNo 全书展示序号（1 起；公开视角按可见章节连续编号）
 	ChapterNo int `json:"chapter_no"`
 	// Status 文章状态；仅管理视角返回，公开视角恒 published（省略）
@@ -159,11 +164,13 @@ func buildDetailDTO(s *domain.Series, chapters []domain.Chapter, publicView bool
 		}
 		no++
 		item := ChapterDTO{
-			PostID:      ch.PostID.String(),
-			Slug:        ch.Slug,
-			Title:       ch.Title,
-			ChapterNo:   no,
-			PublishedAt: formatPublishedAt(ch.PublishedAt),
+			PostID:         ch.PostID.String(),
+			Slug:           ch.Slug,
+			Title:          ch.Title,
+			Excerpt:        ch.Excerpt,
+			ReadingMinutes: domainpost.ReadingMinutes(ch.ContentLength),
+			ChapterNo:      no,
+			PublishedAt:    formatPublishedAt(ch.PublishedAt),
 		}
 		if !publicView {
 			item.Status = ch.Status

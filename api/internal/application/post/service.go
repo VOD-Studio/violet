@@ -130,6 +130,10 @@ type PostListItemDTO struct {
 	IsFeatured    bool           `json:"is_featured"`
 	ViewCount     int            `json:"view_count"`
 	CommentCount  int64          `json:"comment_count"`
+
+	// ReadingMinutes 按正文字数估算的阅读分钟数。
+	ReadingMinutes int `json:"reading_minutes"`
+
 	PublishedAt   string         `json:"published_at,omitempty"`
 	ScheduledAt   string         `json:"scheduled_at,omitempty"`
 	UpdatedAt     string         `json:"updated_at,omitempty"`
@@ -1473,6 +1477,13 @@ func (s *Service) fillListItemMeta(ctx context.Context, items []*domain.Post, dt
 	if counts, err := adminRepo.FindCommentCountsByPostIDs(ctx, ids); err == nil {
 		for i := range dtos {
 			dtos[i].CommentCount = counts[dtos[i].ID]
+		}
+	}
+	if reading, ok := s.repo.(domain.ReadingRepository); ok {
+		if lengths, err := reading.FindContentLengths(ctx, ids); err == nil {
+			for i := range dtos {
+				dtos[i].ReadingMinutes = domain.ReadingMinutes(lengths[dtos[i].ID])
+			}
 		}
 	}
 	if !includeAdminSeries {

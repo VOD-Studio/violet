@@ -19,6 +19,11 @@ import (
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
+// contentLengthColumn 正文的字符数（不是字节数）。
+const contentLengthColumn = "LENGTH(content_md)"
+
+var _ post.ReadingRepository = (*PostRepository)(nil)
+
 // PostRepository 文章仓储 GORM 实现
 type PostRepository struct {
 	db *gorm.DB
@@ -617,6 +622,34 @@ func (r *PostRepository) CountByStatus(ctx context.Context) (post.StatusCounts, 
 		}
 	}
 	return counts, nil
+}
+
+// FindContentLengths 批量取正文字数，不把正文读出数据库。
+func (r *PostRepository) FindContentLengths(ctx context.Context, postIDs []domainshared.ID) (map[string]int, error) {
+	result := make(map[string]int, len(postIDs))
+	if len(postIDs) == 0 {
+		return result, nil
+	}
+	uuids := make([]uuid.UUID, 0, len(postIDs))
+	for _, id := range postIDs {
+		uuids = append(uuids, id.UUID())
+	}
+	var rows []struct {
+		ID     string `gorm:"column:id"`
+		Length int    `gorm:"column:length"`
+	}
+	err := r.db.WithContext(ctx).
+		Table("posts").
+		Select("id, "+contentLengthColumn+" AS length").
+		Where("id IN ?", uuids).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, domainshared.Internal("批量统计文章字数失败", err)
+	}
+	for _, row := range rows {
+		result[row.ID] = row.Length
+	}
+	return result, nil
 }
 
 // FindCommentCountsByPostIDs 批量统计多篇文章的已通过评论数（含自由评论与批注）。

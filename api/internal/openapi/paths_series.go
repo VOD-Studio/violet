@@ -40,12 +40,14 @@ func registerSeriesPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "SeriesChapterDTO", openapi3.Schemas{
-		"post_id":      reqStr("章节文章 ID"),
-		"slug":         reqStr("文章 slug"),
-		"title":        reqStr("章节标题"),
-		"chapter_no":   optInt("全书连续章节号（从 1 起）"),
-		"status":       optStr("文章状态（仅管理视角输出，公开视角缺省）"),
-		"published_at": optStr("发布时间（RFC3339，未发布为空串）"),
+		"post_id":         reqStr("章节文章 ID"),
+		"slug":            reqStr("文章 slug"),
+		"title":           reqStr("章节标题"),
+		"excerpt":         optStr("文章摘要"),
+		"reading_minutes": optInt("按正文字数估算的阅读分钟数，至少为 1"),
+		"chapter_no":      optInt("全书连续章节号（从 1 起）"),
+		"status":          optStr("文章状态（仅管理视角输出，公开视角缺省）"),
+		"published_at":    optStr("发布时间（RFC3339，未发布为空串）"),
 	})
 
 	registerSchema(t, "SeriesSectionChaptersDTO", openapi3.Schemas{

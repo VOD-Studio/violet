@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,6 +147,14 @@ func TestSeriesRepositoryIntegration_PublicBrowse(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+
+	require.NoError(t, db.Model(&model.Post{}).Where("id = ?", posts[1].ID).
+		Updates(map[string]any{"excerpt": "湖边的第一章", "content_md": strings.Repeat("湖", 401)}).Error)
+	detail, err := appseries.NewService(repo, nil).GetBySlug(ctx, "original")
+	require.NoError(t, err)
+	require.Len(t, detail.RootChapters, 1)
+	assert.Equal(t, "湖边的第一章", detail.RootChapters[0].Excerpt)
+	assert.Equal(t, 2, detail.RootChapters[0].ReadingMinutes, "按字符而不是字节计")
 
 	h := serieshttp.NewHandler(appseries.NewService(repo, nil))
 	w := httptest.NewRecorder()

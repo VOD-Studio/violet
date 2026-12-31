@@ -495,6 +495,10 @@ type Chapter struct {
 	Slug string
 	// Title 文章标题
 	Title string
+	// Excerpt 文章摘要
+	Excerpt string
+	// ContentLength 正文字符数，用来估算阅读时长
+	ContentLength int
 	// Status 文章状态（published/draft/archived；公开目录仅含 published）
 	Status string
 	// SectionID 所属卷 ID；nil=书根章节
