@@ -170,6 +170,7 @@ const TweetCard = ({
 						<TweetContent
 							content={tweet.content}
 							emote={tweet.emote}
+							collapsible={!isDetail}
 							className={
 								isDetail ? "text-base sm:text-lg leading-relaxed my-1" : undefined
 							}
