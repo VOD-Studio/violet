@@ -2,6 +2,7 @@ import { TEXT_EMOJI_TYPE } from "@entities/emoji/model/combinable";
 import { emojiKey } from "@entities/emoji/model/recent";
 import { emojiDisplayName, toEmojiToken } from "@entities/emoji/model/token";
 import type { Emoji, EmojiGroup } from "@entities/emoji/model/types";
+import { contentImageUrl } from "@shared/lib/image-url";
 import { isImageURL } from "@shared/lib/url";
 import type { EmojiPickerGroup, EmojiPickerItem, EmojiPickerSection } from "@violet/ui";
 import { Clock, Heart } from "lucide-react";
@@ -11,7 +12,7 @@ import {
 	getEmojiGroupDensity,
 	getEmojiUnavailableReason,
 } from "../model/emoji-catalog";
-import { EmojiContent } from "./EmojiContent";
+import { EmojiContent, type EmojiContentProps } from "./EmojiContent";
 
 interface PickerGroupOptions {
 	selectedIds?: ReadonlySet<number>;
@@ -24,11 +25,12 @@ interface PickerGroupOptions {
 export function toEmojiPickerItem(
 	emoji: Emoji,
 	selectedIds?: ReadonlySet<number>,
+	size?: EmojiContentProps["size"],
 ): EmojiPickerItem {
 	return {
 		id: emojiKey(emoji),
 		name: emojiDisplayName(emoji),
-		content: <EmojiContent emoji={emoji} />,
+		content: <EmojiContent emoji={emoji} size={size} />,
 		placeholder: toEmojiToken(emoji),
 		aliases: emoji.meta?.alias?.split(/[\s,，]+/).filter(Boolean),
 		selected: selectedIds?.has(emoji.id),
@@ -71,7 +73,7 @@ function createPersonalGroup(
 	const { owned, favorited, limit } = personal;
 	const used = owned.length + favorited.length;
 	const full = limit !== undefined && used >= limit;
-	const toItem = (emoji: Emoji) => toEmojiPickerItem(emoji, options.selectedIds);
+	const toItem = (emoji: Emoji) => toEmojiPickerItem(emoji, options.selectedIds, "large");
 	const sections: EmojiPickerSection[] = [
 		{
 			id: "owned",
@@ -101,11 +103,12 @@ function createPersonalGroup(
 function createPublicGroup(group: EmojiGroup, selectedIds?: ReadonlySet<number>): EmojiPickerGroup {
 	const id = String(group.id);
 	const cover = group.cover_url;
+	const density = getEmojiGroupDensity(group);
 	// 没有封面的分组用自己的第一张表情
 	let icon: ReactNode;
 	if (cover && isImageURL(cover)) {
-		icon = <img src={cover} alt="" />;
-	} else if (getEmojiGroupDensity(group) === "text") {
+		icon = <img src={contentImageUrl(cover, { width: 96 })} alt="" />;
+	} else if (density === "text") {
 		icon = "^^";
 	}
 	return {
@@ -117,8 +120,10 @@ function createPublicGroup(group: EmojiGroup, selectedIds?: ReadonlySet<number>)
 			{
 				id,
 				label: group.name,
-				density: getEmojiGroupDensity(group),
-				items: group.emojis.map((emoji) => toEmojiPickerItem(emoji, selectedIds)),
+				density,
+				items: group.emojis.map((emoji) =>
+					toEmojiPickerItem(emoji, selectedIds, density === "large" ? "large" : "small"),
+				),
 			},
 		],
 	};
