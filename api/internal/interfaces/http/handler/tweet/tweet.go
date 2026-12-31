@@ -43,6 +43,17 @@ func (h *Handler) ListTimeline(w http.ResponseWriter, r *http.Request) {
 	response.RespondCursor(w, dtos, limit, nextCursor != "", nextCursor)
 }
 
+// Search 公开搜索推文正文：GET /tweets/search?q=&cursor=&limit=
+func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
+	cursor, limit := response.ParseCursor(r)
+	dtos, nextCursor, err := h.svc.Search(r.Context(), r.URL.Query().Get("q"), cursor, limit)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondCursor(w, dtos, limit, nextCursor != "", nextCursor)
+}
+
 func (h *Handler) Sidebar(w http.ResponseWriter, r *http.Request) {
 	dto, err := h.svc.Sidebar(r.Context())
 	if err != nil {

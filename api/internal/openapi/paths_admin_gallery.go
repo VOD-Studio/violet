@@ -143,6 +143,12 @@ func registerGalleryPaths(t *openapi3.T) {
 		Parameters:  openapi3.Parameters{queryStrParam("cursor", "下一页不透明游标"), limitParam(50)},
 		Responses:   responses(200, dataArrayResponse("PublicGalleryDTO", "公开图集列表", 200, true), 400, errorResponse("分页游标非法")),
 	})
+	get(t, "/galleries/search", &openapi3.Operation{
+		Tags: []string{"图集"}, Summary: "搜索公开图集",
+		Description: "匿名在公开版本的标题、简介、地点与图片说明里检索，空格分词取交集，按首次发布时间倒序；q 为空时返回空列表。",
+		Parameters:  openapi3.Parameters{queryStrParam("q", "关键词"), limitParam(50)},
+		Responses:   responses(200, dataArrayResponse("PublicGalleryDTO", "命中的图集", 200, false)),
+	})
 	get(t, "/galleries/{slug}", &openapi3.Operation{
 		Tags: []string{"图集"}, Summary: "公开图集详情",
 		Description: "匿名按稳定 slug 读取公开版本；工作稿内容不会出现在响应中。",

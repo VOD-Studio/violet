@@ -224,6 +224,7 @@ func registerGalleryPublicRoutes(v1 chi.Router, d *Deps) {
 	v1.With(d.cachePublic()).Get("/gallery-summary", galleryH.PublishedSummary)
 	v1.Route("/galleries", func(r chi.Router) {
 		r.With(d.cachePublic()).Get("/", galleryH.BrowsePublished)
+		r.Get("/search", galleryH.SearchPublished)
 		r.With(d.cachePublic()).Get("/{slug}", galleryH.GetPublished)
 	})
 }
@@ -383,6 +384,7 @@ func registerTweetRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.limit("x-video", "GET /api/v1/tweets/external/{externalId}/media/{index}/video")).Get("/external/{externalId}/media/{index}/video", tweetH.ExternalVideo)
 		r.With(d.OptionalAuth).Get("/", tweetH.ListTimeline)
 		r.Get("/sidebar", tweetH.Sidebar)
+		r.With(d.OptionalAuth).Get("/search", tweetH.Search)
 		// 置顶卡片也要带当前访客的点赞状态，与时间线一致。
 		r.With(d.OptionalAuth).Get("/pinned", tweetH.Pinned)
 		r.With(d.OptionalAuth).Get("/{id}", tweetH.Get)

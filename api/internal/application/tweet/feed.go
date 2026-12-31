@@ -74,6 +74,24 @@ func (s *Service) ListTimeline(ctx context.Context, sort, token string, limit in
 	return dtos, next, nil
 }
 
+// Search 在公开推文正文里检索，时间倒序 cursor 分页；关键词为空时返回空列表。
+func (s *Service) Search(ctx context.Context, keyword, token string, limit int) ([]TweetDTO, string, error) {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return []TweetDTO{}, "", nil
+	}
+	cursor, err := s.decodeCursorOrNil(token)
+	if err != nil {
+		return nil, "", err
+	}
+	tweets, err := s.feedRepo.SearchPublic(ctx, keyword, cursor, limit+1)
+	if err != nil {
+		return nil, "", err
+	}
+	dtos, next := s.buildPage(ctx, tweets, limit)
+	return dtos, next, nil
+}
+
 func (s *Service) listHotTimeline(ctx context.Context, token string, limit int) ([]TweetDTO, string, error) {
 	var key shared.ID
 	var offset int

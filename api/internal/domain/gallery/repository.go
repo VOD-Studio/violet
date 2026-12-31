@@ -98,6 +98,8 @@ type Repository interface {
 	Delete(ctx context.Context, id shared.ID, expectedVersion int64) error
 	// FindPublishedPage 按 published_at、id 倒序读取公开快照。
 	FindPublishedPage(ctx context.Context, cursor *PublishedCursor, limit int) ([]PublishedGallery, error)
+	// SearchPublished 在公开版本的标题、简介、地点与图片说明里按空白分词取交集，按首次发布时间倒序。
+	SearchPublished(ctx context.Context, keyword string, limit int) ([]PublishedGallery, error)
 	// PublishedSummary 独立于游标和页大小汇总全部公开相册及图片数量。
 	PublishedSummary(ctx context.Context) (PublishedSummary, error)
 	// FindPublishedBySlug 只返回该 slug 的公开快照。

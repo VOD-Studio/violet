@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ type fakeGalleryRepo struct {
 	obsoleteID    *shared.ID
 	publishedRows []domaingallery.PublishedGallery
 	publishedOne  domaingallery.PublishedGallery
+	searched      []string
 	lastCursor    *domaingallery.PublishedCursor
 	lastLimit     int
 	lastFilter    *domaingallery.ListFilter
@@ -68,6 +70,11 @@ func (r *fakeGalleryRepo) Delete(_ context.Context, _ shared.ID, _ int64) error 
 	r.deleted = true
 	return nil
 }
+func (r *fakeGalleryRepo) SearchPublished(_ context.Context, keyword string, limit int) ([]domaingallery.PublishedGallery, error) {
+	r.searched = append(r.searched, fmt.Sprintf("%s/%d", keyword, limit))
+	return nil, nil
+}
+
 func (r *fakeGalleryRepo) FindPublishedPage(_ context.Context, cursor *domaingallery.PublishedCursor, limit int) ([]domaingallery.PublishedGallery, error) {
 	r.lastCursor, r.lastLimit = cursor, limit
 	rows := r.publishedRows
@@ -849,4 +856,18 @@ func TestSaveLocationOnlyCreatesIsolatedWorkingRevisionAndNormalizesNoOp(t *test
 	require.NoError(t, err)
 	assert.Equal(t, saved.Version, unchanged.Version)
 	assert.False(t, repo.saved)
+}
+
+func TestSearchPublishedSkipsBlankKeywordAndCapsLimit(t *testing.T) {
+	repo := &fakeGalleryRepo{}
+	service := &Service{repo: repo, assets: &fakeAssetStore{}}
+	for _, input := range []struct {
+		keyword string
+		limit   int
+	}{{" ", 5}, {" 湖 ", 0}, {"湖", 500}} {
+		items, err := service.SearchPublished(context.Background(), input.keyword, input.limit)
+		require.NoError(t, err)
+		assert.NotNil(t, items, "空结果也要编码成数组")
+	}
+	assert.Equal(t, []string{"湖/20", "湖/50"}, repo.searched)
 }

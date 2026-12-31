@@ -154,6 +154,26 @@ func testPublicTweetFeed(t *testing.T, db *gorm.DB) {
 	require.Len(t, page, 1)
 	require.Equal(t, older.String(), page[0].ID)
 
+	search := func(keyword, cursor string, limit int) ([]string, string) {
+		t.Helper()
+		found, next, err := svc.Search(ctx, keyword, cursor, limit)
+		require.NoError(t, err)
+		ids := make([]string, 0, len(found))
+		for _, row := range found {
+			ids = append(ids, row.ID)
+		}
+		return ids, next
+	}
+	found, next := search("PUBLIC", "", 1)
+	require.Equal(t, []string{second.String()}, found)
+	found, next = search("PUBLIC", next, 1)
+	require.Equal(t, []string{first.String()}, found)
+	require.Empty(t, next)
+	for _, keyword := range []string{" ", "hidden", "removed", "%", "public old"} {
+		found, _ = search(keyword, "", 5)
+		require.Empty(t, found, "搜索 %q", keyword)
+	}
+
 	sidebar, err := svc.Sidebar(ctx)
 	require.NoError(t, err)
 	require.Len(t, sidebar.Authors, 2)
