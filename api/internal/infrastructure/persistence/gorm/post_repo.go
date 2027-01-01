@@ -414,8 +414,12 @@ func (r *PostRepository) IncrementViewAtomic(ctx context.Context, postID domains
 }
 
 // FindArchiveMonths 返回含已发布文章的月份与篇数（倒序），没有发布时间的不计。
+// 年月按 UTC 算，与页面分组一致，不受数据库会话时区影响。
 func (r *PostRepository) FindArchiveMonths(ctx context.Context, filter post.BrowseFilter) ([]post.ArchiveMonth, error) {
-	const year, month = "EXTRACT(YEAR FROM published_at)", "EXTRACT(MONTH FROM published_at)"
+	const (
+		year  = "EXTRACT(YEAR FROM published_at AT TIME ZONE 'UTC')"
+		month = "EXTRACT(MONTH FROM published_at AT TIME ZONE 'UTC')"
+	)
 	months := make([]post.ArchiveMonth, 0)
 	err := publishedPostsQuery(r.db.WithContext(ctx), filter).
 		Where("published_at IS NOT NULL").
@@ -429,14 +433,15 @@ func (r *PostRepository) FindArchiveMonths(ctx context.Context, filter post.Brow
 	return months, nil
 }
 
-// FindPublishedByYear 返回指定年份的全部已发布文章（按 published_at 倒序）。
+// FindPublishedByYear 返回指定年份（UTC）的全部已发布文章（按 published_at 倒序）。
 // Preload Tags 以便归档项携带标签名。
 func (r *PostRepository) FindPublishedByYear(ctx context.Context, year int, filter post.BrowseFilter) ([]*post.Post, error) {
 	var pos []model.Post
+	from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
 	err := publishedPostsQuery(r.db.WithContext(ctx), filter).
 		Omit("content_md", "content_html").
 		Preload("Tags").
-		Where("published_at IS NOT NULL AND EXTRACT(YEAR FROM published_at) = ?", year).
+		Where("published_at >= ? AND published_at < ?", from, from.AddDate(1, 0, 0)).
 		Order("published_at DESC, id DESC").
 		Find(&pos).Error
 	if err != nil {

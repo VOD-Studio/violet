@@ -78,6 +78,38 @@ func TestPostRepositoryIntegration_PublicBrowse(t *testing.T) {
 	assert.Equal(t, "original-empty", body.Data.Items[0].Slug)
 }
 
+// 归档的年月按 UTC 分：数据库会话在别的时区时，年初的文章也不能被算到另一年。
+func TestPostRepositoryIntegration_ArchiveUsesUTC(t *testing.T) {
+	db := setupIntegrationDB(t)
+	author := preseedAuthor(t, db)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, db.Exec("SET TIME ZONE 'Asia/Shanghai'").Error)
+
+	last := time.Date(2024, time.December, 31, 23, 30, 0, 0, time.UTC)
+	for slug, at := range map[string]time.Time{"last": last, "first": last.Add(time.Hour)} {
+		require.NoError(t, db.Create(&model.Post{
+			ID: uuid.New(), Title: slug, Slug: slug, AuthorID: author.UUID(),
+			Status: "published", PublishedAt: &at,
+		}).Error)
+	}
+
+	repo := NewPostRepository(db)
+	months, err := repo.FindArchiveMonths(context.Background(), post.BrowseFilter{})
+	require.NoError(t, err)
+	assert.Equal(t, []post.ArchiveMonth{
+		{Year: 2025, Month: 1, Count: 1},
+		{Year: 2024, Month: 12, Count: 1},
+	}, months)
+	for year, slug := range map[int]string{2024: "last", 2025: "first"} {
+		posts, err := repo.FindPublishedByYear(context.Background(), year, post.BrowseFilter{})
+		require.NoError(t, err)
+		require.Len(t, posts, 1)
+		assert.Equal(t, slug, posts[0].Slug())
+	}
+}
+
 func seedPublicBrowseSeries(t *testing.T, db *gorm.DB, authorID domainshared.ID, posts []model.Post) {
 	t.Helper()
 	created := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
