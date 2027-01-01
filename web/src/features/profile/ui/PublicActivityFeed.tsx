@@ -48,16 +48,18 @@ export function PublicActivityFeed({ items }: { items: PublicActivity[] }) {
 
 function Entry({ item }: { item: PublicActivity }) {
 	const { title, body, selected_text: quote, cover_image: cover, images } = item;
+	const hasPreview = Boolean(quote || body || cover || images.length > 0);
 	return (
 		<li className={styles.entry}>
 			<p className={styles.what}>
 				<span>{VERBS[item.type]}</span>
-				{title && <SourceLink item={item}>{title}</SourceLink>}
+				{/* 引用的推文已经看不到时，标题和正文都是空的，仍要有地方点进去 */}
+				{(title || !hasPreview) && <SourceLink item={item}>{title || "看原文"}</SourceLink>}
 				<time dateTime={item.created_at}>
 					{formatTime(item.created_at, "minute", "", SITE_TIME_ZONE)}
 				</time>
 			</p>
-			{(quote || body || cover || images.length > 0) && (
+			{hasPreview && (
 				<div className={styles.said}>
 					<div className={styles.words}>
 						{quote && <blockquote>{quote}</blockquote>}
