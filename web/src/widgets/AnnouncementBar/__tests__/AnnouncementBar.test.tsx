@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { markAnnouncementsRead } from "@features/announcement/hooks/use-read-announcements";
 import type { Announcement } from "@features/settings/model/types";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
@@ -223,5 +224,13 @@ describe("AnnouncementBar", () => {
 
 		await dismiss();
 		expect(readIds()).toEqual([7, 8]);
+	});
+
+	it("别处把公告记成看过，挂着的浮条马上收起", async () => {
+		render(<AnnouncementBar />);
+		expect(await screen.findByText("周日凌晨维护")).toBeTruthy();
+		act(() => markAnnouncementsRead([7]));
+		expect(screen.queryByText("周日凌晨维护")).toBeNull();
+		expect(readIds()).toEqual([7]);
 	});
 });

@@ -12,7 +12,10 @@
  *   直接整条静态展示
  */
 
-import { readAnnouncementIds, writeAnnouncementIds } from "@features/announcement/lib/read-ids";
+import {
+	markAnnouncementsRead,
+	useReadAnnouncements,
+} from "@features/announcement/hooks/use-read-announcements";
 import { useAnnouncements } from "@features/settings/api/queries";
 import { useBannerTicker, usePrefersReducedMotion } from "@shared/hooks/use-banner-ticker";
 import { AnnouncementBar as AnnouncementBarUnit } from "@violet/ui";
@@ -35,12 +38,11 @@ export interface AnnouncementBarProps {
 export default function AnnouncementBar({ className }: AnnouncementBarProps) {
 	const { data } = useAnnouncements();
 	const reduced = usePrefersReducedMotion();
-	const [readIds, setReadIds] = useState<Set<number> | null>(null);
-	const [shownIndex, setShownIndex] = useState(0);
-	const [pending, setPending] = useState<Pending | null>(null);
 	// 已读标记在 localStorage（客户端概念），SSR 与 hydration 首帧不渲染
 	// 浮条——否则先渲染出的条会在 hydration 读到已读后被移除，闪现空壳
-	useEffect(() => setReadIds(readAnnouncementIds()), []);
+	const readIds = useReadAnnouncements();
+	const [shownIndex, setShownIndex] = useState(0);
+	const [pending, setPending] = useState<Pending | null>(null);
 
 	// useMemo 稳定引用：下面两个 effect 依赖它，不稳定的 filter 产物会反复重启
 	const banners = useMemo(
@@ -70,9 +72,7 @@ export default function AnnouncementBar({ className }: AnnouncementBarProps) {
 		const timer = setTimeout(
 			() => {
 				if (typeof pending !== "number") {
-					const ids = new Set([...(readIds ?? []), ...pending.readIds]);
-					setReadIds(ids);
-					writeAnnouncementIds(ids);
+					markAnnouncementsRead(pending.readIds);
 					setShownIndex(0);
 				} else {
 					setShownIndex(pending);
@@ -82,7 +82,7 @@ export default function AnnouncementBar({ className }: AnnouncementBarProps) {
 			reduced ? 0 : LEAVE_MS,
 		);
 		return () => clearTimeout(timer);
-	}, [pending, readIds, reduced]);
+	}, [pending, reduced]);
 
 	if (readIds === null) return null;
 	const current = banners[Math.min(shownIndex, banners.length - 1)];

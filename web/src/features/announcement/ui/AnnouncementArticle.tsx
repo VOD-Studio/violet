@@ -6,9 +6,8 @@ import { LAKE_PROSE } from "@shared/ui/lake-prose";
 import ArticleContent from "@shared/ui/markdown-preview/ArticleContent";
 import { iconProps, WaterButton } from "@violet/ui";
 import { Check } from "lucide-react";
-import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { readAnnouncementIds, writeAnnouncementIds } from "../lib/read-ids";
+import { markAnnouncementsRead, useReadAnnouncements } from "../hooks/use-read-announcements";
 import styles from "./Announcement.module.css";
 
 /** 一条公告现在的处境：还没到时间、正在生效、已经过去或被停用。 */
@@ -87,25 +86,15 @@ export function AnnouncementArticle({ announcement, status }: AnnouncementArticl
 
 /** 看没看过只有浏览器知道，第一帧先按没看过画。 */
 function ReadButton({ id }: { id: number }) {
-	const [read, setRead] = useState(false);
-	useEffect(() => setRead(readAnnouncementIds().has(id)), [id]);
-	if (read)
+	const read = useReadAnnouncements();
+	if (read?.has(id))
 		return (
 			<p role="status" className={styles.read}>
 				<Check {...iconProps(18)} aria-hidden="true" />
 				看过了
 			</p>
 		);
-	return (
-		<WaterButton
-			onClick={() => {
-				writeAnnouncementIds(readAnnouncementIds().add(id));
-				setRead(true);
-			}}
-		>
-			知道了
-		</WaterButton>
-	);
+	return <WaterButton onClick={() => markAnnouncementsRead([id])}>知道了</WaterButton>;
 }
 
 function moment(value: string | undefined) {
