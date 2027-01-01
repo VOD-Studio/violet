@@ -63,7 +63,8 @@ export function CommentItem({
 					{isAuthor && <span className="v-comment__author-tag">作者</span>}
 					{badges}
 					{replyTo && <span className="v-comment__reply-to">回复 @{replyTo}</span>}
-					<time className="v-comment__time" dateTime={dateTime}>
+					{/* 相对时间随渲染的时刻变，服务端和浏览器可以不同 */}
+					<time className="v-comment__time" dateTime={dateTime} suppressHydrationWarning>
 						{time}
 					</time>
 					{status === "pending" && (
