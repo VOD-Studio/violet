@@ -1,6 +1,12 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { handle } from "./mock-data.mjs";
 
+/**
+ * 仍用旧顶栏和季节装饰的一页，供检查这两样的用例使用。
+ * 前台换成湖面顶栏的页面由 home.spec.ts 和 blog-browse.spec.ts 检查。
+ */
+export const LEGACY_SHELL_PAGE = "/projects/kanban/docs";
+
 export function collectDiagnostics(page: Page) {
 	const diagnostics: string[] = [];
 	page.on("pageerror", (error) => diagnostics.push(error.message));

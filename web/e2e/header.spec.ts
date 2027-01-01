@@ -1,42 +1,31 @@
 import { expect, type Route, test } from "@playwright/test";
 import { loadClient } from "./client";
-import { openClientPage } from "./support";
+import { openClientPage, LEGACY_SHELL_PAGE as PAGE } from "./support";
 
-test("Header 博客二级菜单只标记精确命中的当前页", async ({ page, context }) => {
+test("Header 博客二级菜单列出三个入口，不在博客里时都不标当前页", async ({ page, context }) => {
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	for (const route of [
-		{ path: "/blog/archive", current: "归档", inactive: "文章" },
-		{ path: "/blog/series", current: "系列", inactive: "文章" },
-		{ path: "/blog", current: "文章", inactive: "系列" },
-	]) {
-		await page.goto(route.path);
-		await page.waitForLoadState("networkidle");
-		await page
-			.getByRole("navigation", { name: "主导航" })
-			.getByRole("link", { name: "博客", exact: true })
-			.hover();
-		const panel = page.getByRole("group", { name: "博客二级菜单" });
-		await expect(panel.getByRole("link", { name: /^文章/ })).toHaveAttribute("href", "/blog");
-		await expect(panel.getByRole("link", { name: /^系列/ })).toHaveAttribute(
-			"href",
-			"/blog/series",
-		);
-		await expect(panel.getByRole("link", { name: /^归档/ })).toHaveAttribute(
-			"href",
-			"/blog/archive",
-		);
-		await expect(
-			panel.getByRole("link", { name: new RegExp(`^${route.current}`) }),
-		).toHaveAttribute("aria-current", "page");
-		await expect(
-			panel.getByRole("link", { name: new RegExp(`^${route.inactive}`) }),
-		).not.toHaveAttribute("aria-current");
-	}
+	await page.goto(PAGE);
+	await page.waitForLoadState("networkidle");
 	await page
 		.getByRole("navigation", { name: "主导航" })
-		.getByRole("button", { name: "更多", exact: true })
+		.getByRole("link", { name: "博客", exact: true })
+		.hover();
+	const panel = page.getByRole("group", { name: "博客二级菜单" });
+	for (const [name, href] of [
+		["文章", "/blog"],
+		["系列", "/blog/series"],
+		["归档", "/blog/archive"],
+	]) {
+		const link = panel.getByRole("link", { name: new RegExp(`^${name}`) });
+		await expect(link).toHaveAttribute("href", href);
+		await expect(link).not.toHaveAttribute("aria-current");
+	}
+	// 「更多」在它里面的页面上显示成那一页的名字
+	await page
+		.getByRole("navigation", { name: "主导航" })
+		.getByRole("button", { name: "看板", exact: true })
 		.hover();
 	await expect(page.getByRole("group", { name: "更多二级菜单" })).toBeVisible();
 	await expect(
@@ -48,7 +37,7 @@ test("Header logo 药丸点击展开站长卡片，Esc 与点外面收起并归�
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await page.goto("/blog");
+	await page.goto(PAGE);
 	await page.waitForLoadState("networkidle");
 	const trigger = page.getByRole("button", { name: /站长档案/ });
 	const card = page.getByRole("dialog", { name: "站长与此刻" });
@@ -88,7 +77,7 @@ test("站长药丸与资料卡缺图时使用同一姓名首字和中性底色",
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await openClientPage(page, "/blog");
+	await openClientPage(page, PAGE);
 	const trigger = page.getByRole("button", { name: /站长档案/ });
 	const brandAvatar = trigger.locator('[data-slot="brand-avatar"]');
 	await expect(brandAvatar).toHaveText("C");
@@ -108,7 +97,7 @@ test("Header 右药丸的控件常驻可见，游客只有季节与外观和登�
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await page.goto("/blog");
+	await page.goto(PAGE);
 	await page.waitForLoadState("networkidle");
 	// 不悬停、不聚焦：右药丸里的入口一开始就看得见
 	const header = page.locator("header").first();
@@ -135,17 +124,17 @@ test("Header 一级入口随登录态：聊天在 SSR 首帧就已确定，水�
 	const navOf = (html: string) =>
 		html.match(/<nav[^>]*aria-label="主导航"[\s\S]*?<\/nav>/)?.[0] ?? "";
 
-	const guest = await context.request.get("/blog");
+	const guest = await context.request.get(PAGE);
 	expect(navOf(await guest.text())).not.toContain("聊天");
 
 	await context.addCookies([
 		{ name: "contract_admin", value: "1", url: "http://127.0.0.1:4173" },
 	]);
-	const member = await context.request.get("/blog");
+	const member = await context.request.get(PAGE);
 	expect(navOf(await member.text())).toContain("聊天");
 
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/blog");
+	await page.goto(PAGE);
 	await page.waitForLoadState("networkidle");
 	await expect(
 		page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "聊天" }),
@@ -166,7 +155,7 @@ test("Header 在已登录页面登出后，导航立即回到游客入口", asyn
 		}),
 	);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/blog");
+	await page.goto(PAGE);
 	await page.waitForLoadState("networkidle");
 	const nav = page.getByRole("navigation", { name: "主导航" });
 	await expect(nav.getByRole("link", { name: "聊天" })).toBeVisible();
@@ -186,7 +175,7 @@ test("Header 在已登录页面登出后，导航立即回到游客入口", asyn
 test("Header 向下滚动后导航收起，往回滚恢复", async ({ page, context }) => {
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/projects/kanban/docs");
+	await page.goto(PAGE);
 	await page.waitForLoadState("networkidle");
 	const bar = page.locator('[data-slot="site-navbar"]');
 	const right = page.locator('[data-slot="navbar-right"]');
@@ -210,7 +199,7 @@ test("Header 路由切换超过 300ms 才在导航下沿显示加载进度线，
 }) => {
 	await loadClient(context);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/blog");
+	await page.goto(PAGE);
 	await page.waitForLoadState("networkidle");
 	const line = page.getByRole("progressbar", { name: "页面加载" });
 
@@ -366,7 +355,7 @@ test("Header 消息铃铛：从整枚右胶囊展开，通知与聊天两个标�
 		}, CLAUDE.id);
 	};
 
-	await page.goto("/blog");
+	await page.goto(PAGE);
 	await page.waitForLoadState("networkidle");
 	const header = page.locator("header").first();
 	const bell = header.getByRole("button", { name: /^消息/ });
@@ -448,7 +437,7 @@ test("Header 账号面板可按 Tab 操作，Esc 回到头像后可打开消息�
 		json(route, { data: { unread_count: 0 } }),
 	);
 
-	await page.goto("/blog");
+	await page.goto(PAGE);
 	await page.waitForLoadState("networkidle");
 	const header = page.locator("header").first();
 	const account = header.getByRole("button", { name: "用户菜单" });
@@ -491,7 +480,7 @@ test("Header 右药丸分隔线居中，未读 9、99、99+ 不遮挡头像", as
 		await page.setViewportSize({ width, height: 900 });
 		for (const count of [9, 99, 100]) {
 			unread = count;
-			await page.goto("/blog");
+			await page.goto(PAGE);
 			const right = page.locator('header [data-slot="navbar-right"]');
 			const bell = right.getByRole("button", { name: `消息，${count} 条未读` });
 			await expect(bell).toBeVisible();

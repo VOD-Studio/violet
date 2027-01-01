@@ -8,20 +8,19 @@ test("目录键盘焦点的四边均位于滚动裁剪层内", async ({ page, co
 	await expect(
 		page.locator("[data-article-content] pre:has(.v-code-block__source > span[style])"),
 	).toBeVisible();
-	await page.getByRole("button", { name: "展开完整目录", exact: true }).focus();
-	const links = page.locator("[data-toc-accordion] a");
+	const toc = page.locator("aside").getByRole("navigation", { name: "目录", exact: true });
+	const links = toc.locator("a");
 	const count = await links.count();
-	expect(
-		await page.locator("[data-toc-accordion]").evaluate((element) => {
-			return element.scrollHeight > element.clientHeight;
-		}),
-	).toBe(true);
+	expect(count).toBeGreaterThan(2);
+	await links.first().focus();
 	for (let index = 0; index < count; index++) {
-		await page.keyboard.press("Tab");
 		const link = links.nth(index);
+		// 走到大节时它下面的小标题才摊开，等能走进去了再按
+		await expect(link).toBeVisible();
+		if (index > 0) await page.keyboard.press("Tab");
 		await expect(link).toBeFocused();
 		const bounds = await link.evaluate((element) => {
-			const container = element.closest("[data-toc-accordion]");
+			const container = element.closest("nav");
 			if (!container) throw new Error("目录缺少滚动容器");
 			const item = element.getBoundingClientRect();
 			const clip = container.getBoundingClientRect();
@@ -29,7 +28,7 @@ test("目录键盘焦点的四边均位于滚动裁剪层内", async ({ page, co
 			const bleed =
 				Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
 			return {
-				bleed,
+				width: Number.parseFloat(style.outlineWidth),
 				ring: {
 					left: item.left - bleed,
 					right: item.right + bleed,
@@ -39,7 +38,7 @@ test("目录键盘焦点的四边均位于滚动裁剪层内", async ({ page, co
 				clip: { left: clip.left, right: clip.right, top: clip.top, bottom: clip.bottom },
 			};
 		});
-		expect(bounds.bleed).toBeGreaterThan(0);
+		expect(bounds.width).toBeGreaterThan(0);
 		expect(bounds.ring.left).toBeGreaterThanOrEqual(bounds.clip.left);
 		expect(bounds.ring.right).toBeLessThanOrEqual(bounds.clip.right);
 		expect(bounds.ring.top).toBeGreaterThanOrEqual(bounds.clip.top);
@@ -99,9 +98,9 @@ test("同正文文章切换后，目录跟踪新文章的标题节点", async ({
 	await expect(
 		page.locator("[data-article-content] pre:has(.v-code-block__source > span[style])"),
 	).toBeVisible();
-	await page.getByRole("button", { name: "展开完整目录", exact: true }).hover();
 	const firstLink = page
-		.locator("[data-toc-accordion]")
+		.locator("aside")
+		.getByRole("navigation", { name: "目录", exact: true })
 		.getByRole("link", { name: "富内容局部恢复", exact: true });
 	await firstLink.click();
 	await expect

@@ -19,7 +19,10 @@ test("不同语言乱序完成时，各代码块仍接收自己的完整高亮�
 		const article = page.locator("[data-article-content]");
 		const first = article.locator("pre").filter({ hasText: TYPESCRIPT_SOURCE });
 		const second = article.locator("pre").filter({ hasText: PYTHON_SOURCE });
+		// 露出来的代码块才高亮，两段要同时在视口里
+		await first.scrollIntoViewIfNeeded();
 		await expect.poll(() => waitingForTypescript).toBe(true);
+		await second.scrollIntoViewIfNeeded();
 		await expect(second.locator(".v-code-block__source > span[style]").first()).toBeAttached();
 		await expect(first.locator(".v-code-block__source > span[style]")).toHaveCount(0);
 		await expect(first).toHaveText(TYPESCRIPT_SOURCE);
