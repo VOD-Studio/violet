@@ -10,7 +10,7 @@ import { useAuthenticated } from "@shared/api/use-authenticated";
 import { avatarUrl } from "@shared/lib/image-url";
 import { MessagePanel, type MessageTab } from "@shared/ui/message-panel";
 import { Wordmark } from "@shared/ui/wordmark";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { Avatar, Skeleton, WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import {
@@ -54,6 +54,11 @@ const DRAWER_LABEL: Record<DrawerName, string> = {
 	messages: "消息",
 };
 
+/** 当前页在「更多」里，不属于顶栏直接列出的哪一项。 */
+const inMore = (pathname: string) =>
+	MORE_LINKS.some(({ to }) => pathname === to || pathname.startsWith(`${to}/`)) &&
+	!MAIN_LINKS.some(({ to }) => pathname.startsWith(to));
+
 /**
  * 前台新页面的顶栏：停在页顶时字直接放在湖面上，往下滚才漫下一层薄水；
  * 搜索、更多和我的都从这层水里鼓出来。固定在视口上沿，不占页面高度。
@@ -68,6 +73,7 @@ export function LakeBar({ isAuthenticated }: { isAuthenticated: boolean }) {
 	const session = useHeaderSession(user);
 	const { data: notices } = useUnreadCount(Boolean(user));
 	const unread = user ? (notices?.unread_count ?? 0) + session.chatUnread : 0;
+	const pathname = useRouterState({ select: (state) => state.location.pathname });
 	usePresenceStream();
 
 	const [open, setOpen] = useState<DrawerName | null>(null);
@@ -223,7 +229,7 @@ export function LakeBar({ isAuthenticated }: { isAuthenticated: boolean }) {
 					<Wordmark className={styles.letters} />
 				</Link>
 				<nav ref={navRef} aria-label="主导航" inert={searching} className={styles.nav}>
-					<Thumb hostRef={navRef} />
+					<Thumb hostRef={navRef} rest={pathname} />
 					{MAIN_LINKS.map(({ label, to }) => (
 						<Link key={to} to={to} data-thumb="" data-yield="" className={styles.item}>
 							{label}
@@ -236,6 +242,7 @@ export function LakeBar({ isAuthenticated }: { isAuthenticated: boolean }) {
 						type="button"
 						data-thumb=""
 						data-yield=""
+						data-current={inMore(pathname) || undefined}
 						aria-expanded={open === "more"}
 						className={styles.item}
 						onClick={toggle("more")}

@@ -91,6 +91,10 @@
 	font-weight: 500;
 }
 
+.item:is([aria-current], [data-current]) {
+	color: var(--primary-text);
+}
+
 .dot {
 	display: inline-block;
 	flex: none;

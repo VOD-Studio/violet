@@ -9,12 +9,14 @@ const TRAIL = { stiffness: 300, damping: 31 };
 const FADE = { stiffness: 500, damping: 40 };
 
 /**
- * 垫在一排按钮后面的水珠，指到哪个就滑到哪个。
+ * 垫在一排按钮后面的水珠，指到哪个就滑到哪个，移开以后回到当前页那个。
  *
- * @param hostRef - 按钮的定位祖先；里面带 `data-thumb` 的元素能被指到
+ * @param hostRef - 按钮的定位祖先；里面带 `data-thumb` 的元素能被指到，同时带 `aria-current` 或 `data-current` 的是当前页
+ * @param rest - 当前页变了就换一个值，水珠跟着过去
  */
-export function Thumb({ hostRef }: { hostRef: RefObject<HTMLElement | null> }) {
+export function Thumb({ hostRef, rest }: { hostRef: RefObject<HTMLElement | null>; rest: string }) {
 	const pathRef = useRef<SVGPathElement>(null);
+	const settleRef = useRef<() => void>(undefined);
 
 	useEffect(() => {
 		const host = hostRef.current;
@@ -61,15 +63,20 @@ export function Thumb({ hostRef }: { hostRef: RefObject<HTMLElement | null> }) {
 			const target = (event.target as Element).closest<HTMLElement>("[data-thumb]");
 			if (target) go(target);
 		};
-		const onLeave = () => go(null);
+		const settle = () =>
+			go(host.querySelector<HTMLElement>("[data-thumb]:is([aria-current], [data-current])"));
+		settleRef.current = settle;
 		host.addEventListener("pointerover", onOver);
-		host.addEventListener("pointerleave", onLeave);
+		host.addEventListener("pointerleave", settle);
 		return () => {
 			host.removeEventListener("pointerover", onOver);
-			host.removeEventListener("pointerleave", onLeave);
+			host.removeEventListener("pointerleave", settle);
 			springStop(drop);
 		};
 	}, [hostRef]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在当前页变化时重新落位
+	useEffect(() => settleRef.current?.(), [rest]);
 
 	return (
 		<svg aria-hidden="true" className={styles.thumb}>
