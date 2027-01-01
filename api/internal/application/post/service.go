@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	readability "codeberg.org/readeck/go-readability/v2"
 	"github.com/rs/zerolog/log"
@@ -76,6 +77,8 @@ type PostDTO struct {
 	// 判据是 post_versions 而非 posts.updated_at：后者会被精选、标签等元数据操作刷新，误报编辑。
 	EditedAt           string   `json:"edited_at,omitempty"`
 	EditedVersionCount int      `json:"edited_version_count,omitempty"`
+	// ReadingMinutes 按正文字数估算的阅读分钟数，至少为 1。
+	ReadingMinutes     int      `json:"reading_minutes"`
 	CanonicalURL       *string  `json:"canonical_url,omitempty"` // 转载源 URL；nil/缺省 = 原创，非空 = 转载
 	Tags               []string `json:"tags"`
 	CreatedAt          string   `json:"created_at"`
@@ -156,6 +159,19 @@ type ArchiveItemDTO struct {
 	CoverImage  string   `json:"cover_image"`  // 封面图 URL
 	Tags        []string `json:"tags"`         // 标签名列表
 	PublishedAt string   `json:"published_at"` // 发布时间（RFC3339）
+}
+
+// ArchiveMonthDTO 某个月的已发布文章数。
+type ArchiveMonthDTO struct {
+	Year  int `json:"year"`
+	Month int `json:"month"` // 1–12
+	Count int `json:"count"`
+}
+
+// ArchiveIndexDTO 归档索引：哪些年、哪些月有文章，不含文章本身。
+type ArchiveIndexDTO struct {
+	Years  []int             `json:"years"`  // 有文章的年份（倒序）
+	Months []ArchiveMonthDTO `json:"months"` // 有文章的月份及篇数（倒序）
 }
 
 // ArchiveYearDTO 某年的归档数据。
@@ -1224,13 +1240,23 @@ func (s *Service) Slugify(_ context.Context, title string) (SlugResult, error) {
 	return SlugResult{Slug: domain.GenerateSlug(title)}, nil
 }
 
-// ListArchiveYears 返回归档年份索引（倒序）。
-// 供公开归档页渲染年份导航，单独成接口以便前端懒加载各年文章。
-func (s *Service) ListArchiveYears(ctx context.Context, filter domain.BrowseFilter) ([]int, error) {
+// GetArchiveIndex 返回归档索引，供前台先画出年月导航，各年文章随后按需加载。
+func (s *Service) GetArchiveIndex(ctx context.Context, filter domain.BrowseFilter) (ArchiveIndexDTO, error) {
 	if err := filter.Validate(); err != nil {
-		return nil, err
+		return ArchiveIndexDTO{}, err
 	}
-	return s.repo.FindArchiveYears(ctx, filter)
+	months, err := s.repo.FindArchiveMonths(ctx, filter)
+	if err != nil {
+		return ArchiveIndexDTO{}, err
+	}
+	index := ArchiveIndexDTO{Years: make([]int, 0), Months: make([]ArchiveMonthDTO, 0, len(months))}
+	for _, month := range months {
+		index.Months = append(index.Months, ArchiveMonthDTO(month))
+		if n := len(index.Years); n == 0 || index.Years[n-1] != month.Year {
+			index.Years = append(index.Years, month.Year)
+		}
+	}
+	return index, nil
 }
 
 // GetArchiveByYear 返回指定年份的归档数据（精简文章项，倒序）。
@@ -1389,6 +1415,8 @@ func toDTO(p *domain.Post) PostDTO {
 		Tags:         p.Tags(),
 		CreatedAt:    p.CreatedAt().Format(time.RFC3339),
 		UpdatedAt:    p.UpdatedAt().Format(time.RFC3339),
+		// 与列表按 content_md 的字符数计，两处显示的分钟数才一致
+		ReadingMinutes: domain.ReadingMinutes(utf8.RuneCountInString(p.ContentMD())),
 	}
 	if p.PublishedAt() != nil {
 		dto.PublishedAt = p.PublishedAt().UTC().Format(time.RFC3339Nano)

@@ -26,7 +26,18 @@ className="p-6 m-8"
 - 浮起只用偏移 `0 4px`、模糊 `24px`、透明度 `5%` 的软影，不用硬投影。暗色下可用 `ring-1 ring-border` 补充分界；描边本身不表示浮起。
 - 输入框和按钮的聚焦环不能被滚动区或折叠层裁掉。裁剪层可留至少 4px 内边距并用等量负外边距抵消（`-m-1 p-1`），也可只裁剪不含可聚焦控件的内层。抽屉和气泡的滚动区同样要留水平余量。
 
-首页和聊天页是例外：配色、圆角、投影和字体以湖面设计为准，不受上面的圆角上限和投影参数约束。两处共用的颜色在 `web/src/styles/lake-palette.css`，聊天自己的变量在 `web/src/features/chat/ui/lake/lake-theme.css`。首页的作用域类是 `site-lake`，聊天是 `chat-lake`；挂到 `body` 的浮层要自己带上对应的类才能拿到这套变量。聚焦环要求不变。
+湖面页面是例外：配色、圆角、投影和字体以湖面设计为准，不受上面的圆角上限和投影参数约束。聚焦环要求不变。
+
+- 哪些路径用湖面由 `web/src/routes/__root.tsx` 的 `LAKE_PAGES` 决定，外壳（湖、顶栏、页脚）是 `widgets/LakeShell`。新页面换过去时加进这张表，不自己挂顶栏。
+- 共用的颜色在 `web/src/styles/lake-palette.css`，作用域类是 `site-lake`。外壳挂载时也给 `body` 加上它，浮层和提示自动跟着换色。聊天的作用域类是 `chat-lake`，变量在 `web/src/features/chat/ui/lake/lake-theme.css`，挂到 `body` 的浮层要自己带上。
+- 卡片、输入框和下拉不描边，靠底色和投影区分。组件库控件在湖面上的尺寸和颜色统一写在 `web/src/styles/lake-controls.css`。
+
+| 要做的东西 | 用 |
+| --- | --- |
+| 页面宽度、标题一行、空和出错、加载占位 | `shared/ui/lake-page` 的 `LakePage`、`LakeHead`、`LakeNotice`、`LakeRetry`、`Shimmer` |
+| 立在水边带倒影的封面 | `shared/ui/waterside`：一排用 `useWaterside`，排成几排用 `RackMirrors` |
+| 白色的岸和一行行的目录 | `shared/ui/shore` 的 `Shore`、`ShoreRow` |
+| 正文排版 | `shared/ui/lake-prose` 的 `LAKE_PROSE` |
 
 湖面上的画布由 `web/src/shared/ui/water-stage` 的 `WaterStageProvider` 统一安排，新的水面用 `useWaterScene` 接进去，不另起渲染循环。没有显卡加速时画布不出现，内容和静态背景要照样完整。
 

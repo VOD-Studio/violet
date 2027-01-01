@@ -98,6 +98,7 @@ export function CommentItem<T extends CommentRaw>({
 			replyTo={item.replyToName}
 			badges={config.renderMetaBadges?.(item)}
 			isAuthor={item.isAuthor}
+			data-self={item.isSelf || undefined}
 			reply={level > 0}
 			status={status}
 			actions={config.renderActions?.(item)}

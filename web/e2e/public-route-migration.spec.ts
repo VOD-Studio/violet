@@ -206,7 +206,7 @@ for (const [slug, destination] of [
 		});
 		await openClientPage(page, "/blog");
 		await page.getByRole("button", { name: "更多", exact: true }).click();
-		await page.getByRole("link", { name: /^项目/ }).click();
+		await page.getByRole("link", { name: /^项目.*文档/ }).click();
 		const title = page.getByRole("link", { name: project.title, exact: true });
 		const card = page.getByRole("listitem").filter({ has: title });
 		await expect(card.getByRole("link", { name: "文档", exact: true })).toHaveAttribute(

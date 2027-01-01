@@ -3,12 +3,8 @@ import { timelineOptions } from "@features/tweets/api/queries";
 import { SITE_URL } from "@shared/config/env";
 import { getForwardedCookie } from "@shared/server/cookies";
 import { settlePrefetches } from "@shared/server/prefetch";
-import { useAppearanceFade } from "@shared/ui/appearance-transition";
-import { LakeBackground, WaterStageProvider } from "@shared/ui/water-stage";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerOnlyFn } from "@tanstack/react-start";
-import { LakeFooter } from "@widgets/Footer/LakeFooter/LakeFooter";
-import { LakeBar } from "@widgets/Header/LakeBar/LakeBar";
 import {
 	homeGalleriesOptions,
 	homePostsOptions,
@@ -16,26 +12,11 @@ import {
 	TWEET_COUNT,
 } from "@widgets/Home/api/queries";
 import { Home } from "@widgets/Home/Home";
-import { useRef } from "react";
 
 /** 文章以外的几块最多让首帧等多久，单位毫秒。 */
 const SECTION_WAIT = 1000;
 
 const requestCookie = createServerOnlyFn(() => getForwardedCookie());
-
-function HomePage() {
-	const { auth } = Route.useRouteContext();
-	const footerRef = useRef<HTMLElement>(null);
-	useAppearanceFade();
-	return (
-		<WaterStageProvider>
-			<LakeBackground coverRef={footerRef} />
-			<LakeBar isAuthenticated={auth.isAuthenticated} />
-			<Home />
-			<LakeFooter ref={footerRef} />
-		</WaterStageProvider>
-	);
-}
 
 export const Route = createFileRoute("/")({
 	loader: async ({ context: { queryClient } }) => {
@@ -62,5 +43,5 @@ export const Route = createFileRoute("/")({
 		],
 		links: [{ rel: "canonical", href: SITE_URL }],
 	}),
-	component: HomePage,
+	component: Home,
 });

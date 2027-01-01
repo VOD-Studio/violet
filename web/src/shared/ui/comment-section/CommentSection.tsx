@@ -6,6 +6,7 @@
  */
 import { CommentHeader, type CommentSort } from "@violet/ui";
 import type { ReactNode } from "react";
+import "./comment-section.css";
 
 export interface CommentSectionProps {
 	/** 标题（如「评论」；旧调用方可自行拼计数） */
@@ -43,7 +44,7 @@ export function CommentSection({
 	onSortChange,
 }: CommentSectionProps) {
 	return (
-		<section className="min-w-0 max-w-4xl flex-1" aria-label="评论区">
+		<section className="comment-section min-w-0 max-w-4xl flex-1" aria-label="评论区">
 			<CommentHeader
 				className="mb-6"
 				title={<h2>{title}</h2>}

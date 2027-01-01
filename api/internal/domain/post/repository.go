@@ -28,9 +28,8 @@ type PostRepository interface {
 	// 在 DB 内用 UPDATE ... SET view_count = view_count + 1，避免读-改-写竞态；
 	// 同时写入 post_views 事件行，两者在同一事务内提交。
 	IncrementViewAtomic(ctx context.Context, postID shared.ID, ipAddress, userAgent string) error
-	// FindArchiveYears 返回所有含已发布文章的年份（倒序、去重）。
-	// 供公开归档页生成年份索引。
-	FindArchiveYears(ctx context.Context, filter BrowseFilter) ([]int, error)
+	// FindArchiveMonths 返回含已发布文章的月份与篇数（倒序），供公开归档页生成年月索引。
+	FindArchiveMonths(ctx context.Context, filter BrowseFilter) ([]ArchiveMonth, error)
 	// FindPublishedByYear 返回指定年份的全部已发布文章（按 published_at 倒序，不含 content_md/content_html）。
 	// 供公开归档页按年懒加载，结果在应用层/前端再按月分组。
 	FindPublishedByYear(ctx context.Context, year int, filter BrowseFilter) ([]*Post, error)
@@ -152,6 +151,13 @@ const (
 	// SortComments 已通过评论数排序（默认倒序，可切换升序）。
 	SortComments = "comment_count"
 )
+
+// ArchiveMonth 某个月已发布的文章数。
+type ArchiveMonth struct {
+	Year  int
+	Month int // 1–12
+	Count int
+}
 
 // BrowseFilter 公开文章与系列章节的浏览条件。
 type BrowseFilter struct {

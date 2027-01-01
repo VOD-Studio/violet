@@ -213,6 +213,7 @@ type chapterRow struct {
 	Slug            string     `gorm:"column:slug"`
 	Title           string     `gorm:"column:title"`
 	Excerpt         string     `gorm:"column:excerpt"`
+	CoverImage      string     `gorm:"column:cover_image"`
 	ContentLength   int        `gorm:"column:content_length"`
 	Status          string     `gorm:"column:status"`
 	SeriesSectionID *uuid.UUID `gorm:"column:series_section_id"`
@@ -224,7 +225,7 @@ type chapterRow struct {
 func (r *SeriesRepository) FindChapters(ctx context.Context, seriesID domainshared.ID) ([]domainseries.Chapter, error) {
 	var rows []chapterRow
 	err := r.db.WithContext(ctx).Model(&model.Post{}).
-		Select("id, slug, title, excerpt, "+contentLengthColumn+" AS content_length, status, series_section_id, chapter_order, published_at").
+		Select("id, slug, title, excerpt, cover_image, "+contentLengthColumn+" AS content_length, status, series_section_id, chapter_order, published_at").
 		Where("series_id = ?", seriesID.UUID()).
 		Find(&rows).Error
 	if err != nil {
@@ -237,6 +238,7 @@ func (r *SeriesRepository) FindChapters(ctx context.Context, seriesID domainshar
 			Slug:          row.Slug,
 			Title:         row.Title,
 			Excerpt:       row.Excerpt,
+			CoverImage:    row.CoverImage,
 			ContentLength: row.ContentLength,
 			Status:        row.Status,
 		}

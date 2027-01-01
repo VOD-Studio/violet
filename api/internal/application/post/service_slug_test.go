@@ -44,7 +44,7 @@ func (f *fakeSlugRepo) HardDelete(context.Context, shared.ID) error { panic("not
 func (f *fakeSlugRepo) IncrementViewAtomic(context.Context, shared.ID, string, string) error {
 	panic("not implemented")
 }
-func (f *fakeSlugRepo) FindArchiveYears(context.Context, domain.BrowseFilter) ([]int, error) {
+func (f *fakeSlugRepo) FindArchiveMonths(context.Context, domain.BrowseFilter) ([]domain.ArchiveMonth, error) {
 	panic("not implemented")
 }
 func (f *fakeSlugRepo) FindPublishedTagCounts(context.Context, string) ([]domain.TagCount, error) {

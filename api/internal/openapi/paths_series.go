@@ -44,6 +44,7 @@ func registerSeriesPaths(t *openapi3.T) {
 		"slug":            reqStr("文章 slug"),
 		"title":           reqStr("章节标题"),
 		"excerpt":         optStr("文章摘要"),
+		"cover_image":     reqStr("封面图 URL，没有封面为空串"),
 		"reading_minutes": optInt("按正文字数估算的阅读分钟数，至少为 1"),
 		"chapter_no":      optInt("全书连续章节号（从 1 起）"),
 		"status":          optStr("文章状态（仅管理视角输出，公开视角缺省）"),
@@ -86,8 +87,10 @@ func registerSeriesPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "SeriesContextChapter", openapi3.Schemas{
-		"slug":  reqStr("文章 slug"),
-		"title": reqStr("章节标题"),
+		"slug":         reqStr("文章 slug"),
+		"title":        reqStr("章节标题"),
+		"cover_image":  optStr("封面图 URL，没有封面为空串"),
+		"published_at": optStr("发布时间（RFC3339）"),
 	})
 
 	registerSchema(t, "CreateSeriesRequest", openapi3.Schemas{

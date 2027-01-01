@@ -76,7 +76,7 @@ test("文本标签直达与 canonical 不被 JSON 解析改写", async ({ page, 
 	const tag = page.getByRole("combobox", { name: "文章标签" });
 	await expect(tag).toContainText("1e3");
 	await expect(page.getByRole("link", { name: "壳层契约文章 2", exact: true })).toBeVisible();
-	await expect(page.getByText("共 1 篇文章", { exact: true })).toBeVisible();
+	await expect(page.getByText(/^带“.+”的 1 篇$/)).toBeVisible();
 	await tag.click();
 	await page.getByRole("option", { name: /^null/ }).click();
 	const canonical = page.locator('link[rel="canonical"]');
@@ -159,10 +159,7 @@ test("禁用 JavaScript 时文章、系列目录与归档首年仍可阅读", as
 test("系列目录进入真实章节，再返回系列列表", async ({ page, context }) => {
 	await loadClient(context);
 	await openClientPage(page, "/blog");
-	await page
-		.getByRole("contentinfo")
-		.getByRole("link", { name: "长卷连载", exact: true })
-		.click();
+	await page.getByRole("contentinfo").getByRole("link", { name: "系列", exact: true }).click();
 	await expect(page).toHaveURL(/\/blog\/series$/);
 	await page.getByRole("link", { name: /缓存接管系列/ }).click();
 	await expect(page).toHaveURL(/\/blog\/series\/contract-series$/);
@@ -172,20 +169,20 @@ test("系列目录进入真实章节，再返回系列列表", async ({ page, co
 		"首访缓存回归正文始终可读。",
 	);
 	await page.goBack();
-	await page.getByRole("link", { name: "返回系列", exact: true }).click();
+	await page.getByRole("link", { name: "全部系列", exact: true }).click();
 	await expect(page).toHaveURL(/\/blog\/series$/);
 });
 
 test("无匹配与越界页可恢复，而不是显示请求失败", async ({ page, context }) => {
 	await loadClient(context);
 	await openClientPage(page, "/blog?tag=missing-tag");
-	await expect(page.getByText("没有匹配的内容", { exact: true })).toBeVisible();
-	await page.getByRole("button", { name: "清除筛选", exact: true }).first().click();
+	await expect(page.getByText("没有对得上的", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "清掉筛选", exact: true }).first().click();
 	await expect(page).toHaveURL(/\/blog$/);
 	await expect(page.getByRole("link", { name: "壳层契约文章 1", exact: true })).toBeVisible();
 	await page.goto("/blog?tag=contract&page=99");
 	await expect(page.getByText("这一页没有内容", { exact: true })).toBeVisible();
-	await page.getByRole("button", { name: "返回第一页" }).click();
+	await page.getByRole("button", { name: "回到第一页" }).click();
 	await expect(page).toHaveURL(/\/blog\?tag=contract$/);
 	await expect(page.getByRole("link", { name: "壳层契约文章 1", exact: true })).toBeVisible();
 });
@@ -210,16 +207,16 @@ test("归档后年按可见区域加载，失败不抹掉首年且可重试", as
 	expect(requests).toBe(0);
 	await page.locator("#year-2025").scrollIntoViewIfNeeded();
 	await expect.poll(() => requests).toBeGreaterThan(0);
-	await expect(page.locator("#year-2025")).toContainText("-- 篇");
+	await expect(page.locator("#year-2025")).toHaveAttribute("aria-busy", "true");
 	await expect(
 		page.locator("#year-2026").getByRole("link", { name: "壳层契约文章 1", exact: true }),
 	).toBeAttached();
 	release();
-	await expect(page.getByText("这一年暂时加载失败", { exact: true })).toBeVisible({
+	await expect(page.getByText("这一年没加载出来", { exact: true })).toBeVisible({
 		timeout: 20_000,
 	});
 	fail = false;
-	await page.getByRole("button", { name: "重试", exact: true }).click();
+	await page.getByRole("button", { name: "再试一次", exact: true }).click();
 	await expect(
 		page.locator("#year-2025").getByRole("link", { name: "分页契约文章 19", exact: true }),
 	).toBeVisible();
@@ -242,9 +239,9 @@ test("归档哈希直达加载对应年并定位", async ({ page, context }) => 
 test("系列不存在与服务失败分开呈现，重试恢复同一详情", async ({ page, context }) => {
 	await loadClient(context);
 	await openClientPage(page, "/blog/series/missing-series");
-	await expect(page.getByText("系列不存在", { exact: true })).toBeVisible();
-	await expect(page.getByRole("button", { name: "重试", exact: true })).toHaveCount(0);
-	await page.getByRole("link", { name: "返回系列", exact: true }).click();
+	await expect(page.getByText("没有这个系列", { exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "再试一次", exact: true })).toHaveCount(0);
+	await page.getByRole("link", { name: "看全部系列", exact: true }).click();
 	let fail = true;
 	await page.route("**/api/v1/series/contract-series", async (route) => {
 		if (fail)
@@ -255,12 +252,12 @@ test("系列不存在与服务失败分开呈现，重试恢复同一详情", as
 		else await route.fallback();
 	});
 	await page.getByRole("link", { name: /缓存接管系列/ }).click();
-	await expect(page.getByText("系列暂时加载失败", { exact: true })).toBeVisible({
+	await expect(page.getByText("没加载出来", { exact: true })).toBeVisible({
 		timeout: 20_000,
 	});
-	await expect(page.getByText("系列不存在", { exact: true })).toHaveCount(0);
+	await expect(page.getByText("没有这个系列", { exact: true })).toHaveCount(0);
 	fail = false;
-	await page.getByRole("button", { name: "重试", exact: true }).click();
+	await page.getByRole("button", { name: "再试一次", exact: true }).click();
 	await expect(page).toHaveURL(/\/blog\/series\/contract-series$/);
 	await expect(
 		page.getByRole("heading", { level: 1, name: "缓存接管系列", exact: true }),

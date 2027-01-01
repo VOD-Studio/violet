@@ -2,15 +2,24 @@ import { expect, test } from "@playwright/test";
 import { loadClient } from "./client";
 import { openClientPage } from "./support";
 
-test("博客卡片下缘的静止指针持续悬停，命中区域不反复退出", async ({ context, page }) => {
+test("文章封面下缘的静止指针持续悬停，命中区域不反复退出", async ({ context, page }) => {
 	await loadClient(context);
 	await openClientPage(page, "/blog");
 	const link = page.getByRole("link", { name: /壳层契约文章 2/ });
-	const card = link.locator("xpath=ancestor::*[@data-slot='card-frame']");
-	await card.scrollIntoViewIfNeeded();
+	const card = link.locator("xpath=ancestor::article");
+	const cover = card.locator("[data-cover]");
+	await cover.scrollIntoViewIfNeeded();
 	await page.mouse.move(0, 0);
-	const bounds = await card.boundingBox();
-	if (!bounds) throw new Error("博客卡片没有可见命中区域");
+	// 封面刚从水里升起来，停稳了再量
+	let bounds = await cover.boundingBox();
+	await expect
+		.poll(async () => {
+			const last = bounds?.y;
+			bounds = await cover.boundingBox();
+			return bounds?.y === last;
+		})
+		.toBe(true);
+	if (!bounds) throw new Error("文章封面没有可见命中区域");
 
 	const sampling = card.evaluate((element) => {
 		const { promise, resolve } = Promise.withResolvers<{ hovered: boolean; top: number }[]>();
@@ -30,7 +39,7 @@ test("博客卡片下缘的静止指针持续悬停，命中区域不反复退�
 	await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 1);
 	const samples = await sampling;
 	const entered = samples.findIndex((sample) => sample.hovered);
-	expect(entered, "指针进入卡片可见下缘").toBeGreaterThanOrEqual(0);
+	expect(entered, "指针进入封面下缘").toBeGreaterThanOrEqual(0);
 	expect(
 		samples.slice(entered).every((sample) => sample.hovered),
 		"停留期间没有失去悬停",

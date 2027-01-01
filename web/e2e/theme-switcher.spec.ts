@@ -6,6 +6,7 @@ import {
 	resolvePresetTheme,
 } from "../src/shared/lib/theme-preference";
 import { THEME_PRESETS } from "../src/shared/lib/theme-presets";
+import { LEGACY_SHELL_PAGE } from "./support";
 import { appearanceContext, canonicalColor, scopeColors } from "./theme-harness";
 
 const cookieHeader = async (page: Page) =>
@@ -21,7 +22,7 @@ async function openThemePanel(page: Page) {
 test("切换主题后即时生效，刷新与再次访问后保持", async ({ browser }) => {
 	const context = await appearanceContext(browser, "light");
 	const page = await context.newPage();
-	await page.goto("/blog", { waitUntil: "load" });
+	await page.goto(LEGACY_SHELL_PAGE, { waitUntil: "load" });
 	const season = resolvePresetTheme("follow", new Date());
 	await expect(page.locator("html")).toHaveAttribute("data-theme", season);
 
@@ -55,7 +56,7 @@ test("切换主题后即时生效，刷新与再次访问后保持", async ({ br
 	await page.reload({ waitUntil: "load" });
 	await expect(page.locator("html")).toHaveAttribute("data-theme", target);
 	const revisit = await context.newPage();
-	await revisit.goto("/blog", { waitUntil: "load" });
+	await revisit.goto(LEGACY_SHELL_PAGE, { waitUntil: "load" });
 	await expect(revisit.locator("html"), "再次访问仍是所选主题").toHaveAttribute(
 		"data-theme",
 		target,
@@ -84,7 +85,7 @@ test("切换主题后即时生效，刷新与再次访问后保持", async ({ br
 test("键盘可打开设置并切换主题，Escape 关闭后焦点回到入口", async ({ browser }) => {
 	const context = await appearanceContext(browser, "dark");
 	const page = await context.newPage();
-	await page.goto("/blog", { waitUntil: "load" });
+	await page.goto(LEGACY_SHELL_PAGE, { waitUntil: "load" });
 	const season = resolvePresetTheme("follow", new Date());
 	const target = season === "summer" ? "autumn" : "summer";
 	const title = target === "summer" ? "夏 · 荷风" : "秋 · 桂月";
@@ -134,7 +135,7 @@ test("移动端导航面板可以选择主题", async ({ browser }) => {
 	const context = await appearanceContext(browser, "light");
 	const page = await context.newPage();
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/blog", { waitUntil: "load" });
+	await page.goto(LEGACY_SHELL_PAGE, { waitUntil: "load" });
 	const season = resolvePresetTheme("follow", new Date());
 	const target = season === "spring" ? "summer" : "spring";
 	const title = target === "spring" ? "春 · 花朝" : "夏 · 荷风";
@@ -164,7 +165,7 @@ test("移动端导航面板可以选择主题", async ({ browser }) => {
 test("自定义主题：实时预览，应用后刷新仍生效，选回预设即清除", async ({ browser }) => {
 	const context = await appearanceContext(browser, "light");
 	const page = await context.newPage();
-	await page.goto("/blog", { waitUntil: "load" });
+	await page.goto(LEGACY_SHELL_PAGE, { waitUntil: "load" });
 	const season = resolvePresetTheme("follow", new Date());
 
 	await openThemePanel(page);

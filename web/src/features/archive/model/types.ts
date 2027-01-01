@@ -4,6 +4,16 @@
 export interface ArchiveYearIndex {
 	/** 含已发布文章的年份列表（倒序） */
 	years: number[];
+	/** 有文章的月份和篇数（倒序） */
+	months: ArchiveMonthCount[];
+}
+
+/** 某个月发布了几篇 */
+export interface ArchiveMonthCount {
+	year: number;
+	/** 1 到 12 */
+	month: number;
+	count: number;
 }
 
 /** ArchiveItem - 归档文章项（精简字段，不含正文） */

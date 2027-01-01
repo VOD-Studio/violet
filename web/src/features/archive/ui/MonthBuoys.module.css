@@ -1,0 +1,70 @@
+/* 月份多到一屏放不下时自己滚。左边留一点，最大的水珠不会被裁掉 */
+.buoys {
+	position: sticky;
+	top: 96px;
+	max-height: calc(100dvh - 140px);
+	margin: 60px 0 0 -24px;
+	padding-left: 24px;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+}
+
+.chain {
+	position: relative;
+}
+
+.water {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	overflow: visible;
+	fill: color-mix(in oklab, var(--lake-bubble) 74%, transparent);
+}
+
+.core {
+	fill: var(--primary);
+}
+
+.month {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	height: 48px;
+	padding-right: 10px;
+	border-radius: 24px;
+	line-height: 1.35;
+	white-space: nowrap;
+}
+
+.month:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+.month b {
+	font-weight: 550;
+	font-size: 16px;
+}
+
+.month small {
+	color: var(--muted-foreground);
+	font-size: 14px;
+}
+
+.month[aria-current] b {
+	color: var(--primary-text);
+	font-weight: 650;
+}
+
+@media (max-width: 899px) {
+	.buoys {
+		display: none;
+	}
+}

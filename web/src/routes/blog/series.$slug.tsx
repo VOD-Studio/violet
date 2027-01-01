@@ -3,55 +3,50 @@ import type { SeriesDetail } from "@features/series/model/types";
 import { SeriesDetailBody } from "@features/series/ui/SeriesDetailBody";
 import { ApiError } from "@shared/api/error";
 import { SITE_URL } from "@shared/config/env";
+import { LakeNotice, LakePage, LakeRetry, Shimmer } from "@shared/ui/lake-page";
 import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
-import { Button, Empty, PageShell, Skeleton } from "@violet/ui";
+import { WaterButton } from "@violet/ui";
 
 function SeriesPending() {
 	return (
-		<PageShell>
-			<div className="mx-auto max-w-4xl space-y-6">
-				<Skeleton className="h-4 w-24 rounded-md" />
-				<div className="grid gap-10 md:grid-cols-[220px_minmax(0,1fr)]">
-					<Skeleton className="aspect-2/3 w-full rounded-sm" />
-					<div className="space-y-4">
-						<Skeleton className="h-4 w-32 rounded-md" />
-						<Skeleton className="h-12 w-4/5 rounded-lg" />
-						<Skeleton className="h-4 w-full rounded-md" />
-						<Skeleton className="h-4 w-2/3 rounded-md" />
-					</div>
+		<LakePage>
+			<div role="status" aria-label="正在加载系列" aria-busy="true">
+				<Shimmer className="mb-7 h-10.5 w-32 rounded-full" />
+				<div className="flex items-end gap-15 max-[899px]:flex-col-reverse max-[899px]:items-start">
+					<Shimmer className="h-84 w-58 rounded-md" />
+					<Shimmer className="h-43 w-[46%] max-[899px]:w-full" />
 				</div>
-				<Skeleton className="h-64 w-full rounded-lg" />
+				<Shimmer className="mt-20 h-80 w-full rounded-[44px]" />
 			</div>
-		</PageShell>
+		</LakePage>
 	);
 }
 
 function SeriesMissing() {
 	return (
-		<PageShell>
-			<Empty
-				title="系列不存在"
-				description="这本书尚未发布或已被移除。"
+		<LakePage>
+			<LakeNotice
+				title="没有这个系列"
+				description="可能还没发布，也可能已经拿掉了。"
 				action={
-					<Button variant="outline" size="sm" asChild>
-						<Link to="/blog/series">返回系列</Link>
-					</Button>
+					<WaterButton asChild>
+						<Link to="/blog/series">看全部系列</Link>
+					</WaterButton>
 				}
 			/>
-		</PageShell>
+		</LakePage>
 	);
 }
 
 function SeriesError() {
 	const router = useRouter();
 	return (
-		<PageShell>
-			<Empty
-				title="系列暂时加载失败"
-				description="请重试，当前地址会保留。"
-				action={<Button onClick={() => void router.invalidate()}>重试</Button>}
+		<LakePage>
+			<LakeRetry
+				description="可能是网断了一下，这个地址还在。"
+				onRetry={() => void router.invalidate()}
 			/>
-		</PageShell>
+		</LakePage>
 	);
 }
 
@@ -61,9 +56,9 @@ function SeriesDetailPage() {
 	if (isPending) return <SeriesPending />;
 	if (!detail) throw error ?? notFound();
 	return (
-		<PageShell>
-			<SeriesDetailBody detail={detail} />
-		</PageShell>
+		<LakePage>
+			<SeriesDetailBody key={detail.slug} detail={detail} />
+		</LakePage>
 	);
 }
 

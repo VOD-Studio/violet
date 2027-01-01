@@ -38,6 +38,8 @@ export interface SeriesChapter {
 	chapter_no: number;
 	/** 摘要；未填写时为空串 */
 	excerpt: string;
+	/** 封面图 URL，没有封面为空串 */
+	cover_image: string;
 	/** 按正文字数估算的阅读时长，分钟，至少 1 */
 	reading_minutes: number;
 	/** RFC3339 */
@@ -68,6 +70,10 @@ export interface SeriesDetail {
 export interface ChapterNav {
 	slug: string;
 	title: string;
+	/** 封面图 URL，没有为空串 */
+	cover_image: string;
+	/** RFC3339 */
+	published_at: string;
 }
 
 /** 文章的书籍上下文（GET /series/context/{postSlug}）；无归属为 null */

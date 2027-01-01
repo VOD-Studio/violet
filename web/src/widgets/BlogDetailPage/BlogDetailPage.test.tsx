@@ -11,6 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
 		<a href={to}>{children}</a>
 	),
+	useHydrated: () => true,
 }));
 vi.mock("@features/posts/api/queries", () => ({
 	usePost: () => ({ data: mockPost, isLoading: false, error: null }),
@@ -23,9 +24,6 @@ vi.mock("@features/comments/api/queries", () => ({
 }));
 vi.mock("@features/comments/ui/ArticleAnnotations", () => ({
 	ArticleAnnotations: () => <div data-testid="article-annotations" />,
-}));
-vi.mock("@features/comments/ui/CommentDockButton", () => ({
-	CommentDockButton: () => <button type="button">评论入口</button>,
 }));
 vi.mock("@features/auth/api/queries", () => ({
 	useMe: () => ({ data: null }),
@@ -40,9 +38,13 @@ vi.mock("@features/settings/api/queries", () => ({
 vi.mock("@features/article-rich-content", () => ({
 	ArticleRichContent: ({ content }: { content: string }) => <div>{content}</div>,
 }));
-vi.mock("@features/posts/ui/PostDetailHeader", () => ({
-	PostDetailHeader: ({ post }: { post: PostDetail }) => <h1>{post.title}</h1>,
+vi.mock("@features/comments/api/mutations", () => ({
+	useCreateComment: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("./top/ArticleTop", () => ({
+	ArticleTop: ({ post }: { post: PostDetail }) => <h1>{post.title}</h1>,
+}));
+vi.mock("./next/NextReads", () => ({ NextReads: () => null }));
 vi.mock("@shared/ui/deferred-content/DeferredContent", () => ({
 	DeferredContent: ({ label }: { label: string }) => <div data-testid={`deferred-${label}`} />,
 }));
@@ -52,8 +54,7 @@ vi.mock("@shared/hooks/use-article-image-preview", () => ({
 vi.mock("@shared/hooks/use-scroll-progress", () => ({
 	useScrollProgress: () => 0,
 }));
-vi.mock("@shared/ui/back-to-top", () => ({ BackToTop: () => null }));
-vi.mock("@shared/ui/floating-back", () => ({ FloatingBack: () => null }));
+vi.mock("@shared/ui/history-back", () => ({ HistoryBack: () => null }));
 
 function makePost(overrides: Partial<PostDetail> = {}): PostDetail {
 	return {
@@ -67,6 +68,7 @@ function makePost(overrides: Partial<PostDetail> = {}): PostDetail {
 		status: "published",
 		author_id: "u1",
 		view_count: 10,
+		reading_minutes: 6,
 		is_featured: false,
 		show_signature: false,
 		allow_comments: true,
@@ -92,7 +94,7 @@ describe("BlogDetailPage 逐篇互动开关", () => {
 		render(<BlogDetailPage slug="switch-test" />);
 
 		expect(screen.queryByTestId("deferred-评论")).toBeNull();
-		expect(screen.queryByRole("button", { name: "评论入口" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "查看或发表评论" })).toBeNull();
 		expect(screen.getByTestId("article-annotations")).toBeTruthy();
 		expect(mockUseAnnotationSummary).toHaveBeenCalledWith("post-1");
 	});
@@ -102,7 +104,7 @@ describe("BlogDetailPage 逐篇互动开关", () => {
 		render(<BlogDetailPage slug="switch-test" />);
 
 		expect(screen.getByTestId("deferred-评论")).toBeTruthy();
-		expect(screen.getByRole("button", { name: "评论入口" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "查看或发表评论" })).toBeTruthy();
 		expect(screen.queryByTestId("article-annotations")).toBeNull();
 		expect(mockUseAnnotationSummary).toHaveBeenCalledWith("");
 	});

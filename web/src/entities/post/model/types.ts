@@ -100,6 +100,8 @@ export interface PostDetail {
 	collaborators?: AvatarUser[];
 	/** 浏览量 */
 	view_count: number;
+	/** 按正文字数估算的阅读时长，分钟，至少 1 */
+	reading_minutes: number;
 	/** 是否精选 */
 	is_featured: boolean;
 	/** 是否在正文末尾显示作者签名 */

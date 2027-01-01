@@ -51,11 +51,14 @@ export interface BuildArticleCommentConfigArgs {
 	postId: string;
 	/** 是否登录（决定反应条可用性与回复表单形态） */
 	isLoggedIn: boolean;
+	/** 当前登录者的用户名，自己发的评论靠右显示 */
+	username?: string;
 }
 
 export function buildArticleCommentConfig({
 	postId,
 	isLoggedIn,
+	username,
 }: BuildArticleCommentConfigArgs): CommentSectionConfig<Comment> {
 	const config: CommentSectionConfig<Comment> = {
 		map: (c) => {
@@ -72,6 +75,7 @@ export function buildArticleCommentConfig({
 				authorHref:
 					!c.is_ai && c.author_username ? `/users/${c.author_username}` : undefined,
 				isAuthor: !c.is_ai && c.is_author,
+				isSelf: !c.is_ai && username !== undefined && c.author_username === username,
 				isPending: c.status === "pending",
 				isDeleted: c.status === "deleted",
 				body: c.body,
@@ -104,7 +108,7 @@ export function buildArticleCommentConfig({
 		renderMetaBadges: (item) => <AIBadge show={!!item.raw.is_ai} name={item.raw.author_name} />,
 		renderBody: (item) => (
 			<>
-				<p className="whitespace-pre-wrap wrap-break-word text-sm text-foreground">
+				<p className="whitespace-pre-wrap wrap-break-word">
 					<EmojiText text={item.body} emote={item.raw.emote} />
 				</p>
 				{item.raw.pictures && item.raw.pictures.length > 0 && (

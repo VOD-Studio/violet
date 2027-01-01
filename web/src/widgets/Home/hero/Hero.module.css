@@ -1,7 +1,4 @@
-/*
- * 封面的位置全由样式算出，服务端直出的首帧就是最终布局。`data-slot` 为 0 的是最前面的大封面。
- * 底边对齐水线，也就是 .row 的下沿。
- */
+/* `data-slot` 为 0 的是最前面的大封面；封面本身的样式见 shared/ui/waterside。 */
 .hero {
 	--selected: var(--lake-float);
 
@@ -79,25 +76,10 @@
 	z-index: 2;
 	width: 100%;
 	height: var(--shore);
-	pointer-events: none;
 }
 
 .cover {
-	position: absolute;
-	bottom: 0;
-	left: var(--x);
-	width: var(--w);
-	height: var(--h);
-	contain: layout style;
-	pointer-events: auto;
 	cursor: pointer;
-	border-radius: 20px 20px 3px 3px;
-	-webkit-tap-highlight-color: transparent;
-}
-
-.cover:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 4px;
 }
 
 .cover[data-slot="0"] {
@@ -108,96 +90,31 @@
 }
 
 .cover[data-slot="1"] {
+	--rise-delay: 370ms;
 	--x: var(--margin);
 	--w: calc(96 * var(--unit));
 	--h: calc(122 * var(--unit));
 }
 
 .cover[data-slot="2"] {
+	--rise-delay: 460ms;
 	--x: calc(var(--margin) + 106 * var(--unit));
 	--w: calc(112 * var(--unit));
 	--h: calc(88 * var(--unit));
 }
 
 .cover[data-slot="3"] {
+	--rise-delay: 550ms;
 	--x: calc(var(--margin) + 228 * var(--unit));
 	--w: calc(88 * var(--unit));
 	--h: calc(134 * var(--unit));
 }
 
 .cover[data-slot="4"] {
+	--rise-delay: 640ms;
 	--x: calc(var(--margin) + 326 * var(--unit));
 	--w: calc(104 * var(--unit));
 	--h: calc(104 * var(--unit));
-}
-
-.picture {
-	position: absolute;
-	inset: 0;
-	overflow: hidden;
-	border-radius: inherit;
-	background: var(--lake-soft-strong);
-	clip-path: inset(0 0 var(--sunk, 0) 0);
-}
-
-.picture img {
-	transition: scale 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@media (hover: hover) {
-	.cover:hover .picture img {
-		scale: 1.035;
-	}
-}
-
-.mirror {
-	position: absolute;
-	top: calc(100% - 6px);
-	left: 0;
-	width: 100%;
-	height: 260px;
-}
-
-/* 刚打开时从水里一张张升起来。脚本就绪后由弹簧接手，见 cover-motion.ts。 */
-@media (prefers-reduced-motion: no-preference) {
-	.row:not([data-ready]) .picture {
-		animation: rise 431ms 120ms both
-			linear(0, 0.043, 0.142, 0.27, 0.403, 0.534, 0.65, 0.75, 0.832, 0.895, 0.943, 0.977, 1);
-	}
-
-	.row:not([data-ready]) .cover[data-slot="1"] .picture {
-		animation-delay: 370ms;
-	}
-
-	.row:not([data-ready]) .cover[data-slot="2"] .picture {
-		animation-delay: 460ms;
-	}
-
-	.row:not([data-ready]) .cover[data-slot="3"] .picture {
-		animation-delay: 550ms;
-	}
-
-	.row:not([data-ready]) .cover[data-slot="4"] .picture {
-		animation-delay: 640ms;
-	}
-}
-
-@keyframes rise {
-	from {
-		clip-path: inset(0 0 100% 0);
-		transform: translateY(100%);
-	}
-
-	to {
-		clip-path: inset(0 0 0 0);
-		transform: translateY(0);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.picture img {
-		transition: none;
-	}
 }
 
 @media (max-width: 1080px) {

@@ -15,6 +15,8 @@ const IDLE_FPS = 24;
 const SLOW_FRAME = 23;
 const JUDGE_FRAMES = 40;
 const MIN_RATIO = 0.7;
+/** 同时最多占用几块画布；手机浏览器只给得起十来块，超过就会收走最早的。 */
+const MAX_LIVE = 7;
 /** 显卡被收走超过这么多次，就不再用它。 */
 const MAX_LOSSES = 4;
 /** 换深浅时天色走完要一秒多，比界面淡过去慢。 */
@@ -96,6 +98,10 @@ export function createWaterStage(): WaterStage {
 		draw: () => void;
 		hide: () => void;
 		measure: () => void;
+		live: () => boolean;
+		/** 占着画布但没露出来时，是什么时候滚出去的；否则为空。 */
+		idleSince: () => number | null;
+		release: () => void;
 	}>();
 	const listeners = new Set<(dusk: number) => void>();
 	let ripples: Ripple[] = [];
@@ -186,6 +192,19 @@ export function createWaterStage(): WaterStage {
 	window.addEventListener("pageshow", resume);
 	reducedMotion?.addEventListener?.("change", resume);
 
+	/** 要开新画布时，先把滚出去最久的那块让出来。 */
+	const makeRoom = () => {
+		if ([...scenes].filter((scene) => scene.live()).length < MAX_LIVE) return;
+		let oldest: { since: number; release: () => void } | undefined;
+		for (const scene of scenes) {
+			const since = scene.idleSince();
+			if (since !== null && since < (oldest?.since ?? Number.POSITIVE_INFINITY)) {
+				oldest = { since, release: scene.release };
+			}
+		}
+		oldest?.release();
+	};
+
 	const addScene = (options: WaterSceneOptions): WaterScene => {
 		const { host } = options;
 		const values = new Float32Array(MAX_RIPPLES * 4);
@@ -200,9 +219,21 @@ export function createWaterStage(): WaterStage {
 		let onScreen = true;
 		let uncovered = true;
 		let drawnAt = 0;
+		let leftAt = 0;
 
 		const hide = () => {
 			if (canvas) canvas.style.visibility = "hidden";
+		};
+
+		/** 先换下画布再收回显卡，这样不会当成被系统收走。 */
+		const release = () => {
+			const context = gl;
+			const element = canvas;
+			canvas = null;
+			gl = null;
+			painter = null;
+			context?.getExtension("WEBGL_lose_context")?.loseContext();
+			element?.remove();
 		};
 
 		const giveUp = () => {
@@ -216,6 +247,7 @@ export function createWaterStage(): WaterStage {
 
 		const open = () => {
 			canvas?.remove();
+			makeRoom();
 			const element = document.createElement("canvas");
 			element.style.cssText =
 				"position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .4s ease-out";
@@ -245,6 +277,9 @@ export function createWaterStage(): WaterStage {
 		const scene = {
 			lively: options.lively ?? false,
 			active: () => width > 0 && height > 0 && onScreen && uncovered && !flat,
+			live: () => canvas !== null,
+			idleSince: () => (canvas && !onScreen ? leftAt : null),
+			release,
 			hide,
 			measure() {
 				const next = { width: host.clientWidth, height: host.clientHeight };
@@ -309,7 +344,10 @@ export function createWaterStage(): WaterStage {
 				: new IntersectionObserver(
 						(entries) => {
 							onScreen = entries.at(-1)?.isIntersecting ?? true;
-							if (!onScreen) return;
+							if (!onScreen) {
+								leftAt = time;
+								return;
+							}
 							scene.draw();
 							request();
 						},
@@ -333,13 +371,7 @@ export function createWaterStage(): WaterStage {
 				scenes.delete(scene);
 				resized?.disconnect();
 				seen?.disconnect();
-				const extension = gl?.getExtension("WEBGL_lose_context");
-				const element = canvas;
-				canvas = null;
-				gl = null;
-				painter = null;
-				extension?.loseContext();
-				element?.remove();
+				release();
 				host.removeAttribute("data-flat");
 			},
 		};

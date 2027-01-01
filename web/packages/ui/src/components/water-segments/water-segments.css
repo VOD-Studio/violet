@@ -24,16 +24,21 @@
 		font-size: 0.875rem;
 		font-weight: 500;
 		white-space: nowrap;
+		text-decoration: none;
 		cursor: pointer;
 		transition: color 200ms;
 	}
 
-	.v-water-segments__item:has(:checked) {
+	.v-water-segments__item:hover {
+		color: var(--foreground);
+	}
+
+	.v-water-segments__item:is(:has(:checked), [aria-current="page"]) {
 		color: var(--foreground);
 		font-weight: 600;
 	}
 
-	.v-water-segments__item:has(:focus-visible) {
+	.v-water-segments__item:is(:has(:focus-visible), :focus-visible) {
 		outline: 2px solid var(--ring);
 		outline-offset: -2px;
 	}
@@ -47,13 +52,31 @@
 		clip-path: inset(50%);
 	}
 
+	/* 透明边框就是内边距：底画到边框下面，水滴仍按里面的宽度算百分比 */
+	.v-water-segments--track {
+		box-sizing: border-box;
+		block-size: 3.125rem;
+		border: 4px solid transparent;
+		border-radius: 999px;
+		background-color: color-mix(in oklab, var(--card) 58%, transparent);
+	}
+
+	.v-water-segments--track .v-water-segments__drop {
+		background-color: var(--card);
+	}
+
+	.v-water-segments--track .v-water-segments__item {
+		padding-inline: 1.1875rem;
+		font-size: 1rem;
+	}
+
 	@media (forced-colors: active) {
 		.v-water-segments__drop {
 			background-color: Highlight;
 			forced-color-adjust: none;
 		}
 
-		.v-water-segments__item:has(:checked) {
+		.v-water-segments__item:is(:has(:checked), [aria-current="page"]) {
 			color: HighlightText;
 			forced-color-adjust: none;
 		}
