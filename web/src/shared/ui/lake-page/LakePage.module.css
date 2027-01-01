@@ -57,6 +57,20 @@
 	min-width: 0;
 }
 
+/* 左右伸出正文，各留 28px；不能写成 100vw，有滚动条时会撑宽页面 */
+.sheet {
+	margin-inline: min(0px, calc(50% - 50vw + 28px));
+	margin-top: 92px;
+	padding: 64px 28px 70px;
+	border-radius: 64px;
+	background: var(--lake-sheet);
+}
+
+.sheetBody {
+	max-width: 1200px;
+	margin: 0 auto;
+}
+
 .notice {
 	display: flex;
 	flex-direction: column;
@@ -179,6 +193,12 @@
 
 	.inline .tools {
 		width: auto;
+	}
+
+	.sheet {
+		margin: 54px -20px 0;
+		padding: 34px 20px 40px;
+		border-radius: 36px;
 	}
 
 	.notice {

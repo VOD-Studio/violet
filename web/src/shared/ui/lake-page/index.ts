@@ -8,5 +8,6 @@ export {
 	LakePage,
 	LakeRetry,
 	type LakeRetryProps,
+	LakeSheet,
 	Shimmer,
 } from "./LakePage";
