@@ -7,6 +7,16 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.7](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.6...v3.0.0-beta.7) (2027-01-01)
+
+
+### 修复
+
+* **auth:** 游客打开需要登录的页面由服务端直接转到登录页 ([8b3a35d](https://github.com/VOD-Studio/violet/commit/8b3a35dcc5d5f870947c847427f999c6ef91752f))
+* **header:** 两份未读标题同时挂着时不再互相改写卡死页面 ([c195c84](https://github.com/VOD-Studio/violet/commit/c195c843b4a90db42493a5169486403cd01c321f))
+* **layout:** 布局等新页面到了再换，离开首页时不再同时挂两个页头 ([8898db1](https://github.com/VOD-Studio/violet/commit/8898db1a5cfa35117d443735e01ac02fffbaabb5))
+* **web:** 修好有未读时从首页进聊天卡死，以及游客打开聊天的报错 ([a09c17f](https://github.com/VOD-Studio/violet/commit/a09c17fc98a512d010283e86aae24651f9335a01))
+
 ## [3.0.0-beta.6](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.5...v3.0.0-beta.6) (2026-12-31)
 
 
