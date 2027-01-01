@@ -10,7 +10,7 @@
 
 .above,
 .below b {
-	color: var(--primary-text, var(--primary));
+	color: var(--primary-text, currentcolor);
 	font-weight: 800;
 	font-size: var(--mark);
 	line-height: var(--mark);
