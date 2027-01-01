@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.10](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.9...v3.0.0-beta.10) (2027-01-01)
+
+
+### 新增
+
+* **admin-chat:** 灵伴的预览可以从头放一遍 ([a5107a0](https://github.com/VOD-Studio/violet/commit/a5107a0904089d235e8db64862b2b9f321f5e300))
+* **chat:** 灵伴的其余场景换成新样子 ([e73965a](https://github.com/VOD-Studio/violet/commit/e73965a91f3dbb467f72215762aa21101785590f))
+* **chat:** 灵伴的其余场景换成新设计 ([d3c4207](https://github.com/VOD-Studio/violet/commit/d3c420707db0f2227c03e597a7ca62c3be16c5f2))
+* **comments:** AI 写的评论和批注写明「AI 写的」 ([6078cc1](https://github.com/VOD-Studio/violet/commit/6078cc12a15ca484c8f8d3552dd32445c95d1f58))
+* **web:** 推文和图集换成湖面新设计 ([09ec7aa](https://github.com/VOD-Studio/violet/commit/09ec7aadc3529a7afd6564040a4884325845b360))
+
+
+### 重构
+
+* **chat:** 细光的画法移到 shared，头像取色不再只认暖色 ([2c79c00](https://github.com/VOD-Studio/violet/commit/2c79c00adbbe32c979a76af98245f3bcb929f0a1))
+
 ## [3.0.0-beta.9](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.8...v3.0.0-beta.9) (2027-01-01)
 
 
