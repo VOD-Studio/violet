@@ -1,0 +1,120 @@
+.back {
+	height: 42px;
+	margin-bottom: 26px;
+	font-size: 1rem;
+}
+
+.back:hover {
+	background: color-mix(in oklab, var(--lake-bubble) 62%, transparent);
+}
+
+/* 书立在水里，文字在右边，和书的中线对齐 */
+.hero {
+	position: relative;
+	display: flex;
+	gap: 60px;
+	align-items: center;
+	padding-bottom: 140px;
+}
+
+.cover {
+	position: relative;
+	left: 0;
+	flex: none;
+	align-self: flex-end;
+	width: 232px;
+	height: 338px;
+	border-radius: 4px 12px 2px 2px;
+}
+
+.text {
+	flex: 1;
+	min-width: 0;
+	max-width: 620px;
+	padding: 20px 0 46px;
+}
+
+.text small {
+	color: var(--muted-foreground);
+	font-size: 15px;
+}
+
+.text h1 {
+	margin-top: 8px;
+	font-weight: 700;
+	font-size: 44px;
+	line-height: 1.28;
+	letter-spacing: -0.02em;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}
+
+.text p {
+	margin-top: 14px;
+	color: var(--muted-foreground);
+	font-size: 17px;
+	line-height: 1.7;
+}
+
+.start {
+	margin-top: 24px;
+}
+
+.chapters {
+	width: calc(100% - 60px);
+	margin-top: 20px;
+	padding: 70px 0 76px;
+}
+
+.section {
+	display: flex;
+	gap: 12px;
+	align-items: baseline;
+	margin: 44px 0 12px;
+	font-weight: 700;
+	font-size: 24px;
+}
+
+.section small {
+	color: var(--muted-foreground);
+	font-weight: 500;
+	font-size: 15px;
+}
+
+/* 目录以分卷开头时，标题贴着岸的上沿 */
+.chapters > div:first-of-type > .section {
+	margin-top: 0;
+}
+
+@media (max-width: 899px) {
+	.hero {
+		flex-direction: column-reverse;
+		gap: 28px;
+		align-items: flex-start;
+		padding-bottom: 84px;
+	}
+
+	.cover {
+		align-self: flex-start;
+		width: 150px;
+		height: 218px;
+	}
+
+	.text {
+		padding: 0;
+	}
+
+	.text h1 {
+		font-size: 30px;
+	}
+
+	.chapters {
+		width: auto;
+		margin: 0 -20px;
+		padding: 34px 20px 30px;
+	}
+
+	.section {
+		font-size: 21px;
+	}
+}

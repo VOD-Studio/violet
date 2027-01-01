@@ -4,10 +4,10 @@
 	max-width: 34.375rem;
 	min-width: 0;
 	margin: 1.5rem auto;
-	border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
-	border-radius: 0.75rem;
+	border: 1px solid var(--embed-border, color-mix(in oklab, var(--border) 75%, transparent));
+	border-radius: var(--embed-radius, 0.75rem);
 	padding: 1rem 1.25rem;
-	background: var(--card);
+	background: var(--embed-surface, var(--card));
 	color: var(--card-foreground);
 	font-family: var(--font-reading, ui-sans-serif, system-ui, sans-serif);
 	font-size: 0.9375rem;
@@ -52,8 +52,8 @@
 	height: 2.5rem;
 	place-items: center;
 	overflow: hidden;
-	border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
-	border-radius: 0.5rem;
+	border: 1px solid var(--embed-border, color-mix(in oklab, var(--border) 60%, transparent));
+	border-radius: max(0.5rem, var(--embed-radius, 0px) - 12px);
 	background: var(--muted);
 }
 
@@ -139,7 +139,7 @@
 .language::before {
 	width: 0.625rem;
 	height: 0.625rem;
-	border-radius: 50%;
+	border-radius: 2px 6px 6px 6px;
 	background: var(--language-color, currentColor);
 	content: "";
 	flex: none;

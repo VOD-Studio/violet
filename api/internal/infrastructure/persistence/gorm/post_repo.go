@@ -413,30 +413,35 @@ func (r *PostRepository) IncrementViewAtomic(ctx context.Context, postID domains
 	})
 }
 
-// FindArchiveYears 返回所有含已发布文章的年份（倒序、去重）。
-// 仅取 published_at 的年份分量，过滤未发布与无发布时间的文章。
-func (r *PostRepository) FindArchiveYears(ctx context.Context, filter post.BrowseFilter) ([]int, error) {
-	years := make([]int, 0)
+// FindArchiveMonths 返回含已发布文章的月份与篇数（倒序），没有发布时间的不计。
+// 年月按 UTC 算，与页面分组一致，不受数据库会话时区影响。
+func (r *PostRepository) FindArchiveMonths(ctx context.Context, filter post.BrowseFilter) ([]post.ArchiveMonth, error) {
+	const (
+		year  = "EXTRACT(YEAR FROM published_at AT TIME ZONE 'UTC')"
+		month = "EXTRACT(MONTH FROM published_at AT TIME ZONE 'UTC')"
+	)
+	months := make([]post.ArchiveMonth, 0)
 	err := publishedPostsQuery(r.db.WithContext(ctx), filter).
 		Where("published_at IS NOT NULL").
-		Distinct("EXTRACT(YEAR FROM published_at)").
-		Order("EXTRACT(YEAR FROM published_at) DESC").
-		Pluck("EXTRACT(YEAR FROM published_at)", &years).
-		Error
+		Select(year + " AS year, " + month + " AS month, COUNT(*) AS count").
+		Group(year + ", " + month).
+		Order("year DESC, month DESC").
+		Scan(&months).Error
 	if err != nil {
-		return nil, domainshared.Internal("归档年份查询失败", err)
+		return nil, domainshared.Internal("归档月份查询失败", err)
 	}
-	return years, nil
+	return months, nil
 }
 
-// FindPublishedByYear 返回指定年份的全部已发布文章（按 published_at 倒序）。
+// FindPublishedByYear 返回指定年份（UTC）的全部已发布文章（按 published_at 倒序）。
 // Preload Tags 以便归档项携带标签名。
 func (r *PostRepository) FindPublishedByYear(ctx context.Context, year int, filter post.BrowseFilter) ([]*post.Post, error) {
 	var pos []model.Post
+	from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
 	err := publishedPostsQuery(r.db.WithContext(ctx), filter).
 		Omit("content_md", "content_html").
 		Preload("Tags").
-		Where("published_at IS NOT NULL AND EXTRACT(YEAR FROM published_at) = ?", year).
+		Where("published_at >= ? AND published_at < ?", from, from.AddDate(1, 0, 0)).
 		Order("published_at DESC, id DESC").
 		Find(&pos).Error
 	if err != nil {

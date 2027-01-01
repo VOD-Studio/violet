@@ -426,7 +426,7 @@ func TestChapterContextNavigation(t *testing.T) {
 	secNil := (*shared.ID)(nil)
 	_ = secNil
 	repo.chapters[book.ID()] = []domain.Chapter{
-		{PostID: p1, Slug: "ch-1", Title: "一", Status: "published", ChapterOrder: 0},
+		{PostID: p1, Slug: "ch-1", Title: "一", CoverImage: "/one.webp", Status: "published", ChapterOrder: 0},
 		{PostID: p2, Slug: "ch-2", Title: "二", Status: "draft", ChapterOrder: 1},
 		{PostID: p3, Slug: "ch-3", Title: "三", Status: "published", ChapterOrder: 2},
 	}
@@ -440,6 +440,9 @@ func TestChapterContextNavigation(t *testing.T) {
 	}
 	if ctx.Prev == nil || ctx.Prev.Slug != "ch-1" {
 		t.Fatalf("prev 应跳过 draft 指向 ch-1, got %+v", ctx.Prev)
+	}
+	if ctx.Prev.CoverImage != "/one.webp" {
+		t.Fatalf("prev 应带封面, got %q", ctx.Prev.CoverImage)
 	}
 	if ctx.Next != nil {
 		t.Fatal("末章 next 应为 nil")

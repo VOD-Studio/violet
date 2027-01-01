@@ -65,7 +65,7 @@ test("已加载的 SSR 封面足够清晰时，水合测量不会降档重下", 
 	});
 	try {
 		await page.goto("/blog/contract-rich-image-hydration", { waitUntil: "commit" });
-		const cover = page.getByAltText("富内容故障契约：image-hydration", { exact: true });
+		const cover = page.locator("[data-cover] img").first();
 		await expect
 			.poll(() =>
 				cover.evaluate(
@@ -77,7 +77,8 @@ test("已加载的 SSR 封面足够清晰时，水合测量不会降档重下", 
 		release();
 		await page.waitForLoadState("networkidle");
 		expect(await cover.evaluate((image: HTMLImageElement) => image.currentSrc)).toBe(selected);
-		expect(requests).toEqual([selected]);
+		// 倒影用的是同一张，不会再要别的尺寸
+		expect(new Set(requests)).toEqual(new Set([selected]));
 	} finally {
 		release();
 	}

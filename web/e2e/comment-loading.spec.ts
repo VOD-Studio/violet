@@ -69,6 +69,8 @@ test("批注工具下载期间和失败后，原生文字选区仍可见", async
 		const paragraph = page
 			.locator("[data-article-content] p")
 			.filter({ hasText: ARTICLE_START });
+		// 鼠标只能在视口里拖，封面下面的正文要先滚出来
+		await paragraph.scrollIntoViewIfNeeded();
 		const points = await paragraph.evaluate((element) => {
 			// 首段开头可能已被划线 mark 包住，取第一个非空文本节点
 			const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -136,6 +138,8 @@ test("段评下载期间可关闭，再次打开失败后仍可关闭", async ({
 			.locator("[data-article-content] p")
 			.filter({ hasText: "增强恢复后，这段结尾仍是原来的节点。" });
 		const panel = page.getByRole("dialog", { name: /^发表段评/ });
+		// 入口和它的悬停监听一起挂上，早于它的悬停不会被看到
+		await expect(page.getByRole("button", { name: /^发表段评/ })).toBeAttached();
 		await paragraph.hover();
 		await page.getByRole("button", { name: /^发表段评/ }).click();
 		await expect(panel.getByRole("status")).toHaveText("正在准备段评…");

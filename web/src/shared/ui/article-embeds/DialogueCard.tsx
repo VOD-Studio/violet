@@ -19,8 +19,8 @@ export function DialogueCard({ config, context }: DialogueCardProps) {
 				<img
 					src={articleEmbedImageUrl(avatar, 160)}
 					alt=""
-					width={32}
-					height={32}
+					width={40}
+					height={40}
 					loading="lazy"
 					className={styles.avatar}
 				/>
@@ -29,10 +29,12 @@ export function DialogueCard({ config, context }: DialogueCardProps) {
 					{Array.from(speaker)[0]}
 				</span>
 			)}
-			<figcaption className={styles.speaker}>{speaker}</figcaption>
-			<blockquote className={styles.bubble}>
-				<p>{config.text}</p>
-			</blockquote>
+			<div className={styles.bubble}>
+				<figcaption className={styles.speaker}>{speaker}</figcaption>
+				<blockquote>
+					<p>{config.text}</p>
+				</blockquote>
+			</div>
 		</figure>
 	);
 }

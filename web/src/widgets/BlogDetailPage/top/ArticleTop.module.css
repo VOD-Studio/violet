@@ -1,0 +1,121 @@
+/* 与首页首屏同一个舞台：点开一篇时封面停在原处，左边的标题和它对齐。 */
+.stage {
+	--columns: min(1200px, 100cqw - 56px);
+	--margin: calc((100cqw - var(--columns)) / 2);
+	--tall: clamp(700px, 100svh, 960px);
+	--shore: calc(var(--tall) - 196px);
+	--h: min(690px * 0.7, var(--columns) * 0.57 * 0.7, var(--shore) - 112px);
+	--w: min(690px, var(--columns) * 0.57, var(--h) / 0.58);
+	--x: calc(var(--margin) + var(--columns) - var(--w));
+
+	position: relative;
+	height: var(--tall);
+	overflow: clip;
+}
+
+/* 标题很长时往上长，底边不过水线 */
+.text {
+	position: absolute;
+	bottom: 196px;
+	left: var(--margin);
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	width: min(470px, var(--columns) - var(--w) - 28px);
+	min-height: var(--h);
+}
+
+.kicker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 14px;
+	color: var(--primary-text);
+	font-weight: 600;
+	font-size: 15px;
+}
+
+.kicker a:hover {
+	text-decoration: underline;
+	text-underline-offset: 4px;
+}
+
+.title {
+	margin-top: 10px;
+	font-weight: 700;
+	font-size: 44px;
+	line-height: 1.26;
+	letter-spacing: -0.02em;
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 18px;
+	align-items: center;
+	margin-top: 26px;
+	color: var(--muted-foreground);
+	font-size: 15px;
+}
+
+.row {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 2;
+	width: 100%;
+	height: var(--shore);
+}
+
+@media (max-width: 1080px) {
+	.title {
+		font-size: 36px;
+	}
+}
+
+@media (min-width: 900px) and (max-height: 820px) {
+	.title {
+		font-size: 34px;
+	}
+
+	.meta {
+		margin-top: 18px;
+	}
+}
+
+@media (max-width: 899px) {
+	.stage {
+		--w: calc(100cqw - 40px);
+		--h: min(var(--w) * 0.68, 420px);
+		--x: 20px;
+
+		height: auto;
+		padding-bottom: 96px;
+	}
+
+	.text {
+		position: static;
+		width: auto;
+		min-height: 0;
+		padding: 84px 20px 0;
+	}
+
+	.title {
+		margin-top: 6px;
+		font-size: 30px;
+	}
+
+	.meta {
+		margin-top: 16px;
+		gap: 6px 14px;
+	}
+
+	.row {
+		position: relative;
+		height: var(--h);
+		margin-top: 26px;
+	}
+}

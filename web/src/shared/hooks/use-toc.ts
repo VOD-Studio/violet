@@ -182,21 +182,17 @@ export function useActiveHeading(
 }
 
 /**
- * 目录定位与当前位置跟踪，不限制调用方使用列表、折叠树或阅读轨等外观。
+ * 跳到正文里的一条标题：先写地址栏的哈希，再滚过去；偏好减弱动态时直接到位。
  *
- * @param containerRef - 包含目录标题的正文容器
- * @param items - 已渲染的目录项，用于正文切换后的重新绑定
- * @returns 当前标题与定位函数；偏好减弱动态时取消平滑滚动
+ * @param containerRef - 包含目录标题的正文容器，不在其中的标题不跳
+ * @param onArrive - 开始滚动时调用，引用要保持不变
  */
-export function useTocNavigation(
+export function useTocNavigate(
 	containerRef: React.RefObject<HTMLElement | null>,
-	items?: readonly TocItem[],
+	onArrive: (id: string) => void,
 ) {
 	const router = useRouter({ warn: false });
-	const observedActiveId = useActiveHeading(containerRef, items);
-	const [manualActiveId, setManualActiveId] = useState<string | null>(null);
-
-	const navigateTo = useCallback(
+	return useCallback(
 		async (id: string) => {
 			const hash = `#${encodeURIComponent(id)}`;
 			if (window.location.hash !== hash) {
@@ -214,12 +210,28 @@ export function useTocNavigation(
 			}
 			const target = document.getElementById(id);
 			if (!target || !containerRef.current?.contains(target)) return;
-			setManualActiveId(id);
+			onArrive(id);
 			const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 			scrollToElement(target, Boolean(reduced));
 		},
-		[containerRef, router],
+		[containerRef, router, onArrive],
 	);
+}
+
+/**
+ * 目录定位与当前位置跟踪，不限制调用方使用列表、折叠树或阅读轨等外观。
+ *
+ * @param containerRef - 包含目录标题的正文容器
+ * @param items - 已渲染的目录项，用于正文切换后的重新绑定
+ * @returns 当前标题与定位函数；偏好减弱动态时取消平滑滚动
+ */
+export function useTocNavigation(
+	containerRef: React.RefObject<HTMLElement | null>,
+	items?: readonly TocItem[],
+) {
+	const observedActiveId = useActiveHeading(containerRef, items);
+	const [manualActiveId, setManualActiveId] = useState<string | null>(null);
+	const navigateTo = useTocNavigate(containerRef, setManualActiveId);
 
 	useEffect(() => {
 		const clearManual = () => setManualActiveId(null);

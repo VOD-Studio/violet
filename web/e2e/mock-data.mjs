@@ -143,6 +143,7 @@ const CONTRACT_SERIES = {
 			slug: CONTRACT_POST.slug,
 			title: CONTRACT_POST.title,
 			excerpt: CONTRACT_POST.excerpt,
+			cover_image: CONTRACT_POST.cover_image,
 			reading_minutes: CONTRACT_POST.reading_minutes,
 			chapter_no: 1,
 			published_at: CONTRACT_POST.published_at,
@@ -163,6 +164,7 @@ const RICH_CONTENT_SERIES = {
 		slug: post.slug,
 		title: post.title,
 		excerpt: post.excerpt,
+		cover_image: post.cover_image,
 		reading_minutes: post.reading_minutes,
 		chapter_no: index + 1,
 		published_at: post.published_at,
@@ -768,8 +770,15 @@ export function handle(method, pathname, search, cookie = "", rawBody = "") {
 		};
 	}
 	if (pathname === "/api/v1/posts/archive") {
-		const years = [...new Set(BROWSE_POSTS.filter((post) => matchesBrowse(post, params)).map((post) => Number(post.published_at.slice(0, 4))))];
-		return { status: 200, body: envelope({ years }) };
+		const counts = new Map();
+		for (const post of BROWSE_POSTS.filter((post) => matchesBrowse(post, params))) {
+			const month = post.published_at.slice(0, 7);
+			counts.set(month, (counts.get(month) ?? 0) + 1);
+		}
+		const months = [...counts].map(([month, count]) => ({
+			year: Number(month.slice(0, 4)), month: Number(month.slice(5)), count,
+		}));
+		return { status: 200, body: envelope({ years: [...new Set(months.map(({ year }) => year))], months }) };
 	}
 	if (/^\/api\/v1\/posts\/archive\/\d{4}$/.test(pathname)) {
 		const year = Number(pathname.split("/").at(-1));

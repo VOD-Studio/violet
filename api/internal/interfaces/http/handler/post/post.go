@@ -86,16 +86,15 @@ func (h *Handler) FilterTags(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, tags)
 }
 
-// ArchiveYears 归档年份索引（前台公开）。
-// 返回所有含已发布文章的年份（倒序），供归档页渲染年份导航并按年懒加载。
+// ArchiveYears 归档索引（前台公开）：有文章的年份与各月篇数（倒序），文章按年另取。
 func (h *Handler) ArchiveYears(w http.ResponseWriter, r *http.Request) {
 	filter := domainpost.BrowseFilter{Tag: r.URL.Query().Get("tag"), Source: r.URL.Query().Get("source")}
-	years, err := h.svc.ListArchiveYears(r.Context(), filter)
+	index, err := h.svc.GetArchiveIndex(r.Context(), filter)
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondOK(w, map[string]any{"years": years})
+	response.RespondOK(w, index)
 }
 
 // ArchiveByYear 指定年份归档（前台公开）。

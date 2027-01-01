@@ -13,6 +13,7 @@ import {
 	WaterMenuTrigger,
 	WaterOption,
 	WaterSearch,
+	WaterSegmentLinks,
 	WaterSegments,
 	WaterSwitch,
 	WaterTextarea,
@@ -34,6 +35,7 @@ export function WaterConsumer() {
 			<WaterInput aria-label="名称" placeholder="名称" />
 			<WaterTextarea aria-label="简介" placeholder="简介" />
 			<WaterSegments<Filter> label="类型" value={filter} onValueChange={setFilter} segments={[{ value: "all", label: "全部" }, { value: "unread", label: "未读" }]} />
+			<WaterSegmentLinks<Filter> track label="页面" value={filter} segments={[{ value: "all", label: "全部" }, { value: "unread", label: "未读" }]} renderLink={(value, props) => <a key={value} href={`#${value}`} {...props} />} />
 			{["书房", "茶会"].filter((name) => name.includes(query)).map((name) => (
 				<WaterRow key={name} title={name} meta="12:30" detail="晚安" aria-current={current === name ? "true" : undefined} onClick={() => setCurrent(name)} />
 			))}

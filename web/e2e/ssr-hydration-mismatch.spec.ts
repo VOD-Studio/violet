@@ -5,6 +5,7 @@ const PATHS = [
 	"/",
 	"/blog",
 	"/blog/contract-post-1",
+	"/blog/archive",
 	"/blog/series",
 	"/blog/series/contract-series",
 	"/journal",

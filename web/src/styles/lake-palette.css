@@ -161,3 +161,51 @@
 	--lake-film-field: #1d4c5d;
 	--lake-sheet: #0f2a35;
 }
+
+/* 正文的重点、提示和代码 */
+.site-lake {
+	--prose-soft: #e9f3f7;
+	--prose-mark: #cfe8f1;
+	--prose-wave: #7db9cc;
+	--prose-dash: #3e93ae;
+	--prose-note: #0b6c8c;
+	--prose-note-soft: #e9f3f7;
+	--prose-tip: #2c7547;
+	--prose-tip-soft: #e8f4ea;
+	--prose-warn: #8a5a05;
+	--prose-warn-soft: #fbf2df;
+	--prose-danger: #bf3a22;
+	--prose-danger-soft: #fcece8;
+	--prose-code-keyword: #0a6c8e;
+	--prose-code-type: #2f7a4b;
+	--prose-code-title: #8a5a0a;
+	--prose-code-string: #b04a26;
+	--prose-code-number: #0b7a8c;
+	--prose-code-comment: #5d7683;
+
+	/* 印在书封上的字、压在照片上的暗色和书脊 */
+	--lake-book-ink: #fff;
+	--lake-book-shade: #04141b73;
+	--lake-book-spine: linear-gradient(90deg, #0000002e, #ffffff2b 9px, #0000 13px, #0000);
+}
+
+.dark .site-lake {
+	--prose-soft: #193b48;
+	--prose-mark: #1d5265;
+	--prose-wave: #3e8fa8;
+	--prose-dash: #3e8fa8;
+	--prose-note: #5cc4e0;
+	--prose-note-soft: #193b48;
+	--prose-tip: #93d3a2;
+	--prose-tip-soft: #193f36;
+	--prose-warn: #ebc46b;
+	--prose-warn-soft: #3a3626;
+	--prose-danger: #ff9a86;
+	--prose-danger-soft: #412c2b;
+	--prose-code-keyword: #7ccbe6;
+	--prose-code-type: #9bd08c;
+	--prose-code-title: #ebc46b;
+	--prose-code-string: #ffa583;
+	--prose-code-number: #7fd6d0;
+	--prose-code-comment: #8aa7b3;
+}
