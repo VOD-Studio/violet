@@ -20,6 +20,7 @@ import {
 	createRootRouteWithContext,
 	HeadContent,
 	Outlet,
+	type RouterState,
 	Scripts,
 	useRouterState,
 } from "@tanstack/react-router";
@@ -133,6 +134,18 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 /**
+ * 正在显示的那一页的路径，布局按它选。
+ *
+ * @remarks 不能用 `location.pathname`：点下链接时它就变了，而新页面的代码还没下载完，`Outlet`
+ * 里仍是旧页面。那样会用新布局包住旧页面，首页自带的顶栏就会和全站页头同时挂着。
+ */
+function renderedPathname({ matches, location }: RouterState): string {
+	const page = matches.at(-1);
+	// 没有匹配到页面时只剩根路由，它的路径恒为 "/"，不能当成首页
+	return page && page.routeId !== "__root__" ? page.pathname : location.pathname;
+}
+
+/**
  * RootComponent - 根组件
  *
  * 装配站点 Provider 与子路由出口；查询缓存 Provider 位于 Router 外层。
@@ -140,7 +153,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
  */
 function RootComponent() {
 	const { auth } = Route.useRouteContext();
-	const pathname = useRouterState({ select: (s) => s.location.pathname });
+	const pathname = useRouterState({ select: renderedPathname });
 	const isAdminRoute = pathname.startsWith("/admin");
 	const isInternalPrintRoute =
 		pathname === "/internal/resume-print" || pathname === "/internal/resume-print/";
