@@ -3,7 +3,7 @@
  */
 
 import { Avatar, ScrollArea, WaterButton } from "@violet/ui";
-import { ArrowLeft, Hash } from "lucide-react";
+import { ChevronLeft, Hash } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { useChannelPreview, useChatChannels, useJoinChatChannel } from "../api/channels";
@@ -87,7 +87,7 @@ export function ChannelPreviewPanel({
 						onClick={onBack}
 						variant="ghost"
 					>
-						<ArrowLeft className="size-5.5" />
+						<ChevronLeft className="size-6" />
 					</WaterButton>
 					<Avatar
 						size={40}

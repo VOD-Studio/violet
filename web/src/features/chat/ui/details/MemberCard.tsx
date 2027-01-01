@@ -3,8 +3,8 @@ import { useMutation } from "@tanstack/react-query";
 import { WaterButton, WaterInput, WaterSegments } from "@violet/ui";
 import { cn } from "cn";
 import {
-	ArrowLeft,
 	AtSign,
+	ChevronLeft,
 	Crown,
 	Hand,
 	type LucideIcon,
@@ -258,7 +258,7 @@ function CardHead({ title, onBack }: { title: string; onBack: () => void }) {
 	return (
 		<div className="flex h-11.5 items-center gap-0.5">
 			<WaterButton ref={ref} iconOnly variant="ghost" aria-label="返回" onClick={onBack}>
-				<ArrowLeft />
+				<ChevronLeft className="size-6" />
 			</WaterButton>
 			<b className="truncate font-semibold">{title}</b>
 		</div>

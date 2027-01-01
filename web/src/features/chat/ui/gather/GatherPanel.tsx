@@ -1,7 +1,7 @@
 import { ApiError } from "@shared/api/error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScrollArea, WaterButton, WaterInput, WaterSearch } from "@violet/ui";
-import { ArrowLeft, Bookmark, Globe, Hash, X } from "lucide-react";
+import { Bookmark, ChevronLeft, Globe, Hash, X } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -198,7 +198,7 @@ export function GatherPanel({
 						setError("");
 					}}
 				>
-					{remote || room ? <ArrowLeft /> : <X />}
+					{remote || room ? <ChevronLeft className="size-6" /> : <X />}
 				</WaterButton>
 				<h2
 					ref={headingRef}

@@ -1,5 +1,5 @@
 import { WaterButton } from "@violet/ui";
-import { ArrowLeft, Search, UserRound, UsersRound } from "lucide-react";
+import { ChevronLeft, Search, UserRound, UsersRound } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import { conversationLabel, isGroupKind } from "../lib/conversation";
@@ -57,7 +57,7 @@ export function ConversationHeader({
 				onClick={onBack}
 				variant="ghost"
 			>
-				<ArrowLeft className="size-5.5" />
+				<ChevronLeft className="size-6" />
 			</WaterButton>
 			<div className="relative flex min-w-32 flex-1 items-center gap-3">
 				<div className="shrink-0">
