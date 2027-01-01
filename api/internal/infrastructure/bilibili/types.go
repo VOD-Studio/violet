@@ -25,11 +25,11 @@ type Data struct {
 
 // Package B站表情包
 type Package struct {
-	ID    int        `json:"id"`
-	Text  string     `json:"text"`
-	URL   string     `json:"url"` // 表情包封面图
-	Emote []Emote    `json:"emote"`
-	Type  int        `json:"type"` // 13=收藏特殊包，1=普通表情包
+	ID    int         `json:"id"`
+	Text  string      `json:"text"`
+	URL   string      `json:"url"` // 表情包封面图
+	Emote []Emote     `json:"emote"`
+	Type  int         `json:"type"` // 13=收藏特殊包，1=普通表情包
 	Meta  PackageMeta `json:"meta"`
 }
 
@@ -42,10 +42,10 @@ type PackageMeta struct {
 
 // Emote B站单个表情
 type Emote struct {
-	Text   string `json:"text"`
-	URL    string `json:"url"`
-	GifURL string `json:"gif_url"`
-	Type   int    `json:"type"` // 表情门槛：1=普通 2=会员专属 3=购买所得 4=颜文字（区别于 Package.Type）
+	Text   string    `json:"text"`
+	URL    string    `json:"url"`
+	GifURL string    `json:"gif_url"`
+	Type   int       `json:"type"` // 表情门槛：1=普通 2=会员专属 3=购买所得 4=颜文字（区别于 Package.Type）
 	Meta   EmoteMeta `json:"meta"`
 }
 

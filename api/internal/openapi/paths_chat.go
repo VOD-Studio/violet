@@ -48,6 +48,7 @@ func registerChatPaths(t *openapi3.T) {
 	})
 	registerSchema(t, "ChatBotApprovalDTO", openapi3.Schemas{
 		"id":         reqStr("编号，决定时放进路径"),
+		"user_id":    optStr("由谁决定；省略时是提出要求的人"),
 		"title":      reqStr("要做什么"),
 		"detail":     optStr("会碰到什么、有什么影响"),
 		"command":    optStr("将要执行的命令"),
@@ -65,6 +66,11 @@ func registerChatPaths(t *openapi3.T) {
 		"compare": strArray("可以放在一起比的几项的名称，不能比时省略"),
 		"items":   refArray("推荐的东西", "ChatBotPickDTO"),
 	})
+	registerSchema(t, "ChatBotStepAttachmentDTO", openapi3.Schemas{
+		"message_id": reqStr("带有它的消息"),
+		"name":       optStr("文件名，图片省略"),
+		"pages":      optInt("文件一共几页，数不出来时省略"),
+	})
 	registerSchema(t, "ChatBotToolCallDTO", openapi3.Schemas{
 		"id":          optStr("调用方稳定标识，单条回复内唯一"),
 		"kind":        optStr("think 表示一段思考；工具调用时省略"),
@@ -78,6 +84,7 @@ func registerChatPaths(t *openapi3.T) {
 		"output":      optStr("命令输出的末尾"),
 		"omitted":     optInt("输出前面省略的行数"),
 		"files":       refArray("这一步改动的文件", "ChatBotFileChangeDTO"),
+		"attachments": refArray("这一步看的图片或文件", "ChatBotStepAttachmentDTO"),
 		"status":      strEnum("running、completed 或 failed；已存记录恒有值", "running", "completed", "failed"),
 		"arguments":   optStr("调用参数原文，仅早先的回复"),
 		"result":      optStr("工具返回内容原文，仅早先的回复"),
@@ -95,6 +102,8 @@ func registerChatPaths(t *openapi3.T) {
 		"stoppable":                 optBool("还在写，并且能让它停下"),
 		"stopped_by_user":           optBool("failed 时表示是有人让它停下的"),
 		"problem":                   optStr("没有写完的原因"),
+		"reason":                    optStr("原因的类别：model、quota、length、approval 或 timeout"),
+		"resets_at":                 optStr("额度恢复的时间，reason 为 quota 时可能有"),
 		"choices":                   refArray("反问时给出的现成答案，问题在正文里", "ChatBotChoiceDTO"),
 		"approval":                  &openapi3.SchemaRef{Ref: "#/components/schemas/ChatBotApprovalDTO"},
 		"picks":                     &openapi3.SchemaRef{Ref: "#/components/schemas/ChatBotPicksDTO"},
@@ -111,6 +120,7 @@ func registerChatPaths(t *openapi3.T) {
 		"silenced_until":  optStr("禁言截止时间（RFC3339）；未禁言或永久禁言时省略"),
 		"silenced_reason": optStr("禁言原因说明；未禁言或未填写时省略"),
 		"description":     optStr("机器人成员的一句话简介；会话列表不返回"),
+		"invited_by":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
 	})
 	registerSchema(t, "ChatBotCommand", openapi3.Schemas{
 		"name":             reqStr("命令名称，不含开头的斜杠"),
@@ -174,6 +184,7 @@ func registerChatPaths(t *openapi3.T) {
 		"id":                reqStr("消息 ID"),
 		"conversation_id":   reqStr("会话 ID"),
 		"sender":            &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
+		"bot_queued":        optBool("灵伴正在回答别的，答完就回这条"),
 		"bot_reply":         &openapi3.SchemaRef{Ref: "#/components/schemas/ChatBotReplyDTO"},
 		"type":              reqStr("text、image、video、voice、file、system、tweet_share 或 music_share"),
 		"content":           optStr("文本内容；图片、视频、文件、推文分享、歌曲分享的可选配文；语音内容的文字"),
@@ -202,6 +213,7 @@ func registerChatPaths(t *openapi3.T) {
 		"join_approval":        optBool("普通成员邀请的人要等房主或房管同意"),
 		"removed":              &openapi3.SchemaRef{Ref: "#/components/schemas/ChatRemovedDTO"},
 		"members":              &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMemberDTO"}}},
+		"active_replies":       refArray("灵伴还在写的回复，没有时省略", "ChatMessageDTO"),
 		"last_message":         &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageDTO"},
 		"unread_count":         optInt64("当前用户未读数"),
 		"is_pinned":            optBool("当前用户是否把会话置顶；置顶的排在列表前面"),
@@ -370,6 +382,7 @@ func registerChatPaths(t *openapi3.T) {
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/collect", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "收藏消息", Description: "放进只有自己的收藏会话，第一次收藏时建立。", Security: secure, Parameters: messageParams(), Responses: responses(201, dataResponse("ChatMessageDTO", "收藏里的消息", 201))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/picks/{index}/collect", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "收下一样推荐", Description: "把名称、补充和网址作为一条消息放进自己的收藏，重复收下只留一条。", Security: secure, Parameters: append(messageParams(), pathStrParam("index", "第几样，从 0 开始")), Responses: responses(204, noContentResponse("已收下"))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/stop", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "让灵伴停下", Description: "叫它的人、房主、房管能停；频道需 chat:manage。已经写完时不报错。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已停下"))})
+	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/answer-next", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "让灵伴先回这条", Description: "只有发这条消息的人可以，正在写的那条会停下。不再排队，或它正在回应别人时返回 409。", Security: secure, Parameters: messageParams(), Responses: responses(204, noContentResponse("已转达"))})
 	post(t, "/chat/conversations/{conversationId}/messages/{messageId}/approvals/{approvalId}", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "决定灵伴等人同意的事", Description: "只有提出要求的人可以。已经有决定或过期时返回 409。", Security: secure, Parameters: append(messageParams(), pathStrParam("approvalId", "编号")), RequestBody: jsonBody("ChatBotDecisionRequest", true, "决定"), Responses: responses(204, noContentResponse("已转达"))})
 	qualityParams := func() openapi3.Parameters {
 		return append(messageParams(), pathStrParam("quality", "original、1080p、720p 或 480p"))

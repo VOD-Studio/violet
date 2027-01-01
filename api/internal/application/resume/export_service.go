@@ -28,13 +28,13 @@ const (
 
 // PDFDownloadResult 导出 PDF 成功后的二进制与元信息载体。
 type PDFDownloadResult struct {
-	Data       []byte
-	Filename   string
-	PageCount  int
-	CacheHit   bool
-	CacheKey   string
-	IsDraft    bool
-	ResumeID   string
+	Data      []byte
+	Filename  string
+	PageCount int
+	CacheHit  bool
+	CacheKey  string
+	IsDraft   bool
+	ResumeID  string
 }
 
 // RenderRateLimiter 针对缓存未命中的实时 PDF 渲染执行限流（缓存命中不扣减额度）。

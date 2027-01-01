@@ -218,6 +218,5 @@ func TestMaskEmail(t *testing.T) {
 }
 
 // mockAnyCtx/mockAnything 收敛 testify matcher 构造。
-func mockAnyCtx() any { return mock.Anything }
+func mockAnyCtx() any   { return mock.Anything }
 func mockAnything() any { return mock.Anything }
-

@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
-	domainemoji "violet-api/internal/domain/emoji"
 	"violet-api/internal/application/mocks"
+	domainemoji "violet-api/internal/domain/emoji"
 )
 
 // TestUpdateEmoji_MetaSemantics 覆盖 UpdateEmoji 对 meta 的两种语义：

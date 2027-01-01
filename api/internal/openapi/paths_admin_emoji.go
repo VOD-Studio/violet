@@ -302,8 +302,8 @@ func registerAdminEmojiPaths(t *openapi3.T) {
 	})
 
 	post(t, "/admin/emojis/bilibili/refetch", &openapi3.Operation{
-		Tags:        []string{"表情管理"},
-		Summary:     "触发 B站表情重抓",
+		Tags:    []string{"表情管理"},
+		Summary: "触发 B站表情重抓",
 		Description: "需 emoji:refetch 权限。异步执行；已在运行时 409。响应 202，" +
 			"data 为 RefetchStatus 形态（进度经 /refetch/status 轮询）。",
 		Security:    securityAdmin(),

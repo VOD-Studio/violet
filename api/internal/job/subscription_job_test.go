@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appsub "violet-api/internal/application/subscription"
-	domainsubscription "violet-api/internal/domain/subscription"
 	"violet-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
 )
 
 // --- fakes ---
@@ -93,13 +93,12 @@ func mustDueSub(t *testing.T) *domainsubscription.Subscription {
 	)
 }
 
-
 // --- fetchAndUpdate（仅记日志，状态更新已在 FetchNow 内完成）---
 
 func TestFetchAndUpdate_SuccessLogsNoError(t *testing.T) {
 	sub := mustDueSub(t)
 	j := &SubscriptionJob{
-		svc: &fakeFetcher{}, // 默认返回成功 report
+		svc:  &fakeFetcher{}, // 默认返回成功 report
 		repo: &fakeSubRepo{},
 		now:  time.Now,
 	}
@@ -113,9 +112,9 @@ func TestFetchAndUpdate_FailureLogsError(t *testing.T) {
 	j := &SubscriptionJob{
 		svc: &fakeFetcher{reports: map[string]appsub.FetchReport{
 			sub.ID().String(): {
-				SubscriptionID: sub.ID().String(),
+				SubscriptionID:    sub.ID().String(),
 				SubscriptionError: "404",
-				FeedErr: &appsub.FeedError{Kind: appsub.FeedErrPermanent, StatusCode: 404},
+				FeedErr:           &appsub.FeedError{Kind: appsub.FeedErrPermanent, StatusCode: 404},
 			},
 		}},
 		repo: &fakeSubRepo{},

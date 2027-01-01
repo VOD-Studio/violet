@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 	"violet-api/config"
 	authcmd "violet-api/internal/application/auth/command"
 	authquery "violet-api/internal/application/auth/query"
@@ -14,12 +16,10 @@ import (
 	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
 	authhttp "violet-api/internal/interfaces/http/handler/auth"
 	invitehttp "violet-api/internal/interfaces/http/handler/invite"
-	"github.com/redis/go-redis/v9"
-	"gorm.io/gorm"
 )
 
 type AuthContainer struct {
-	AuthHandler      *authhttp.Handler
+	AuthHandler *authhttp.Handler
 	// InviteHandler 注册邀请链接的后台管理与注册页预检。
 	InviteHandler    *invitehttp.Handler
 	ensureSuperAdmin *authcmd.EnsureSuperAdminHandler

@@ -65,6 +65,8 @@ const reply = (route: Route, data: unknown, paged = false) =>
 /** 会话里另外要有的消息，以及它们引用的站内文件。 */
 export interface ChatHarnessOptions {
 	newer?: readonly Record<string, unknown>[];
+	/** 除了自己和对方，`c1` 里还有谁。 */
+	guests?: readonly Record<string, unknown>[];
 	/** `c1` 有多少条未读。 */
 	unread?: number;
 	/** 列表里除 `c1` 之外的会话，字段不全时沿用 `c1` 的。 */
@@ -74,7 +76,7 @@ export interface ChatHarnessOptions {
 }
 
 /** 会话里的对方，供 `newer` 里的消息作为发送者。 */
-export { peer as chatPeer };
+export { peer as chatPeer, self as chatSelf };
 
 /**
  * 装载隔离的聊天会话，页面交互仍使用真实组件。
@@ -83,7 +85,7 @@ export { peer as chatPeer };
  */
 export async function prepareChat(
 	page: Page,
-	{ newer = [], unread = 0, others = [], files = {} }: ChatHarnessOptions = {},
+	{ newer = [], guests = [], unread = 0, others = [], files = {} }: ChatHarnessOptions = {},
 ) {
 	await page
 		.context()
@@ -149,7 +151,7 @@ export async function prepareChat(
 					read_at: "2026-11-16T08:00:40Z",
 				},
 			]);
-		if (path.endsWith("/members")) return reply(route, members);
+		if (path.endsWith("/members")) return reply(route, [...members, ...guests]);
 		if (path.endsWith("/messages"))
 			return reply(
 				route,

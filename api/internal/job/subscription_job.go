@@ -26,10 +26,9 @@ type SubscriptionFetcher interface {
 	FetchNow(ctx context.Context, subscriptionID string, isSystem bool) appsub.FetchReport
 }
 
-
 // SubscriptionJob 订阅定时抓取调度器。
 type SubscriptionJob struct {
-	svc    SubscriptionFetcher                      // FetchNow 抓取编排
+	svc    SubscriptionFetcher                       // FetchNow 抓取编排
 	repo   domainsubscription.SubscriptionRepository // FindDue 查到期订阅
 	now    func() time.Time
 	worker int           // worker pool 大小（默认 5）

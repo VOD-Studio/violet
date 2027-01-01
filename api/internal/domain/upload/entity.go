@@ -208,28 +208,28 @@ func (f *File) ReplaceStoredFile(path, url string, size int64, mimeType, fileHas
 }
 
 // 访问器
-func (f *File) ID() shared.ID         { return f.id }
-func (f *File) OwnerID() shared.ID    { return f.ownerID }
-func (f *File) Purpose() string       { return f.purpose }
-func (f *File) OriginalName() string  { return f.originalName }
-func (f *File) Path() string          { return f.path }
-func (f *File) URL() string           { return f.url }
-func (f *File) Size() int64           { return f.size }
-func (f *File) MimeType() string      { return f.mimeType }
-func (f *File) FileHash() string      { return f.fileHash }
-func (f *File) Width() *int           { return f.width }
-func (f *File) Height() *int          { return f.height }
-func (f *File) Thumbnail() string     { return f.thumbnail }
-func (f *File) Status() string        { return f.status }
-func (f *File) RefCount() int         { return f.refCount }
-func (f *File) AltText() string       { return f.altText }
-func (f *File) Category() string      { return f.category }
-func (f *File) DeletedAt() *time.Time           { return f.deletedAt }
-func (f *File) LastDereferencedAt() *time.Time  { return f.lastDereferencedAt }
-func (f *File) LastDereferencedReason() string  { return f.lastDereferencedReason }
-func (f *File) RefVerifiedAt() *time.Time       { return f.refVerifiedAt }
-func (f *File) CreatedAt() time.Time            { return f.timestamps.CreatedAt }
-func (f *File) UpdatedAt() time.Time  { return f.timestamps.UpdatedAt }
+func (f *File) ID() shared.ID                  { return f.id }
+func (f *File) OwnerID() shared.ID             { return f.ownerID }
+func (f *File) Purpose() string                { return f.purpose }
+func (f *File) OriginalName() string           { return f.originalName }
+func (f *File) Path() string                   { return f.path }
+func (f *File) URL() string                    { return f.url }
+func (f *File) Size() int64                    { return f.size }
+func (f *File) MimeType() string               { return f.mimeType }
+func (f *File) FileHash() string               { return f.fileHash }
+func (f *File) Width() *int                    { return f.width }
+func (f *File) Height() *int                   { return f.height }
+func (f *File) Thumbnail() string              { return f.thumbnail }
+func (f *File) Status() string                 { return f.status }
+func (f *File) RefCount() int                  { return f.refCount }
+func (f *File) AltText() string                { return f.altText }
+func (f *File) Category() string               { return f.category }
+func (f *File) DeletedAt() *time.Time          { return f.deletedAt }
+func (f *File) LastDereferencedAt() *time.Time { return f.lastDereferencedAt }
+func (f *File) LastDereferencedReason() string { return f.lastDereferencedReason }
+func (f *File) RefVerifiedAt() *time.Time      { return f.refVerifiedAt }
+func (f *File) CreatedAt() time.Time           { return f.timestamps.CreatedAt }
+func (f *File) UpdatedAt() time.Time           { return f.timestamps.UpdatedAt }
 
 // ============================================================
 // UploadSession 上传会话聚合根（分片上传）

@@ -15,6 +15,7 @@ import (
 type fakeReplyControl struct {
 	stopped []string
 	decided []BotDecision
+	next    []domainshared.ID
 	err     error
 }
 
@@ -25,6 +26,11 @@ func (c *fakeReplyControl) StopReply(_ context.Context, _ domainshared.ID, refer
 
 func (c *fakeReplyControl) DecideApproval(_ context.Context, _, _ domainshared.ID, _ string, decision BotDecision) error {
 	c.decided = append(c.decided, decision)
+	return c.err
+}
+
+func (c *fakeReplyControl) AnswerNext(_ context.Context, _, messageID domainshared.ID) error {
+	c.next = append(c.next, messageID)
 	return c.err
 }
 
@@ -88,6 +94,12 @@ func TestDecideBotApproval(t *testing.T) {
 	assert.True(t, domainshared.IsDomainError(decide(f.asker, "a1", "maybe"), domainshared.CodeBadRequest))
 	require.NoError(t, decide(f.asker, "a1", BotDecisionAlways))
 	assert.Equal(t, []BotDecision{BotDecisionAlways}, f.control.decided)
+
+	// 写明由谁决定时，以它为准。
+	f.repo.saved.BotReply().Details().Approval.UserID = f.bystander.String()
+	assert.True(t, domainshared.IsDomainError(decide(f.asker, "a1", BotDecisionOnce), domainshared.CodeForbidden))
+	require.NoError(t, decide(f.bystander, "a1", BotDecisionOnce))
+	f.repo.saved.BotReply().Details().Approval.UserID = f.asker.String()
 
 	late := f.svc.now().Add(2 * time.Minute)
 	f.svc.now = func() time.Time { return late }

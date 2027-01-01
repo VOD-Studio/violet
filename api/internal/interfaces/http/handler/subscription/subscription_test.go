@@ -27,11 +27,11 @@ import (
 // 仅覆盖 List 用到的 FindPage；其余方法靠内嵌接口保持编译通过（测试不触碰）。
 type stubSubRepo struct {
 	domainsubscription.SubscriptionRepository
-	subs            []*domainsubscription.Subscription
-	total           int64
-	findPageFilter  domainsubscription.ListFilter
-	findPageQuery   domainshared.PageQuery
-	findPageCalled  bool
+	subs           []*domainsubscription.Subscription
+	total          int64
+	findPageFilter domainsubscription.ListFilter
+	findPageQuery  domainshared.PageQuery
+	findPageCalled bool
 }
 
 func (s *stubSubRepo) FindPage(_ context.Context, filter domainsubscription.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[*domainsubscription.Subscription], error) {
@@ -230,7 +230,6 @@ func TestUpdate_EmptyBody_Returns400(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, rr.Code, "空 body 应 400")
 }
-
 
 // =====================================================================
 // Fetch —— 立即拉取，返回抓取报告

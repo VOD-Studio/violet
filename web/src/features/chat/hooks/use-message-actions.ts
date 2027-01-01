@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { ChatMessage } from "../model/types";
+import type { ChatMember, ChatMessage } from "../model/types";
 
 /** 消息菜单里要整个会话配合的动作，省略的不显示。 */
 export interface MessageActions {
@@ -19,6 +19,9 @@ export interface MessageActions {
 	openWork: (message: ChatMessage, at?: BotWorkPlace) => void;
 	/** 占满对话，接着读一条很长的回复。 */
 	openReader: (message: ChatMessage) => void;
+	/** 本地已加载的一条消息。 */
+	findMessage: (id: string) => ChatMessage | undefined;
+	memberOf: (userID: string) => ChatMember | undefined;
 	/** 菜单开着时让这条消息留在原处，返回的函数解除。 */
 	hold: (article: HTMLElement) => () => void;
 	/** `hold` 期间用：展开的 `panel` 露不全时整列往上让，但 `line` 不会让出屏幕。 */

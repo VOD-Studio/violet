@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	domainshared "violet-api/internal/domain/shared"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 const (

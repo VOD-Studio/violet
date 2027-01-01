@@ -386,7 +386,7 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历工作区"}, Summary: "获取本人简历详情",
 		Description: "返回工作稿、发布态与脱敏配置。仅限本人且需 resume:self 权限。",
 		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID")},
-		Responses:   responses(200, dataResponse("ResumeDetailDTO", "简历详情", 200), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
+		Responses: responses(200, dataResponse("ResumeDetailDTO", "简历详情", 200), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
 	})
 	put(t, "/me/resumes/{id}", &openapi3.Operation{
 		Tags: []string{"简历工作区"}, Summary: "保存本人简历工作稿",
@@ -399,7 +399,7 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历工作区"}, Summary: "软删除本人简历",
 		Description: "删除非公开主简历，需传递 expected_version（query 或 body）。公开主简历需先取消公开。",
 		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), queryStrParam("expected_version", "乐观锁版本号（可选，亦可在 body 传递）"), csrfHeaderParam()},
-		Responses:   responses(204, noContentResponse("已删除"), 400, errorResponse("缺少版本号"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在"), 409, errorResponse("版本冲突或当前为公开主简历")),
+		Responses: responses(204, noContentResponse("已删除"), 400, errorResponse("缺少版本号"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在"), 409, errorResponse("版本冲突或当前为公开主简历")),
 	})
 	post(t, "/me/resumes/{id}/clone", &openapi3.Operation{
 		Tags: []string{"简历工作区"}, Summary: "复制本人简历为新草稿",
@@ -426,7 +426,7 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历工作区"}, Summary: "获取历史发布快照列表",
 		Description: "按版本号倒序返回最近 20 次发布快照。需 resume:self 权限。",
 		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID")},
-		Responses:   responses(200, dataArrayResponse("ResumeRevisionDTO", "历史快照列表", 200, false), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
+		Responses: responses(200, dataArrayResponse("ResumeRevisionDTO", "历史快照列表", 200, false), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
 	})
 	post(t, "/me/resumes/{id}/revisions/{revId}/restore", &openapi3.Operation{
 		Tags: []string{"简历工作区"}, Summary: "将历史快照恢复到工作稿",
@@ -439,7 +439,7 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历工作区"}, Summary: "导出 Schema v1 JSON 备份",
 		Description: "导出工作稿（默认）或已发布版本（target=published）的结构化 JSON。需 resume:self 权限。",
 		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), queryStrParam("target", "导出目标：draft（默认）或 published")},
-		Responses:   responses(200, dataResponse("ResumeExportJSONDTO", "导出 JSON", 200), 400, errorResponse("尚未发布"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
+		Responses: responses(200, dataResponse("ResumeExportJSONDTO", "导出 JSON", 200), 400, errorResponse("尚未发布"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
 	})
 
 	pdfBinaryResp := &openapi3.ResponseRef{Value: &openapi3.Response{
@@ -466,7 +466,7 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历工作区"}, Summary: "导出本人简历 PDF",
 		Description: "导出本人工作稿（target=draft）或发布版（target=published）的矢量 PDF。需 resume:self 权限。",
 		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), queryStrParam("target", "导出目标：draft 或 published（省略时优先 published）")},
-		Responses:   responses(200, pdfBinaryResp, 400, errorResponse("尚未发布或超过页数上限"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在"), 429, errorResponse("导出过于频繁"), 503, errorResponse("PDF 渲染服务未配置或繁忙")),
+		Responses: responses(200, pdfBinaryResp, 400, errorResponse("尚未发布或超过页数上限"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在"), 429, errorResponse("导出过于频繁"), 503, errorResponse("PDF 渲染服务未配置或繁忙")),
 	})
 
 	registerSchema(t, "ResumeShareLinkDTO", openapi3.Schemas{
@@ -528,7 +528,7 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历工作区"}, Summary: "获取简历的私密分享短链列表",
 		Description: "列出当前简历的全部私密短链配置与访问统计。需 resume:self 权限。",
 		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID")},
-		Responses:   responses(200, dataArrayResponse("ResumeShareLinkDTO", "分享短链列表", 200, false), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
+		Responses: responses(200, dataArrayResponse("ResumeShareLinkDTO", "分享短链列表", 200, false), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
 	})
 	post(t, "/me/resumes/{id}/shares", &openapi3.Operation{
 		Tags: []string{"简历工作区"}, Summary: "创建私密分享短链",
@@ -548,7 +548,7 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历工作区"}, Summary: "吊销私密分享短链",
 		Description: "立即使指定分享短链失效。需 resume:self 权限。",
 		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), pathStrParam("shareId", "短链 UUID"), csrfHeaderParam()},
-		Responses:   responses(204, noContentResponse("已吊销"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("分享短链不存在")),
+		Responses: responses(204, noContentResponse("已吊销"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("分享短链不存在")),
 	})
 	get(t, "/resumes/shared/{token}", &openapi3.Operation{
 		Tags: []string{"简历"}, Summary: "访问私密分享短链简历",
@@ -602,13 +602,13 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历治理"}, Summary: "平滑重启服务端 PDF 渲染服务",
 		Description: "请求独立内网 resume-renderer 排空在途任务并滚动重启常驻 Chromium 实例。需 resume:manage 权限。",
 		Security:    adminSec, Parameters: openapi3.Parameters{csrfHeaderParam()},
-		Responses:   responses(204, noContentResponse("已发起平滑重启"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:manage 权限"), 503, errorResponse("PDF 渲染服务未配置或不可用")),
+		Responses: responses(204, noContentResponse("已发起平滑重启"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:manage 权限"), 503, errorResponse("PDF 渲染服务未配置或不可用")),
 	})
 	get(t, "/admin/resumes/members/{userId}", &openapi3.Operation{
 		Tags: []string{"简历治理"}, Summary: "查询成员简历与私密短链治理详情",
 		Description: "只返回指定成员名下简历标题、发布状态与私密短链只读统计，绝不返回工作稿或发布正文。需 resume:view 权限。",
 		Security:    adminSec, Parameters: openapi3.Parameters{pathStrParam("userId", "成员 UUID")},
-		Responses:   responses(200, dataResponse("ResumeAdminMemberDetailDTO", "成员简历治理详情", 200), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:view 权限"), 404, errorResponse("用户不存在")),
+		Responses: responses(200, dataResponse("ResumeAdminMemberDetailDTO", "成员简历治理详情", 200), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:view 权限"), 404, errorResponse("用户不存在")),
 	})
 	get(t, "/admin/resumes/settings", &openapi3.Operation{
 		Tags: []string{"简历治理"}, Summary: "获取站点简历治理配置",
@@ -627,7 +627,7 @@ func registerResumePaths(t *openapi3.T) {
 		Tags: []string{"简历治理"}, Summary: "分页列出全站公开主简历",
 		Description: "供管理员巡检全站已公开主简历。需 resume:view 权限。",
 		Security:    adminSec, Parameters: openapi3.Parameters{pageParam(), limitParam(100), queryStrParam("q", "按简历标题或作者用户名/昵称搜索")},
-		Responses:   responses(200, dataArrayResponse("ResumeAdminPublicDTO", "公开简历列表", 200, true), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:view 权限")),
+		Responses: responses(200, dataArrayResponse("ResumeAdminPublicDTO", "公开简历列表", 200, true), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:view 权限")),
 	})
 	post(t, "/admin/resumes/{id}/unpublish", &openapi3.Operation{
 		Tags: []string{"简历治理"}, Summary: "紧急下架违规公开简历",

@@ -23,14 +23,21 @@ import { tierSizeClass } from "@shared/ui/emoji-text";
 import { Link } from "@tanstack/react-router";
 import { CodeBlock, InlineCode } from "@violet/ui";
 import { cn } from "cn";
+import type { ElementContent } from "hast";
 import {
 	type ComponentProps,
+	createContext,
 	lazy,
 	memo,
 	type ReactElement,
 	type ReactNode,
 	Suspense,
+	useContext,
+	useEffect,
+	useLayoutEffect,
 	useMemo,
+	useRef,
+	useState,
 } from "react";
 import ReactMarkdown, { type Components, type ExtraProps, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
@@ -209,7 +216,91 @@ function ChatCode({ className, children }: ComponentProps<"code">) {
 	const language = match?.[1] ?? "";
 	const isFenced = !!match || code.includes("\n");
 	if (!isFenced) return <InlineCode>{children}</InlineCode>;
-	return <CodeBlock code={code} language={language} className="my-1.5" />;
+	return <ChatCodeBlock code={code} language={language} />;
+}
+
+/** 正在写的正文，写完以后为空；用来认出还没写完的代码块。 */
+const WritingContext = createContext("");
+
+/** 代码超过这么多行时先收起来。 */
+const CODE_LINES = 15;
+
+/** 代码块：长的先收起；还在写的时候停在最后一行，写完再给按钮。 */
+function ChatCodeBlock({ code, language }: { code: string; language: string }) {
+	const unfinished = useContext(WritingContext).trimEnd().endsWith(code.trimEnd());
+	const ref = useRef<HTMLDivElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 每多一段代码都要再滚到底
+	useLayoutEffect(() => {
+		const body = ref.current?.querySelector("[data-folded]");
+		if (body) body.scrollTop = unfinished ? body.scrollHeight : 0;
+	}, [unfinished, code]);
+	return (
+		<div
+			ref={ref}
+			className={cn(
+				"my-1.5 [&_[data-folded]]:max-h-63!",
+				unfinished && "[&_.v-code-block__more]:hidden [&_[data-folded]]:after:hidden",
+			)}
+		>
+			<CodeBlock code={code} language={language} collapseLines={CODE_LINES} />
+		</div>
+	);
+}
+
+/** 列数超过这么多时横着滑，不再挤窄每一列。 */
+const TABLE_COLUMNS = 4;
+
+/** 表格：列多时横着滑，第一列留在原处，右边淡出说明后面还有。 */
+function BotTable({ children, node }: ComponentProps<"table"> & ExtraProps) {
+	const ref = useRef<HTMLElement>(null);
+	const [more, setMore] = useState(false);
+	const wide = countColumns(node) > TABLE_COLUMNS;
+	useEffect(() => {
+		const scroller = ref.current;
+		const table = scroller?.firstElementChild;
+		if (!scroller || !table) return;
+		const check = () =>
+			setMore(scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft > 2);
+		const observer = new ResizeObserver(check);
+		observer.observe(scroller);
+		observer.observe(table);
+		scroller.addEventListener("scroll", check, { passive: true });
+		return () => {
+			observer.disconnect();
+			scroller.removeEventListener("scroll", check);
+		};
+	}, []);
+	return (
+		<section
+			ref={ref}
+			aria-label="表格"
+			tabIndex={wide ? 0 : undefined}
+			className={cn(
+				"my-2 max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-ring",
+				more && "mask-r-from-[calc(100%-2.875rem)]",
+			)}
+		>
+			<table
+				className={cn(
+					"w-full border-collapse text-left text-sm",
+					wide &&
+						"whitespace-nowrap [&_:is(td,th):first-child]:sticky [&_:is(td,th):first-child]:left-0 [&_:is(td,th):first-child]:bg-(--lake-bubble)",
+				)}
+			>
+				{children}
+			</table>
+		</section>
+	);
+}
+
+function countColumns(table: ExtraProps["node"]): number {
+	const count = (node: ElementContent): number =>
+		node.type !== "element"
+			? 0
+			: node.tagName === "th"
+				? 1
+				: node.children.reduce((sum, child) => sum + count(child), 0);
+	return table ? count(table) : 0;
 }
 
 const chatMarkdownComponents: Components = {
@@ -256,15 +347,17 @@ const botMarkdownComponents: Components = {
 	h1: ({ children }) => <h3 className="my-2 text-base font-semibold">{children}</h3>,
 	h2: ({ children }) => <h4 className="my-2 text-sm font-semibold">{children}</h4>,
 	h3: ({ children }) => <h5 className="my-2 text-sm font-semibold">{children}</h5>,
-	table: ({ children }) => (
-		<div className="my-2 max-w-full overflow-x-auto">
-			<table className="w-full border-collapse text-left text-sm">{children}</table>
-		</div>
-	),
+	table: BotTable,
 	th: ({ children }) => (
-		<th className="border border-border bg-muted px-2 py-1 font-medium">{children}</th>
+		<th className="border-b border-border py-1.5 pr-4 font-medium text-muted-foreground">
+			{children}
+		</th>
 	),
-	td: ({ children }) => <td className="border border-border px-2 py-1">{children}</td>,
+	td: ({ children }) => (
+		<td className="border-b border-border py-1.5 pr-4 tabular-nums in-[tr:last-child]:border-b-0">
+			{children}
+		</td>
+	),
 	input: ({ checked }) => (
 		<input aria-label="任务状态" type="checkbox" checked={checked} disabled readOnly />
 	),
@@ -410,13 +503,15 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 	return (
 		<div className={cn("min-w-0", className)}>
 			{hasTextBody && (
-				<ReactMarkdown
-					remarkPlugins={variant === "bot" ? BOT_REMARK_PLUGINS : REMARK_PLUGINS}
-					rehypePlugins={rehypePlugins}
-					components={components}
-				>
-					{variant === "bot" ? normalizeChatMath(displayContent) : displayContent}
-				</ReactMarkdown>
+				<WritingContext value={caret ? displayContent : ""}>
+					<ReactMarkdown
+						remarkPlugins={variant === "bot" ? BOT_REMARK_PLUGINS : REMARK_PLUGINS}
+						rehypePlugins={rehypePlugins}
+						components={components}
+					>
+						{variant === "bot" ? normalizeChatMath(displayContent) : displayContent}
+					</ReactMarkdown>
+				</WritingContext>
 			)}
 			{!separateLinkCards && <ChatLinkCards links={links} inBubble={!linkOnly} />}
 		</div>

@@ -80,6 +80,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"chat_actions":  true,
 		"chat_process":  true,
 		"chat_controls": true,
+		"chat_queue":    true,
 		"emojis":        site.Emojis,
 		"songs":         site.Songs,
 		"grants":        site.Grants,
@@ -207,6 +208,10 @@ func (c *Client) ChatCommands(ctx context.Context, in app.CommandsRequest) ([]ap
 
 func (c *Client) StopChat(ctx context.Context, roomID, chatID string) error {
 	return goneError(c.do(ctx, http.MethodPost, "/v1/site/chat/stop", map[string]string{"room_id": roomID, "id": chatID}, nil))
+}
+
+func (c *Client) NextChat(ctx context.Context, roomID, messageID string) error {
+	return goneError(c.do(ctx, http.MethodPost, "/v1/site/chat/next", map[string]string{"room_id": roomID, "message_id": messageID}, nil))
 }
 
 func (c *Client) DecideChat(ctx context.Context, approvalID string, in app.ChatDecision) error {

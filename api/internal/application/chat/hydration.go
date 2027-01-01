@@ -48,6 +48,7 @@ type messageHydrationCache struct {
 	federatedMedia map[uuid.UUID][]v1.MediaItem
 	hasFedBatch    bool
 	videos         map[domainshared.ID][]domainchat.VideoRendition
+	queued         map[domainshared.ID]bool
 }
 
 func (s *Service) preloadMessageBatch(
@@ -131,6 +132,9 @@ func (s *Service) preloadMessageBatch(
 
 	var err error
 	if cache.videos, err = s.loadVideoRenditions(ctx, messages); err != nil {
+		return nil, err
+	}
+	if cache.queued, err = s.loadBotQueue(ctx, messages); err != nil {
 		return nil, err
 	}
 	for _, renditions := range cache.videos {
@@ -428,6 +432,7 @@ func (s *Service) hydrateMessageDTO(
 		dto.Reactions = []MessageReactionDTO{}
 		return dto, nil
 	}
+	dto.BotQueued = cache.queued[message.ID()]
 	if reply := message.BotReply(); reply != nil {
 		details := reply.Details()
 		botReply := &BotReplyDTO{
@@ -435,7 +440,7 @@ func (s *Service) hydrateMessageDTO(
 			ToolCalls: botToolCallDTOs(reply.ToolCalls()),
 			Model:     details.Model, Tokens: details.Tokens, DurationMS: details.DurationMS,
 			Stoppable:     !reply.Settled() && details.Reference != "" && s.botReplyControl != nil,
-			StoppedByUser: details.StoppedByUser, Problem: details.Problem,
+			StoppedByUser: details.StoppedByUser, Problem: details.Problem, Reason: details.Reason, ResetsAt: details.ResetsAt,
 			Choices: details.Choices, Approval: details.Approval, Picks: details.Picks,
 		}
 		if s.botRepo != nil {
@@ -662,6 +667,14 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 		}
 	}
 
+	active, err := s.activeBotReplies(ctx, conversations, membersByConv, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, replies := range active {
+		latestMessages = append(latestMessages, replies...)
+	}
+
 	cache, err := s.preloadMessageBatch(ctx, latestMessages, userID, nil, extraUserIDs)
 	if err != nil {
 		return nil, err
@@ -710,6 +723,13 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 				return nil, err
 			}
 			dto.LastMessage = &lastDTO
+		}
+		for _, reply := range active[convKey] {
+			replyDTO, err := s.hydrateMessageDTO(ctx, cache, reply, nil, userID)
+			if err != nil {
+				return nil, err
+			}
+			dto.ActiveReplies = append(dto.ActiveReplies, replyDTO)
 		}
 		members := membersByConv[convKey]
 		memberDTOs := make([]MemberDTO, 0, len(members))

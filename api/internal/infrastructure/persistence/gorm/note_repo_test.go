@@ -284,4 +284,3 @@ func TestNoteRepositorySidebarNotebooksAndSearch(t *testing.T) {
 	assert.Less(t, len(projected[2].ContentHTML), 1000)
 	assert.Contains(t, projected[2].ContentHTML, "很长的笔记正文内容")
 }
-

@@ -1,35 +1,31 @@
-/** MCP/agent 发表标识；署名是模型自述，不表示经过身份验证。 */
-import { iconProps } from "@violet/ui";
-import { cn } from "cn";
-import { Sparkles } from "lucide-react";
-import { getCommentAuthorPresentation } from "../lib/ai-personas";
-import "./ai-personas.css";
-
 export interface AIBadgeProps {
-	/** 是否显示（通常为 is_ai === true） */
+	/** 是否显示，一般取 `is_ai`。 */
 	show: boolean;
-	name?: string;
 }
 
-export function AIBadge({ show, name }: AIBadgeProps) {
+/** 跟在名字后面，写明这是 AI 写的；名字是它自己报的，没有验证过。 */
+export function AIBadge({ show }: AIBadgeProps) {
 	if (!show) return null;
-	const personaId =
-		name === undefined
-			? undefined
-			: getCommentAuthorPresentation({ author_name: name, is_ai: true }).personaId;
 	return (
 		<span
-			data-ai-persona={personaId}
-			className={cn(
-				"inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs",
-				personaId ? "bg-(--ai-accent)/10 text-(--ai-accent)" : "bg-primary/10 text-primary",
-			)}
-			title="由 AI 通过 MCP 发表，署名由模型自行提供"
+			className="relative inline-block shrink-0 text-[13px]/5 font-semibold whitespace-nowrap text-primary"
+			title="由 AI 发表，名字是它自己报的"
 		>
-			<Sparkles {...iconProps(12)} />
-			AI
+			AI 写的
+			<svg
+				aria-hidden="true"
+				viewBox="0 0 120 6"
+				preserveAspectRatio="none"
+				className="absolute -bottom-1 left-0 h-1.5 w-full"
+			>
+				<path
+					d="M0 3Q5 .6 10 3T20 3 30 3 40 3 50 3 60 3 70 3 80 3 90 3 100 3 110 3 120 3"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="1.6"
+					vectorEffect="non-scaling-stroke"
+				/>
+			</svg>
 		</span>
 	);
 }
-
-export default AIBadge;

@@ -75,14 +75,14 @@ func ReconstructPostVersion(id, postID shared.ID, title, contentMD, contentHTML,
 }
 
 // 访问器
-func (v *PostVersion) ID() shared.ID           { return v.id }
-func (v *PostVersion) PostID() shared.ID       { return v.postID }
-func (v *PostVersion) Title() string           { return v.title }
-func (v *PostVersion) ContentMD() string       { return v.contentMD }
-func (v *PostVersion) ContentHTML() string     { return v.contentHTML }
-func (v *PostVersion) Excerpt() string         { return v.excerpt }
-func (v *PostVersion) CoverImage() string      { return v.coverImage }
-func (v *PostVersion) Tags() []string          { return v.tags }
-func (v *PostVersion) EditorID() shared.ID     { return v.editorID }
-func (v *PostVersion) Summary() string         { return v.summary }
-func (v *PostVersion) CreatedAt() time.Time    { return v.createdAt }
+func (v *PostVersion) ID() shared.ID        { return v.id }
+func (v *PostVersion) PostID() shared.ID    { return v.postID }
+func (v *PostVersion) Title() string        { return v.title }
+func (v *PostVersion) ContentMD() string    { return v.contentMD }
+func (v *PostVersion) ContentHTML() string  { return v.contentHTML }
+func (v *PostVersion) Excerpt() string      { return v.excerpt }
+func (v *PostVersion) CoverImage() string   { return v.coverImage }
+func (v *PostVersion) Tags() []string       { return v.tags }
+func (v *PostVersion) EditorID() shared.ID  { return v.editorID }
+func (v *PostVersion) Summary() string      { return v.summary }
+func (v *PostVersion) CreatedAt() time.Time { return v.createdAt }

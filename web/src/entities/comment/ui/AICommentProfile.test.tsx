@@ -70,7 +70,7 @@ describe("AICommentProfile", () => {
 				<AICommentProfile name={name}>
 					<CommentAuthorAvatar name={name} isAI avatarUrl="/uploads/pat-owner.webp" />
 				</AICommentProfile>
-				<AIBadge show name={name} />
+				<AIBadge show />
 			</>,
 		);
 		const trigger = screen.getByRole("button");
@@ -88,7 +88,7 @@ describe("AICommentProfile", () => {
 		expect(card.id).toBe(trigger.getAttribute("aria-controls"));
 	});
 
-	it("真人同名仍使用真人头像，无署名的通用 AI 徽章不归为未知模型", () => {
+	it("真人同名仍使用真人头像，AI 写的另有标明", () => {
 		render(
 			<>
 				<CommentAuthorAvatar name="GPT" isAI={false} avatarUrl="/uploads/human.gif" />
@@ -98,7 +98,7 @@ describe("AICommentProfile", () => {
 		const avatar = screen.getByRole("img", { name: "GPT" });
 		expect(avatar.getAttribute("src")).toBe("/uploads/human.gif");
 		expect(avatar.parentElement?.dataset.aiPersona).toBeUndefined();
-		expect(screen.getByText("AI").dataset.aiPersona).toBeUndefined();
+		expect(screen.getByText("AI 写的")).toBeTruthy();
 		expect(screen.queryByRole("button")).toBeNull();
 	});
 

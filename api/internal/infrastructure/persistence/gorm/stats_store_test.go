@@ -125,9 +125,9 @@ func TestStatsStore_GetDashboard_WithData(t *testing.T) {
 
 	// 三篇文章：两篇 published（浏览量不同）+ 一篇 draft，created_at 各异便于排序断言
 	base := time.Now().Add(-2 * time.Hour)
-	postA := uuid.New() // published, view 10, 最早
-	postB := uuid.New() // published, view 5,  中间
-	postC := uuid.New() // draft,     view 0, 最新
+	postA := uuid.New()             // published, view 10, 最早
+	postB := uuid.New()             // published, view 5,  中间
+	postC := uuid.New()             // draft,     view 0, 最新
 	pubA := base.Add(2 * time.Hour) // PostA 发布时间
 	pubB := base.Add(3 * time.Hour) // PostB 发布时间，晚于 A → recent 首位
 	seedPost(t, db, postA, "PostA", "slug-a", "published", "", 10, base, &pubA)
@@ -140,9 +140,9 @@ func TestStatsStore_GetDashboard_WithData(t *testing.T) {
 
 	// 一个用户
 	require.NoError(t, db.Create(&model.User{
-		BaseModel:   model.BaseModel{ID: uuid.New()},
-		Username:    "alice",
-		Email:       "alice@example.com",
+		BaseModel:    model.BaseModel{ID: uuid.New()},
+		Username:     "alice",
+		Email:        "alice@example.com",
 		PasswordHash: "x",
 	}).Error)
 
@@ -161,11 +161,11 @@ func TestStatsStore_GetDashboard_WithData(t *testing.T) {
 	// 计数口径
 	assert.Equal(t, int64(1), stats.PendingFriendLinks, "待审友链：仅 pending 计入")
 	assert.Equal(t, int64(2), stats.FailingSubscriptions, "订阅异常：consecutive_failures>0 的 2 个")
-	assert.Equal(t, int64(3), stats.TotalPosts)            // 含 draft
-	assert.Equal(t, int64(2), stats.TotalComments)         // 含 pending
-	assert.Equal(t, int64(1), stats.PendingComments)       // 仅 pending
+	assert.Equal(t, int64(3), stats.TotalPosts)      // 含 draft
+	assert.Equal(t, int64(2), stats.TotalComments)   // 含 pending
+	assert.Equal(t, int64(1), stats.PendingComments) // 仅 pending
 	assert.Equal(t, int64(1), stats.TotalUsers)
-	assert.Equal(t, int64(15), stats.TotalViews)           // 10 + 5 + 0
+	assert.Equal(t, int64(15), stats.TotalViews) // 10 + 5 + 0
 
 	// RecentPosts：仅 published，按 published_at DESC → PostB, PostA（draft PostC 不计）
 	require.Len(t, stats.RecentPosts, 2)
@@ -191,7 +191,7 @@ func TestStatsStore_GetDashboard_ComparisonWindows(t *testing.T) {
 	now := time.Now()
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	yesterdayStart := todayStart.AddDate(0, 0, -1)
-	mondayStart := todayStart.AddDate(0, 0, -((int(now.Weekday())+6)%7))
+	mondayStart := todayStart.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
 	post := uuid.New()
 	seedPost(t, db, post, "P", "slug", "published", "", 0, now, nil)
 

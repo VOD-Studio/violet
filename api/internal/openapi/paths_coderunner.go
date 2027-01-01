@@ -16,8 +16,8 @@ func registerCodeRunnerPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "CodeRunRequest", openapi3.Schemas{
-		"language": strEnum("语言（别名 js/ts/rs 会归一化）", "python", "node", "go", "rust", "bun", "js", "ts", "rs"),
-		"source":   optStr("源码（受 max_source_bytes 上限校验）"),
+		"language":  strEnum("语言（别名 js/ts/rs 会归一化）", "python", "node", "go", "rust", "bun", "js", "ts", "rs"),
+		"source":    optStr("源码（受 max_source_bytes 上限校验）"),
 		"overrides": optRef("资源覆盖项", "CodeRunOverrides"),
 	}, "language")
 
@@ -26,8 +26,8 @@ func registerCodeRunnerPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "CodeRunTaskDTO", openapi3.Schemas{
-		"id":          reqStr("任务 ID"),
-		"language":    reqStr("语言"),
+		"id":       reqStr("任务 ID"),
+		"language": reqStr("语言"),
 		"status": strEnum("任务状态（queued/running 非终态）",
 			"queued", "running", "success", "error", "timeout", "oom_killed", "failed"),
 		"stdout":      optStr("标准输出"),
@@ -50,8 +50,8 @@ func registerCodeRunnerPaths(t *openapi3.T) {
 	})
 
 	post(t, "/code-runner/run/stream", &openapi3.Operation{
-		Tags:        []string{"代码运行器"},
-		Summary:     "提交执行（流式）",
+		Tags:    []string{"代码运行器"},
+		Summary: "提交执行（流式）",
 		Description: "登录 + 执行限流。同 run 请求体，区别是预注册 SSE channel，" +
 			"提交后可立即连 GET /code-runner/stream 订阅输出。",
 		Security:    secure,
@@ -81,7 +81,7 @@ func registerCodeRunnerPaths(t *openapi3.T) {
 			"stderr|done；stdout/stderr 的 data 为增量文本；done 的 data 为终态 JSON" +
 			"（CodeRunTaskDTO 形态）。channel 一次性消费，已消费或不存在返回 404" +
 			"（前端降级为轮询）。每 15s 注释行保活。",
-		Security: secure,
+		Security:   secure,
 		Parameters: openapi3.Parameters{queryStrParam("task_id", "任务 ID（必填）")},
 		Responses: responses(
 			200, &openapi3.ResponseRef{Value: &openapi3.Response{

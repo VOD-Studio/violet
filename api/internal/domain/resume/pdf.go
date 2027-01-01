@@ -32,12 +32,12 @@ const (
 
 // PDF 导出相关领域错误。
 var (
-	ErrPDFNotAllowed           = shared.Forbidden("该公开简历未开启 PDF 下载权限")
-	ErrPDFRendererUnavailable  = shared.NewError("PDF_RENDERER_UNAVAILABLE", "服务端 PDF 渲染服务未配置或暂不可用，可使用浏览器打印")
-	ErrPDFRendererBusy         = shared.NewError("PDF_RENDERER_BUSY", "PDF 渲染服务繁忙，请稍后重试")
-	ErrPDFRateLimited          = shared.NewError("RATE_LIMITED", "PDF 导出过于频繁，请稍后再试")
-	ErrPDFTooManyPages         = shared.Validation("简历页数超过 10 页上限，请精简内容后再导出")
-	ErrPDFRenderFailed         = shared.NewError("PDF_RENDER_FAILED", "PDF 渲染失败，请稍后重试")
+	ErrPDFNotAllowed          = shared.Forbidden("该公开简历未开启 PDF 下载权限")
+	ErrPDFRendererUnavailable = shared.NewError("PDF_RENDERER_UNAVAILABLE", "服务端 PDF 渲染服务未配置或暂不可用，可使用浏览器打印")
+	ErrPDFRendererBusy        = shared.NewError("PDF_RENDERER_BUSY", "PDF 渲染服务繁忙，请稍后重试")
+	ErrPDFRateLimited         = shared.NewError("RATE_LIMITED", "PDF 导出过于频繁，请稍后再试")
+	ErrPDFTooManyPages        = shared.Validation("简历页数超过 10 页上限，请精简内容后再导出")
+	ErrPDFRenderFailed        = shared.NewError("PDF_RENDER_FAILED", "PDF 渲染失败，请稍后重试")
 )
 
 // PDFExport 简历 PDF 渲染缓存实体。

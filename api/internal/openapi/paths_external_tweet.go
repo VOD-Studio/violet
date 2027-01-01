@@ -46,7 +46,7 @@ func registerExternalTweetPaths(t *openapi3.T) {
 	get(t, "/tweets/external/resolve", &openapi3.Operation{
 		Tags: []string{"推文"}, Summary: "只读解析 X 原文", Security: securityCookie(),
 		Description: "登录用户可用，无需推文发布权限。不生成发布凭证或时间线记录；复用共享快照、媒体代理与来源安全校验。与发布预览共享每用户每分钟 5 次、每日 50 次额度。",
-		Parameters: openapi3.Parameters{resolveURL},
+		Parameters:  openapi3.Parameters{resolveURL},
 		Responses: responses(
 			200, dataResponse("ExternalTweetDTO", "原文快照与可用状态", 200),
 			400, errorResponse("无效链接或上游暂不可用"),

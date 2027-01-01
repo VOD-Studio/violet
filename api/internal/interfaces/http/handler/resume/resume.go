@@ -111,12 +111,12 @@ type cloneRequest struct {
 }
 
 type saveRequest struct {
-	ExpectedVersion *int64                    `json:"expected_version"`
-	Title           string                    `json:"title"`
-	Locale          string                    `json:"locale"`
-	TemplateID      string                    `json:"template_id"`
-	ThemeConfig     domainresume.ThemeConfig  `json:"theme_config"`
-	DraftDoc        *domainresume.Document    `json:"draft_doc"`
+	ExpectedVersion *int64                   `json:"expected_version"`
+	Title           string                   `json:"title"`
+	Locale          string                   `json:"locale"`
+	TemplateID      string                   `json:"template_id"`
+	ThemeConfig     domainresume.ThemeConfig `json:"theme_config"`
+	DraftDoc        *domainresume.Document   `json:"draft_doc"`
 }
 
 type versionRequest struct {

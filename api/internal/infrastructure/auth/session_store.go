@@ -161,14 +161,14 @@ func (s *RedisSessionStore) DeleteByUser(ctx context.Context, userID string) err
 func toPayload(sess *domainsession.Session) sessionPayload {
 	claims := sess.Claims()
 	return sessionPayload{
-		UserID:              sess.UserID(),
-		Email:               claims.Email,
-		Role:                claims.Role,
-		IsRoot:             claims.IsRoot,
-		CSRFToken:           claims.CSRFToken,
-		CreatedAt:           sess.CreatedAt(),
-		LastSeenAt:          sess.LastSeenAt(),
-		AbsoluteDeadline:    sess.AbsoluteDeadline(),
+		UserID:           sess.UserID(),
+		Email:            claims.Email,
+		Role:             claims.Role,
+		IsRoot:           claims.IsRoot,
+		CSRFToken:        claims.CSRFToken,
+		CreatedAt:        sess.CreatedAt(),
+		LastSeenAt:       sess.LastSeenAt(),
+		AbsoluteDeadline: sess.AbsoluteDeadline(),
 	}
 }
 

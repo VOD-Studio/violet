@@ -28,10 +28,10 @@ type Post struct {
 	AllowComments    bool       `gorm:"not null;column:allow_comments" json:"allow_comments"`
 	AllowAnnotations bool       `gorm:"not null;column:allow_annotations" json:"allow_annotations"`
 	SEOTitle         string     `gorm:"type:varchar(255);column:seo_title" json:"seo_title"`
-	SEODescription string     `gorm:"type:text;column:seo_description" json:"seo_description"`
-	PublishedAt    *time.Time `gorm:"column:published_at" json:"published_at,omitempty"`
-	ScheduledAt    *time.Time `gorm:"column:scheduled_at" json:"scheduled_at,omitempty"`
-	CanonicalURL   *string    `gorm:"type:text;column:canonical_url" json:"canonical_url,omitempty"`
+	SEODescription   string     `gorm:"type:text;column:seo_description" json:"seo_description"`
+	PublishedAt      *time.Time `gorm:"column:published_at" json:"published_at,omitempty"`
+	ScheduledAt      *time.Time `gorm:"column:scheduled_at" json:"scheduled_at,omitempty"`
+	CanonicalURL     *string    `gorm:"type:text;column:canonical_url" json:"canonical_url,omitempty"`
 	// 章节归属三列（migration 102，PRD-0021）：series_id 单值即一章只属一书。
 	// post 域聚合不感知书——Save 时 Omit 三列防全量覆盖（见 post_repo.Save）；
 	// 归属写路径在 series 仓储（map Updates 直写）。
@@ -121,7 +121,7 @@ type Comment struct {
 	// ModerationHits 落库时命中的真实风控规则摘要数组（JSONB）
 	ModerationHits []byte    `gorm:"type:jsonb;column:moderation_hits;not null;default:'[]'" json:"moderation_hits"`
 	CreatedAt      time.Time `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`
-	UpdatedAt time.Time `gorm:"not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+	UpdatedAt      time.Time `gorm:"not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 }
 
 func (Comment) TableName() string { return "comments" }
@@ -220,20 +220,20 @@ func (Emoji) TableName() string { return "emojis" }
 
 // File 文件表
 type File struct {
-	ID           uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
-	OwnerID      uuid.UUID  `gorm:"type:uuid;column:owner_id" json:"owner_id"`
-	Purpose      string     `gorm:"type:varchar(20)" json:"purpose"`
-	OriginalName string     `gorm:"type:varchar(255);column:original_name" json:"original_name"`
-	Path         string     `gorm:"type:varchar(500)" json:"path"`
-	URL          string     `gorm:"type:varchar(500)" json:"url"`
-	Size         int64      `gorm:"type:bigint" json:"size"`
-	MimeType     string     `gorm:"type:varchar(100);column:mime_type" json:"mime_type"`
-	FileHash     string     `gorm:"type:varchar(64);column:file_hash" json:"file_hash"`
-	Width        *int       `gorm:"type:integer" json:"width,omitempty"`
-	Height       *int       `gorm:"type:integer" json:"height,omitempty"`
-	Thumbnail    string     `gorm:"type:varchar(500)" json:"thumbnail"`
-	Status       string     `gorm:"type:varchar(20);default:pending" json:"status"`
-	RefCount     int        `gorm:"default:0" json:"ref_count"`
+	ID                     uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	OwnerID                uuid.UUID  `gorm:"type:uuid;column:owner_id" json:"owner_id"`
+	Purpose                string     `gorm:"type:varchar(20)" json:"purpose"`
+	OriginalName           string     `gorm:"type:varchar(255);column:original_name" json:"original_name"`
+	Path                   string     `gorm:"type:varchar(500)" json:"path"`
+	URL                    string     `gorm:"type:varchar(500)" json:"url"`
+	Size                   int64      `gorm:"type:bigint" json:"size"`
+	MimeType               string     `gorm:"type:varchar(100);column:mime_type" json:"mime_type"`
+	FileHash               string     `gorm:"type:varchar(64);column:file_hash" json:"file_hash"`
+	Width                  *int       `gorm:"type:integer" json:"width,omitempty"`
+	Height                 *int       `gorm:"type:integer" json:"height,omitempty"`
+	Thumbnail              string     `gorm:"type:varchar(500)" json:"thumbnail"`
+	Status                 string     `gorm:"type:varchar(20);default:pending" json:"status"`
+	RefCount               int        `gorm:"default:0" json:"ref_count"`
 	AltText                string     `gorm:"type:varchar(500);column:alt_text;default:''" json:"alt_text"`
 	Category               string     `gorm:"type:varchar(50);column:category;default:''" json:"category"`
 	DeletedAt              *time.Time `gorm:"column:deleted_at" json:"deleted_at,omitempty"`

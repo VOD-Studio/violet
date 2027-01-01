@@ -40,7 +40,7 @@ func (s *Service) SaveBotReply(ctx context.Context, in BotReplyInput) error {
 		return err
 	}
 	if created {
-		if in.Status == domainchat.BotReplyFailed || (in.Status == domainchat.BotReplyCompleted && in.Content == "") {
+		if (in.Status == domainchat.BotReplyFailed && in.Details.Reason != domainchat.BotReasonLength) || (in.Status == domainchat.BotReplyCompleted && in.Content == "") {
 			// 没有显示过就结束，也没有正文，不必留下一条空消息。
 			return nil
 		}
@@ -99,7 +99,10 @@ func (s *Service) SaveBotReply(ctx context.Context, in BotReplyInput) error {
 			log.Warn().Err(err).Str("message_id", message.ID().String()).Msg("回复已完成，但推进已读位置失败")
 		}
 	}
-	if message.BotReply().Status() != domainchat.BotReplyCompleted || message.Content() == "" {
+	// 写到长度上限时正文照常算作回答，该通知的人还是要通知。
+	reply := message.BotReply()
+	answered := reply.Status() == domainchat.BotReplyCompleted || reply.Details().Reason == domainchat.BotReasonLength
+	if !answered || message.Content() == "" {
 		return nil
 	}
 	return s.announceBotReply(ctx, conversation, message, members, mentioned)

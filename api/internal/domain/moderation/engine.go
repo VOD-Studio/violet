@@ -12,14 +12,14 @@ import (
 
 // Snapshot 不可变风控规则编译快照，供高并发无锁只读评估。
 type Snapshot struct {
-	policies      map[Scene]ScenePolicy
-	wordMatcher   *acMatcher
-	whiteMatcher  *acMatcher
-	regexRules    []compiledRegex
-	ipHashes      map[string]BlacklistEntry
-	emails        map[string]BlacklistEntry
-	emailDomains  map[string]BlacklistEntry
-	linkDomains   map[string]BlacklistEntry
+	policies     map[Scene]ScenePolicy
+	wordMatcher  *acMatcher
+	whiteMatcher *acMatcher
+	regexRules   []compiledRegex
+	ipHashes     map[string]BlacklistEntry
+	emails       map[string]BlacklistEntry
+	emailDomains map[string]BlacklistEntry
+	linkDomains  map[string]BlacklistEntry
 }
 
 type compiledWord struct {
@@ -210,7 +210,7 @@ func (s *Snapshot) Evaluate(in CheckInput) Decision {
 	if policy.MaxLinks >= 0 && len(allLinks) > policy.MaxLinks {
 		addHit(RuleHit{
 			Source: "local", RuleType: "link_limit", Category: string(CategoryAd),
-			Label: fmt.Sprintf("包含 %d 条链接（超过上限 %d）", len(allLinks), policy.MaxLinks),
+			Label:  fmt.Sprintf("包含 %d 条链接（超过上限 %d）", len(allLinks), policy.MaxLinks),
 			Action: policy.AdAction,
 		})
 	}

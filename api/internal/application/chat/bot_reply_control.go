@@ -26,6 +26,8 @@ type BotReplyControl interface {
 	StopReply(ctx context.Context, conversationID domainshared.ID, reference string) error
 	// DecideApproval 转达 userID 对一件事的决定。
 	DecideApproval(ctx context.Context, conversationID, userID domainshared.ID, approvalID string, decision BotDecision) error
+	// AnswerNext 让正在写的停下，先回应排队的 messageID；不再排队或正在回应别人时返回 ErrBotReplyGone。
+	AnswerNext(ctx context.Context, conversationID, messageID domainshared.ID) error
 }
 
 // WithBotReplyControl 注入正在写回复的服务，没有时不能停下或表态。
@@ -82,10 +84,14 @@ func (s *Service) DecideBotApproval(ctx context.Context, userID, conversationID,
 	if message == nil {
 		return expired
 	}
+	approval := message.BotReply().Details().Approval
+	if approval != nil && approval.UserID != "" {
+		asked = approval.UserID == userID.String()
+	}
 	if !asked {
 		return domainshared.Forbidden("只有提出要求的人可以决定")
 	}
-	if approval := message.BotReply().Details().Approval; approval == nil || approval.ID != approvalID || !s.now().Before(approval.ExpiresAt) {
+	if approval == nil || approval.ID != approvalID || !s.now().Before(approval.ExpiresAt) {
 		return expired
 	}
 	err = s.botReplyControl.DecideApproval(ctx, conversationID, userID, approvalID, decision)

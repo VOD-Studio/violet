@@ -21,6 +21,7 @@ import {
 } from "@shared/ui/comment-section";
 import { EmojiText } from "@shared/ui/emoji-text";
 import { ImageGrid } from "@shared/ui/image-grid";
+import { Pond } from "@shared/ui/pond";
 import { useMemo } from "react";
 import { AnnotationAuthorProfile } from "./AnnotationAuthorProfile";
 import { CommentForm } from "./CommentForm";
@@ -98,14 +99,16 @@ export function buildArticleCommentConfig({
 					name={item.raw.author_name}
 					className="shrink-0 self-start rounded-full"
 				>
-					<CommentAuthorAvatar
-						name={item.raw.author_name}
-						isAI
-						className={size === "md" ? "size-9 text-sm" : "size-7 text-xs"}
-					/>
+					<Pond size={size === "md" ? 36 : 28}>
+						<CommentAuthorAvatar
+							name={item.raw.author_name}
+							isAI
+							className={size === "md" ? "size-9 text-sm" : "size-7 text-xs"}
+						/>
+					</Pond>
 				</AnnotationAuthorProfile>
 			) : undefined,
-		renderMetaBadges: (item) => <AIBadge show={!!item.raw.is_ai} name={item.raw.author_name} />,
+		renderMetaBadges: (item) => <AIBadge show={!!item.raw.is_ai} />,
 		renderBody: (item) => (
 			<>
 				<p className="whitespace-pre-wrap wrap-break-word">

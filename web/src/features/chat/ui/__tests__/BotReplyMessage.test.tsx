@@ -253,7 +253,7 @@ it("分头去做时写正在做的几件，中断后算没做成", () => {
 	rerender(view(botMessage({ status: "failed", tool_calls: [crew] }, "")));
 	fireEvent.click(screen.getByRole("button", { name: /分头查资料/ }));
 	expect(screen.getByText("3 个帮手")).toBeTruthy();
-	expect(screen.getByText("（停下了）")).toBeTruthy();
+	expect(screen.getByText("停下了")).toBeTruthy();
 });
 
 it("还在写时不为网址取预览", () => {
@@ -299,8 +299,8 @@ it("失败时说明没有写完，进行中的步骤算停下", () => {
 	);
 	expect(screen.getByRole("status").textContent).toBe("没有写完");
 	fireEvent.click(screen.getByRole("button", { name: "画图，停下了" }));
-	expect(screen.getByText("（停下了）")).toBeTruthy();
-	expect(screen.getByText("（已取消）")).toBeTruthy();
+	expect(screen.getByText("停下了")).toBeTruthy();
+	expect(screen.getByText("已取消")).toBeTruthy();
 });
 
 it("很久没有更新时不再显示正在回复", () => {
@@ -329,7 +329,7 @@ it("早先回复的思考照样能看，没做成的写出原因", () => {
 	);
 	fireEvent.click(screen.getByRole("button", { name: "web_search" }));
 	expect(screen.getByText("分析问题")).toBeTruthy();
-	expect(screen.getByText("（连接超时）")).toBeTruthy();
+	expect(screen.getByText("连接超时")).toBeTruthy();
 });
 
 it("刚到达的回复逐步写出，写的时候带光标", () => {
@@ -400,6 +400,8 @@ function mineView(message: ChatMessage, answers: ReadonlyMap<string, string> = n
 		pinnedIDs: new Set<string>(),
 		answer: vi.fn(),
 		canStopAny: false,
+		findMessage: () => undefined,
+		memberOf: () => undefined,
 		openWork: vi.fn(),
 		openReader: vi.fn(),
 		hold: () => () => {},

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"violet-api/internal/application/tweet"
 	"github.com/rs/zerolog/log"
+	"violet-api/internal/application/tweet"
 )
 
 type ExternalTweetJob struct{ service *tweet.ExternalService }

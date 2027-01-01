@@ -1,12 +1,12 @@
 package chat
 
 import (
-	domainchat "violet-api/internal/domain/chat"
-	domainshared "violet-api/internal/domain/shared"
-	domainupload "violet-api/internal/domain/upload"
 	"context"
 	"strings"
 	"testing"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 type mockFileRepo struct {

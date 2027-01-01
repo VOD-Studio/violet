@@ -42,6 +42,7 @@ import { rememberRemoved } from "../model/removed-messages";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { BlockedComposer } from "./BlockedComposer";
+import { BotAvatarCard } from "./BotAvatarCard";
 import { BotReader } from "./BotReader";
 import { BotWorkPanel } from "./BotWorkPanel";
 import { ChatMediaLightboxes, type ChatMediaLightboxesHandle } from "./ChatMediaLightboxes";
@@ -391,8 +392,12 @@ export function ConversationPanel({
 			),
 		[messages, currentUserID],
 	);
+	const loaded = useRef({ messages, members });
+	loaded.current = { messages, members };
 	const actions = useMemo<MessageActions>(
 		() => ({
+			findMessage: (id) => loaded.current.messages.find((item) => item.id === id),
+			memberOf: (id) => loaded.current.members.find(({ user }) => user.id === id),
 			forward: (message, beside) => setForwarding({ message, beside }),
 			collect: saved ? undefined : (message) => collect(message),
 			togglePin,
@@ -589,6 +594,32 @@ export function ConversationPanel({
 												unreadDividerAfterID={scroll.unreadDividerAfterID}
 												registerNode={registerMessageNode}
 												onReedit={block ? undefined : handleReedit}
+												renderAvatar={(user, className) => {
+													const member =
+														user.is_bot &&
+														members.find(
+															(item) => item.user.id === user.id,
+														);
+													return (
+														member && (
+															<BotAvatarCard
+																member={member}
+																conversation={conversation}
+																me={currentMember}
+																canManageChannel={canManage}
+																className={className}
+																onOpenConversation={
+																	onOpenConversation
+																}
+																onMention={
+																	block
+																		? undefined
+																		: handleMention
+																}
+															/>
+														)
+													);
+												}}
 												renderMessage={(message, place) => (
 													<MessageBubble
 														{...bubbleProps(message, place)}

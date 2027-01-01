@@ -91,7 +91,7 @@ func TestCommentRepository_Search_MultiKeywordAND(t *testing.T) {
 	savePostWithID(t, db, pid, "T", "t")
 
 	saveCommentWithBody(t, db, pid.UUID(), "公式 错误 这里", domaincomment.StatusApproved, false) // 两词都命中
-	saveCommentWithBody(t, db, pid.UUID(), "公式 正确", domaincomment.StatusApproved, false)       // 只命中公式
+	saveCommentWithBody(t, db, pid.UUID(), "公式 正确", domaincomment.StatusApproved, false)    // 只命中公式
 
 	result, err := repo.FindPageWithPost(ctx, domaincomment.ListFilter{Status: domaincomment.StatusApproved, Query: "公式 错误", AnchorFilter: domaincomment.AnchorFilterAll}, domainshared.PageQuery{Page: 1, Limit: 20})
 	require.NoError(t, err)

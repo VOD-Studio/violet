@@ -19,7 +19,7 @@ type Config struct {
 	Model    string
 	// ImageModel 生图模型（对应 llm_image_model）；空时 GenerateImage 走默认。
 	ImageModel string
- }
+}
 
 // NewClientFromConfig 按 Protocol 返回对应协议的客户端实现。
 //

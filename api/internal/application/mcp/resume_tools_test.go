@@ -42,7 +42,7 @@ func (s noopSettingsStore) GetAll(context.Context) (map[string]string, error) {
 type noopEventBus struct{}
 
 func (noopEventBus) Publish(context.Context, []shared.DomainEvent) error { return nil }
-func (noopEventBus) Subscribe(string, appshared.EventHandler)             {}
+func (noopEventBus) Subscribe(string, appshared.EventHandler)            {}
 
 type noopUserRepo struct {
 	domainuser.UserRepository

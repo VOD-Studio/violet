@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainsub "violet-api/internal/domain/subscription"
 	"violet-api/internal/domain/shared"
+	domainsub "violet-api/internal/domain/subscription"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
@@ -224,7 +224,7 @@ func TestSubscriptionRepository_Roundtrip_PreservesOptionalTimestamps(t *testing
 	s := mustNewSub(t, uid, "https://example.com/feed")
 	now := time.Now().UTC().Truncate(time.Second)
 	future := now.Add(time.Hour)
-	s.RecordSuccess(now)   // 设 lastFetchedAt + nextFetchAt
+	s.RecordSuccess(now)    // 设 lastFetchedAt + nextFetchAt
 	s.SetRetryAfter(future) // 设 retryAfterUntil
 	require.NotNil(t, s.LastFetchedAt())
 	require.NoError(t, repo.Save(ctx, s))

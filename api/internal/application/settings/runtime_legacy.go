@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	domaincoderunner "violet-api/internal/domain/coderunner"
 	domainsettings "violet-api/internal/domain/settings"
-	"github.com/rs/zerolog/log"
 )
 
 // importLegacyRunner 仅在分组首次创建时迁移有效覆盖，零值仍使用部署默认。

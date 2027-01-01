@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"violet-api/config"
-	domainshared "violet-api/internal/domain/shared"
 	domainsession "violet-api/internal/domain/session"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // fakeLookup 内存版 SessionLookup，避免依赖 Redis。touched 记录是否被调 Touch。

@@ -8,11 +8,11 @@ func registerAdminAPITokenPaths(t *openapi3.T) {
 	secure := securityAdmin()
 
 	registerSchema(t, "PATDTO", openapi3.Schemas{
-		"id":           reqStr("令牌 ID"),
-		"name":         reqStr("令牌名"),
-		"scopes":       strArray("授权范围"),
-		"expires_at":   optStr("过期时间（RFC3339，缺省=永不过期）"),
-		"last_used_at": optStr("最近使用时间（RFC3339，从未使用缺省）"),
+		"id":             reqStr("令牌 ID"),
+		"name":           reqStr("令牌名"),
+		"scopes":         strArray("授权范围"),
+		"expires_at":     optStr("过期时间（RFC3339，缺省=永不过期）"),
+		"last_used_at":   optStr("最近使用时间（RFC3339，从未使用缺省）"),
 		"created_at":     reqStr("创建时间（RFC3339）"),
 		"token":          optStr("令牌明文（仅创建与查看凭据响应返回；列表及编辑响应不含此字段）"),
 		"token_viewable": optBool("当前能否按需回看明文；false 表示历史未加密令牌、未配 API_TOKEN_KEY 或密钥已变更"),

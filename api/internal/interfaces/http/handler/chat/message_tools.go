@@ -119,6 +119,15 @@ func (h *Handler) StopBotReply(w http.ResponseWriter, r *http.Request) {
 	respondDone(w, r, err)
 }
 
+// AnswerNext 让灵伴停下正在写的，先回应自己排队的一条。
+func (h *Handler) AnswerNext(w http.ResponseWriter, r *http.Request) {
+	to, err := parseTarget(r)
+	if err == nil {
+		err = h.svc.AnswerNext(r.Context(), to.userID, to.conversationID, to.messageID)
+	}
+	respondDone(w, r, err)
+}
+
 // DecideBotApproval 决定灵伴正在等的一件事。
 func (h *Handler) DecideBotApproval(w http.ResponseWriter, r *http.Request) {
 	to, err := parseTarget(r)

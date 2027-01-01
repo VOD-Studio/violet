@@ -8,8 +8,16 @@
 	--brook-light: hsl(var(--brook-hue) 92% 70%);
 }
 
-.chat-brook[data-broken] {
-	--brook-surface: var(--lake-coral);
+.chat-brook[data-dry] {
+	--brook-surface: var(--brook-dry);
+}
+
+.chat-brook-whole {
+	stop-color: var(--brook-surface);
+}
+
+.chat-brook-crack {
+	stop-color: var(--lake-coral);
 }
 
 .chat-brook-water {
@@ -71,6 +79,13 @@ path.chat-brook-core {
 	top: 0;
 	left: 0;
 	transform-origin: 0 0;
+}
+
+.chat-brook-caption {
+	color: var(--brook-ink, var(--muted-foreground));
+	font-size: 14px;
+	line-height: 24px;
+	white-space: nowrap;
 }
 
 /* 光走到的几个字变亮，位置由 lib/brook.ts 写。 */

@@ -255,12 +255,12 @@ func (s *Service) collectNotes(ctx context.Context, out map[string]entry) error 
 
 func (s *Service) collectDiaries(ctx context.Context, out map[string]entry) error {
 	type diary struct {
-		ID          string    `json:"id"`
-		DiaryDate   string    `json:"diary_date"`
-		Title       string    `json:"title"`
-		ContentMD   string    `json:"content_md"`
-		ContentHTML string    `json:"content_html"`
-		Mood        string    `json:"mood"`
+		ID          string `json:"id"`
+		DiaryDate   string `json:"diary_date"`
+		Title       string `json:"title"`
+		ContentMD   string `json:"content_md"`
+		ContentHTML string `json:"content_html"`
+		Mood        string `json:"mood"`
 		Author      struct {
 			DisplayName string `json:"display_name"`
 			Username    string `json:"username"`

@@ -72,7 +72,7 @@ func (s *Service) SearchComments(ctx context.Context, query string, anchorFilter
 		return nil, err
 	}
 	return &SearchCommentsResult{
-		Comments:       dtos,
+		Comments:        dtos,
 		commentPageMeta: newCommentPageMeta(result.Total, offset, len(dtos)),
 	}, nil
 }
@@ -97,7 +97,7 @@ func (s *Service) ListRecentComments(ctx context.Context, anchorFilter domain.An
 		return nil, err
 	}
 	return &SearchCommentsResult{
-		Comments:       dtos,
+		Comments:        dtos,
 		commentPageMeta: newCommentPageMeta(result.Total, offset, len(dtos)),
 	}, nil
 }
