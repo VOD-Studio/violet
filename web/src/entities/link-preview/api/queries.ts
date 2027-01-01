@@ -38,8 +38,10 @@ export function useLinkPreviews(urls: string[], snapshots: LinkPreviewCard[] = [
 		(url, index): LinkPreviewState => ({
 			url,
 			card: queries[index].data?.card ?? initial.get(url) ?? null,
-			// 服务端不发请求，也要算在等，否则首帧和浏览器对不上
-			pending: queries[index].data?.pending ?? queries[index].isPending,
+			// 服务端不发请求，也要算在等，否则首帧和浏览器对不上；轮询失败后留着旧结果，不再算在等
+			pending:
+				!queries[index].isError &&
+				(queries[index].data?.pending ?? queries[index].isPending),
 		}),
 	);
 }
