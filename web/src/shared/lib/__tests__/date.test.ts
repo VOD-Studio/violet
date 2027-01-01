@@ -29,6 +29,15 @@ describe("date display formatting", () => {
 		expect(formatDate("invalid", "long-date", "—", "Asia/Shanghai")).toBe("—");
 	});
 
+	it("按指定时区显示日期和时间", () => {
+		const instant = "2026-09-07T23:29:41Z";
+		expect(formatDateTime(instant, "second", "—", "Asia/Shanghai")).toBe("2026-09-08 07:29:41");
+		expect(formatDateTime("2026-09-07T16:00:00Z", "minute", "—", "Asia/Shanghai")).toBe(
+			"2026-09-08 00:00",
+		);
+		expect(formatDateTime("invalid", "minute", "—", "Asia/Shanghai")).toBe("—");
+	});
+
 	it("uses the shared date-time precision", () => {
 		const value = new Date(2026, 8, 7, 9, 5, 4);
 

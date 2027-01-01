@@ -1,5 +1,5 @@
 import type { Tweet } from "@entities/tweet/model/types";
-import { formatDateTime } from "@shared/lib/date";
+import { formatDateTime, SITE_TIME_ZONE } from "@shared/lib/date";
 import { AffectionHeart } from "@shared/ui/affection-heart";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@violet/ui";
@@ -40,7 +40,7 @@ export function TweetCardFooter({
 				<div className="mt-2 flex flex-col gap-3 text-sm text-muted-foreground">
 					<p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
 						<time dateTime={tweet.created_at}>
-							{formatDateTime(tweet.created_at, "long")}
+							{formatDateTime(tweet.created_at, "long", "", SITE_TIME_ZONE)}
 						</time>
 						<span aria-hidden="true">·</span>
 						<span>

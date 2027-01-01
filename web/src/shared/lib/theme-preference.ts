@@ -1,6 +1,6 @@
 import { type NormalizedTheme, normalizeTheme } from "@violetjs/theme";
-
 import { readCookieValue, writePreferenceCookie } from "./preference-cookie";
+import { SITE_TIME_ZONE } from "./site-time-zone";
 
 /** 四季预设主题的标识，按春夏秋冬排列。 */
 export const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
@@ -89,8 +89,6 @@ export function serializeThemePreference(
 }
 
 /** 跟随季节按站点时区判定月份，SSR 与浏览器得出同一季节。 */
-const SITE_TIME_ZONE = "Asia/Shanghai";
-
 const monthFormat = new Intl.DateTimeFormat("en-US", {
 	timeZone: SITE_TIME_ZONE,
 	month: "numeric",

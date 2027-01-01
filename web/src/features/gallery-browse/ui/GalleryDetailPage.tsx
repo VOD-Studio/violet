@@ -1,7 +1,7 @@
 import { usePublishedGallery } from "@entities/gallery/api/queries";
 import { sortedByPosition } from "@entities/gallery/model/sort";
 import type { PublishedGalleryItem } from "@entities/gallery/model/types";
-import { formatDate } from "@shared/lib/date";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { contentImageSources, contentImageUrl } from "@shared/lib/image-url";
 import { HistoryBack } from "@shared/ui/history-back";
 import { ImagePreview } from "@shared/ui/image-preview";
@@ -69,7 +69,7 @@ export function GalleryDetailPage({ slug }: GalleryDetailPageProps) {
 		);
 	}
 
-	const date = formatDate(gallery.published_at, "slash-date", "");
+	const date = formatDate(gallery.published_at, "slash-date", "", SITE_TIME_ZONE);
 	const items = sortedByPosition(gallery.items);
 
 	return (

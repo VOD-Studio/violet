@@ -116,7 +116,9 @@ const PostCard = ({ post, size = "md" }: PostCardProps) => {
 						) : null}
 						{post.author ? getDisplayName(post.author) : null}
 					</div>
-					<time>{formatRelativeTime(new Date(post.published_at))}</time>
+					<time suppressHydrationWarning>
+						{formatRelativeTime(new Date(post.published_at))}
+					</time>
 				</div>
 			</div>
 		</SpotlightCard>

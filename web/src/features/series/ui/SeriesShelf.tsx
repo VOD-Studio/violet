@@ -1,6 +1,6 @@
 import type { SeriesSummary } from "@features/series/model/types";
 import { BookCover } from "@features/series/ui/BookCover";
-import { formatDate } from "@shared/lib/date";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { markSharedSource, SERIES_SCOPE, SharedElement } from "@shared/lib/view-transition";
 import { Link } from "@tanstack/react-router";
 import { Empty } from "@violet/ui";
@@ -20,7 +20,7 @@ function ShelfCard({ book }: { book: SeriesSummary }) {
 			<p className="text-muted-foreground mt-1 line-clamp-1 text-sm">
 				{book.chapter_count > 0 ? `${book.chapter_count} 章` : "尚未挂章"}
 				{book.latest_chapter_at
-					? ` · ${formatDate(book.latest_chapter_at, "slash-date", "")}`
+					? ` · ${formatDate(book.latest_chapter_at, "slash-date", "", SITE_TIME_ZONE)}`
 					: ""}
 			</p>
 		</Link>

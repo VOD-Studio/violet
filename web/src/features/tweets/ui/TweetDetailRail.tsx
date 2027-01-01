@@ -1,4 +1,4 @@
-import { formatDateTime, formatRelativeTime } from "@shared/lib/date";
+import { formatDateTime, formatRelativeTime, SITE_TIME_ZONE } from "@shared/lib/date";
 import { avatarUrl } from "@shared/lib/image-url";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -110,7 +110,13 @@ export function TweetDetailRail({ tweetId, quoteCount }: { tweetId: string; quot
 													<span className="font-medium">{name}</span>
 													<time
 														dateTime={created_at}
-														title={formatDateTime(created_at, "long")}
+														title={formatDateTime(
+															created_at,
+															"long",
+															"",
+															SITE_TIME_ZONE,
+														)}
+														suppressHydrationWarning
 														className="text-xs text-muted-foreground"
 													>
 														{formatRelativeTime(created_at)}

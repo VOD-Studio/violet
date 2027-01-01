@@ -1,6 +1,6 @@
 import type { SeriesChapter, SeriesDetail } from "@features/series/model/types";
 import { BookCover } from "@features/series/ui/BookCover";
-import { formatDate } from "@shared/lib/date";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { SharedElement } from "@shared/lib/view-transition";
 import { Link } from "@tanstack/react-router";
 import { Button, iconProps } from "@violet/ui";
@@ -59,7 +59,7 @@ export function SeriesDetailBody({ detail }: SeriesDetailBodyProps) {
 						{sectionCount > 0 ? `${sectionCount} 卷 · ` : ""}
 						{detail.chapter_count} 章
 						{detail.latest_chapter_at
-							? ` · 最近更新 ${formatDate(detail.latest_chapter_at, "slash-date", "")}`
+							? ` · 最近更新 ${formatDate(detail.latest_chapter_at, "slash-date", "", SITE_TIME_ZONE)}`
 							: ""}
 					</p>
 					<h1 className="text-4xl font-semibold tracking-tight md:text-5xl">

@@ -1,6 +1,6 @@
 import type { Post } from "@entities/post/model/types";
 import { getDisplayName } from "@entities/user/model/display-name";
-import { formatDate } from "@shared/lib/date";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { CroppedImage } from "@shared/ui/image-cropper/CroppedImage";
 import { Link } from "@tanstack/react-router";
 import {
@@ -53,7 +53,7 @@ function PostFrame({ post }: PostCardProps) {
 					<CardFrameMeta className="flex flex-wrap gap-x-2 gap-y-1 font-mono">
 						{post.tags[0] ? <span>{post.tags[0]}</span> : null}
 						<time dateTime={post.published_at}>
-							{formatDate(post.published_at, "slash-date", "")}
+							{formatDate(post.published_at, "slash-date", "", SITE_TIME_ZONE)}
 						</time>
 						<span>{post.canonical_url ? "转载" : "原创"}</span>
 					</CardFrameMeta>
@@ -79,7 +79,7 @@ function FeaturedPost({ post }: PostCardProps) {
 					<CardFrameMeta className="mb-2 flex flex-wrap items-center gap-3">
 						<Tag>精选</Tag>
 						<time dateTime={post.published_at}>
-							{formatDate(post.published_at, "slash-date", "")}
+							{formatDate(post.published_at, "slash-date", "", SITE_TIME_ZONE)}
 						</time>
 					</CardFrameMeta>
 					{post.excerpt ? <CardFrameExcerpt>{post.excerpt}</CardFrameExcerpt> : null}
@@ -121,7 +121,7 @@ function FeaturedPost({ post }: PostCardProps) {
 				<p className="mt-4 flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs">
 					{post.author ? <span>{getDisplayName(post.author)}</span> : null}
 					<time dateTime={post.published_at}>
-						{formatDate(post.published_at, "slash-date", "")}
+						{formatDate(post.published_at, "slash-date", "", SITE_TIME_ZONE)}
 					</time>
 					<span>{post.view_count} 次阅读</span>
 					<span>{post.canonical_url ? "转载" : "原创"}</span>
