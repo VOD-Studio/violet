@@ -81,7 +81,7 @@ export function ApplyForm({ form, onFormChange, applicant, onSent }: ApplyFormPr
 	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		if (apply.isPending) return;
-		const found = validateApplication(form, applicant ? undefined : verification.code);
+		const found = validateApplication(form, applicant ? undefined : verification);
 		setErrors(found);
 		const [first] = Object.keys(found);
 		if (first) {

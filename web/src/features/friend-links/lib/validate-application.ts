@@ -17,11 +17,12 @@ export function urlError(value: string): string | undefined {
 /**
  * 送出前检查。没登录的人还要填邮箱和验证码。
  *
+ * @param verification - 登录的人不用验证码，传 undefined
  * @returns 有问题的字段和说明，按表单从上到下排
  */
 export function validateApplication(
 	form: FriendLinkForm,
-	code: string | undefined,
+	verification: { sent: boolean; code: string } | undefined,
 ): ApplicationErrors {
 	const errors: ApplicationErrors = {};
 	if (!form.name.trim()) errors.name = "站名要写";
@@ -30,9 +31,10 @@ export function validateApplication(
 		const message = urlError(form[key]);
 		if (message) errors[key] = message;
 	}
-	if (code !== undefined) {
+	if (verification) {
 		if (!/^\S+@\S+\.\S+$/.test(form.contact_email.trim())) errors.contact_email = "邮箱不对";
-		if (!/^\d{6}$/.test(code)) errors.code = "填邮件里的 6 位数";
+		if (!verification.sent) errors.code = "先点「发给我」，再填收到的 6 位数";
+		else if (!/^\d{6}$/.test(verification.code)) errors.code = "填邮件里的 6 位数";
 	}
 	return errors;
 }

@@ -53,12 +53,26 @@ describe("友链申请", () => {
 		fillSite();
 		fireEvent.submit(screen.getByRole("form", { name: "说说你的站" }));
 		expect(screen.getByText("邮箱不对")).toBeTruthy();
-		expect(screen.getByText("填邮件里的 6 位数")).toBeTruthy();
+		expect(screen.getByText("先点「发给我」，再填收到的 6 位数")).toBeTruthy();
 		expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "邮箱" }));
 		expect(apiPost).not.toHaveBeenCalled();
 		expect((screen.getByRole("textbox", { name: "RSS 地址" }) as HTMLInputElement).value).toBe(
 			"https://reader.example/feed.xml",
 		);
+	});
+
+	it("没让发过验证码时，填满 6 位也不能提交", () => {
+		renderApplication();
+		fillSite();
+		fireEvent.change(screen.getByRole("textbox", { name: "邮箱" }), {
+			target: { value: "reader@example.com" },
+		});
+		const code = screen.getByRole("textbox", { name: "邮箱里的 6 位数" });
+		fireEvent.change(code, { target: { value: "123456" } });
+		fireEvent.submit(screen.getByRole("form", { name: "说说你的站" }));
+		expect(screen.getByText("先点「发给我」，再填收到的 6 位数")).toBeTruthy();
+		expect(document.activeElement).toBe(code);
+		expect(apiPost).not.toHaveBeenCalled();
 	});
 
 	it("发送失败可立即重试，换邮箱后丢弃旧发送结果", async () => {
