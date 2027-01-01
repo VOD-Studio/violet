@@ -47,6 +47,7 @@
 	--brook-core: #fff;
 	--brook-deep: #fff;
 	--brook-lit: #0a7ca3;
+	--brook-dry: #7fa3b2;
 
 	--font-sans:
 		"Figtree Variable", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC",
@@ -128,6 +129,7 @@
 	--brook-core: #f2fbfe;
 	--brook-deep: #3e93ae;
 	--brook-lit: #fff;
+	--brook-dry: #5b7f8d;
 }
 
 /* 前台页面：垫底的湖从上到下两种水色，顶栏漫下来的一层水，页脚水面以上的天。 */

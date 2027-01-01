@@ -15,7 +15,7 @@ export function CommentAuthor({ row }: { row: AdminComment }) {
 		<div className="flex min-w-0 items-center gap-2">
 			<AdminCommentAvatar row={row} />
 			<AdminCommentName row={row} className="min-w-0 truncate text-sm" />
-			<AIBadge show={!!row.is_ai} name={row.author_name} />
+			<AIBadge show={!!row.is_ai} />
 		</div>
 	);
 }

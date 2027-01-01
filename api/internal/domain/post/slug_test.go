@@ -110,7 +110,7 @@ func TestTruncateSlug(t *testing.T) {
 	// 20 段 = 80 字符,截到 slugMaxLen(60) 内最后的 -,即前 14 段完整 + 第15段的3字母
 	// cut[:60] = "aaa-"×15(60字符,末尾是第15组的-),LastIndex=59,返回 cut[:59]
 	const seg = "aaa-"
-	input := strings.Repeat(seg, 20) // 80 字符
+	input := strings.Repeat(seg, 20)        // 80 字符
 	want := strings.Repeat(seg, 14) + "aaa" // 14×4 + 3 = 59 字符,不以 - 结尾
 
 	cases := []struct {

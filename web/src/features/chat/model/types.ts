@@ -94,6 +94,8 @@ export interface BotApproval {
 	/** 将要执行的命令。 */
 	command?: string;
 	expires_at: string;
+	/** 由谁点头，省略时是提出要求的人。 */
+	user_id?: string;
 }
 
 export type BotDecision = "once" | "always" | "reject";
@@ -118,6 +120,15 @@ export interface BotPicks {
 	items: BotPick[];
 }
 
+/** 一步里看的一张图片或一份文件，都来自聊天里的消息。 */
+export interface BotStepAttachment {
+	message_id: string;
+	/** 文件名，图片没有。 */
+	name?: string;
+	/** 文件一共几页，不知道时省略。 */
+	pages?: number;
+}
+
 /** 生成过程中的一步：一段思考，或一次工具调用。 */
 export interface BotToolCall {
 	id?: string;
@@ -139,6 +150,7 @@ export interface BotToolCall {
 	/** 输出前面省略的行数。 */
 	omitted?: number;
 	files?: BotFileChange[];
+	attachments?: BotStepAttachment[];
 	status: "running" | "completed" | "failed";
 	/** 早先回复的参数与返回内容原文。 */
 	arguments?: string;
@@ -147,6 +159,9 @@ export interface BotToolCall {
 	/** 毫秒。 */
 	duration_ms?: number;
 }
+
+/** 没有写完的原因：模型连不上、额度用完、到长度上限、没人点头、用时太长。 */
+export type BotReplyReason = "model" | "quota" | "length" | "approval" | "timeout";
 
 export interface BotReply {
 	status: "pending" | "thinking" | "streaming" | "completed" | "failed";
@@ -166,6 +181,10 @@ export interface BotReply {
 	stopped_by_user?: boolean;
 	/** 没有写完的原因。 */
 	problem?: string;
+	/** 原因的类别，不认识的省略。 */
+	reason?: BotReplyReason;
+	/** 额度什么时候恢复，不知道时省略。 */
+	resets_at?: string;
 	choices?: BotChoice[];
 	approval?: BotApproval;
 	picks?: BotPicks;
@@ -188,6 +207,8 @@ export interface ChatMember {
 	silenced_reason?: string;
 	/** 机器人简介，未填或真人时没有。 */
 	description?: string;
+	/** 谁请进来的；只有会话详情里的灵伴带，以前没记下的省略。 */
+	invited_by?: ChatUser;
 }
 
 export interface SetMemberSilencedInput {
@@ -306,6 +327,8 @@ export interface ChatMessage {
 	conversation_id: string;
 	sender: ChatUser;
 	bot_reply?: BotReply;
+	/** 灵伴答完手上的才会回这条。 */
+	bot_queued?: boolean;
 	type: MessageType;
 	content?: string;
 	/** 正文中 [name:uuid] 自定义表情占位符的解析结果，key 为完整占位符（含方括号） */
@@ -350,6 +373,8 @@ export interface ChatConversation {
 	owner: ChatUser;
 	members?: ChatMember[];
 	last_message?: ChatMessage;
+	/** 灵伴还在写的回复，先写的在前；只有会话列表带。 */
+	active_replies?: ChatMessage[];
 	unread_count: number;
 	/** 未读消息中提及当前用户（含 @所有人）的条数。 */
 	unread_mention_count?: number;

@@ -3,7 +3,7 @@ import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef } 
 import { useChatMotion, useLakeDrop } from "../hooks/use-chat-motion";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { isSilentBotReply } from "../lib/bot-process";
-import type { ChatMessage } from "../model/types";
+import type { ChatMessage, ChatUser } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
 import { BubbleSkin } from "./lake/LakeBubble";
 import { MessageNote, type MessageNoteProps } from "./MessageNote";
@@ -65,6 +65,8 @@ interface ConversationTimelineProps {
 	/** 在该消息 ID 之后插入「以下为新消息」分隔线；"__start__" 表示插在首条消息之前。 */
 	unreadDividerAfterID?: string | null;
 	renderMessage: (message: ChatMessage, place: MessagePlace) => ReactNode;
+	/** 对方的头像，省略时点了去个人主页。 */
+	renderAvatar?: (user: ChatUser, className: string) => ReactNode;
 	/** 说明行不经过 `renderMessage`，跳转时也要找得到。 */
 	registerNode?: MessageNoteProps["registerNode"];
 	onReedit?: MessageNoteProps["onReedit"];
@@ -76,6 +78,7 @@ export function ConversationTimeline({
 	currentUserID,
 	unreadDividerAfterID = null,
 	renderMessage,
+	renderAvatar,
 	registerNode,
 	onReedit,
 }: ConversationTimelineProps) {
@@ -137,6 +140,8 @@ export function ConversationTimeline({
 				const previous = group?.messages.at(-1);
 				if (
 					previous &&
+					// 灵伴的每条回复各有一行过程，不并在一起
+					!message.sender.is_bot &&
 					previous.sender.id === message.sender.id &&
 					at - Date.parse(previous.created_at) < GROUP_GAP_MS
 				) {
@@ -233,6 +238,7 @@ export function ConversationTimeline({
 						mine={unit.messages[0].sender.id === currentUserID}
 						following={following}
 						renderMessage={renderMessage}
+						renderAvatar={renderAvatar}
 					/>
 				);
 			})}
@@ -263,14 +269,21 @@ function useSplashOnRecolor(group: RefObject<HTMLElement | null>, themeID: strin
 	}, [group, themeID, mine, motion, drop]);
 }
 
-interface MessageGroupProps extends Pick<ConversationTimelineProps, "messages" | "renderMessage"> {
+interface MessageGroupProps
+	extends Pick<ConversationTimelineProps, "messages" | "renderMessage" | "renderAvatar"> {
 	mine: boolean;
 	/** 上一条就是它在回的那条的消息。 */
 	following: ReadonlySet<string>;
 }
 
 /** 同一个人连着说的几条：相连的气泡之间有水颈，对方的头像停在最下面。 */
-function MessageGroup({ messages, mine, following, renderMessage }: MessageGroupProps) {
+function MessageGroup({
+	messages,
+	mine,
+	following,
+	renderMessage,
+	renderAvatar,
+}: MessageGroupProps) {
 	const ref = useRef<HTMLDivElement>(null);
 	const { bubble_theme_id: themeID } = useChatAppearance(messages[0].sender.id);
 	useSplashOnRecolor(ref, themeID, mine);
@@ -298,7 +311,9 @@ function MessageGroup({ messages, mine, following, renderMessage }: MessageGroup
 					className="pointer-events-none absolute inset-y-0 left-0 row-start-1 -row-end-2 flex w-9 flex-col-reverse"
 				>
 					<div className="pointer-events-auto sticky top-0 bottom-[calc(var(--chat-dock,0px)+0.5rem)]">
-						<ChatAvatar user={messages[0].sender} className="size-9" />
+						{renderAvatar?.(messages[0].sender, "size-9") || (
+							<ChatAvatar user={messages[0].sender} className="size-9" />
+						)}
 					</div>
 				</div>
 			)}

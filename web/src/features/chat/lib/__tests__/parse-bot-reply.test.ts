@@ -86,3 +86,42 @@ it("丢掉格式不对的内容", () => {
 		})?.tool_calls ?? [];
 	expect(call).toEqual({ name: "联网检索", status: "completed" });
 });
+
+it("读出没写完的原因、由谁点头和看的附件，不认识的原因不留", () => {
+	const reply = parseBotReply({
+		status: "failed",
+		revision: 1,
+		updated_at: "2026-12-30T08:00:00Z",
+		reason: "quota",
+		resets_at: "2026-12-31T00:00:00Z",
+		approval: { id: "p", title: "推上去", expires_at: "2026-12-30T08:10:00Z", user_id: "u" },
+		tool_calls: [
+			{
+				name: "读文件",
+				status: "completed",
+				attachments: [
+					{ message_id: "m1" },
+					{ message_id: "m2", name: "路线.pdf", pages: 12 },
+					{ name: "没有出处" },
+				],
+			},
+		],
+	});
+	expect(reply).toMatchObject({
+		reason: "quota",
+		resets_at: "2026-12-31T00:00:00Z",
+		approval: { user_id: "u" },
+	});
+	expect(reply?.tool_calls?.[0].attachments).toEqual([
+		{ message_id: "m1" },
+		{ message_id: "m2", name: "路线.pdf", pages: 12 },
+	]);
+	expect(
+		parseBotReply({
+			status: "failed",
+			revision: 1,
+			updated_at: "2026-12-30T08:00:00Z",
+			reason: "别的",
+		})?.reason,
+	).toBeUndefined();
+});

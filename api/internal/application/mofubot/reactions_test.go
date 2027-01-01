@@ -22,6 +22,10 @@ func (s *stubReactionChat) SendBotMessage(context.Context, appchat.SendMessageIn
 	return appchat.MessageDTO{}, nil
 }
 func (s *stubReactionChat) SetTyping(context.Context, appchat.SetTypingInput) error { return nil }
+func (s *stubReactionChat) SetBotQueue(context.Context, shared.ID, shared.ID, []shared.ID) error {
+	return nil
+}
+
 func (s *stubReactionChat) SaveBotReply(context.Context, appchat.BotReplyInput) error {
 	return nil
 }

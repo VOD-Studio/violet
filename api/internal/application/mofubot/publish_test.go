@@ -283,4 +283,3 @@ func TestPublishOwnDiary(t *testing.T) {
 	assert.Equal(t, "2026-12-31", fakeDiaries.created[0].DiaryDate)
 	assert.Equal(t, []string{"/uploads/post-pic"}, fakeDiaries.created[0].Images)
 }
-

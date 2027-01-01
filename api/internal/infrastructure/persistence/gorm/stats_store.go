@@ -59,7 +59,7 @@ func (s *StatsStore) GetDashboard(ctx context.Context) (domainstats.DashboardSta
 	now := time.Now()
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	yesterdayStart := todayStart.AddDate(0, 0, -1)
-	mondayStart := todayStart.AddDate(0, 0, -((int(now.Weekday())+6)%7))
+	mondayStart := todayStart.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
 	lastMondayStart := mondayStart.AddDate(0, 0, -7)
 	if err := s.db.WithContext(ctx).Model(&newmodel.PostView{}).
 		Where("created_at >= ?", todayStart).Count(&stats.TodayViews).Error; err != nil {

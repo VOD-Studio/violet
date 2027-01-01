@@ -37,7 +37,9 @@ function Glint({ tone = "step" }: { tone?: "step" | "thought" | "failed" | "end"
 			aria-hidden="true"
 			className={cn(
 				"relative shrink-0 rounded-[50%]",
-				small ? "mt-2.25 mr-0.25 ml-0.5 h-0.75 w-2.25" : "mt-2.25 -mr-0.25 h-0.875 w-3.25",
+				small
+					? "mt-2.25 mr-0.25 ml-0.5 h-0.75 w-2.25"
+					: "mt-2.25 -mr-0.25 h-[3.5px] w-3.25",
 				tone === "failed" ? "bg-(--lake-coral)" : "bg-(--lake-deep)",
 				tone === "end" && "opacity-45",
 			)}
@@ -114,9 +116,10 @@ function ToolRow({ step, onOpen }: { step: BotStep; onOpen?: () => void }) {
 				{step.plan.length > 0 && <span>{step.plan.length} 步</span>}
 				{step.tasks.length > 0 && <span>{step.tasks.length} 个帮手</span>}
 				{step.sources.length > 0 && <BotSiteStack sources={step.sources} limit={3} />}
-				{step.problem && (
-					<span className="font-medium text-(--lake-coral)">（{step.problem}）</span>
+				{step.state === "failed" && (
+					<span className="shrink-0 font-medium text-(--lake-coral)">没做成</span>
 				)}
+				{step.problem && <span className="w-full text-[13px]">{step.problem}</span>}
 			</span>
 			<Took ms={step.ms} />
 		</>

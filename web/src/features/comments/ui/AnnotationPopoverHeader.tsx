@@ -29,7 +29,7 @@ export function AnnotationPopoverHeader({
 			</span>
 			{showAiBadge && (
 				<span className="inline-flex h-6 shrink-0 items-center">
-					<AIBadge show name={target.author?.name} />
+					<AIBadge show />
 				</span>
 			)}
 			{target.authors.length > 1 && (

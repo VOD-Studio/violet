@@ -179,7 +179,7 @@ export function CommentModerationPane({
 									row={comment}
 									className="text-sm font-semibold text-foreground"
 								/>
-								<AIBadge show={!!comment.is_ai} name={comment.author_name} />
+								<AIBadge show={!!comment.is_ai} />
 								{comment.author_provider && (
 									<Badge tone="neutral">
 										{PROVIDER_LABELS[comment.author_provider]}

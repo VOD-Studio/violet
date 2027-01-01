@@ -1,4 +1,5 @@
 package mcp
+
 import (
 	"context"
 	"testing"
@@ -13,8 +14,8 @@ import (
 
 // fakeLookup 内存版 TokenLookup，按 hash 注入 PAT。
 type fakeLookup struct {
-	pat  *domainapitoken.PAT
-	err  error
+	pat           *domainapitoken.PAT
+	err           error
 	lastTouchedID string
 }
 

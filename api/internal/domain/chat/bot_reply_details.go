@@ -15,6 +15,9 @@ const (
 	maxBotDiff      = 8000
 	maxBotReason    = 500
 	maxBotReference = 200
+	maxBotAttached  = 20
+	// maxApprovalWait 之后的到期时间不可信，免得一条回复永远显示在等人。
+	maxApprovalWait = time.Hour
 )
 
 // BotReplyDetails 是一条回复除正文和过程以外的内容，都来自 MofuBot，不可信，只作为文字显示。
@@ -31,12 +34,45 @@ type BotReplyDetails struct {
 	StoppedByUser bool `json:"stopped_by_user,omitempty"`
 	// Problem 没有写完的原因。
 	Problem string `json:"problem,omitempty"`
+	// Reason 是这个原因的类别，不认识的为空。
+	Reason BotReplyReason `json:"reason,omitempty"`
+	// ResetsAt 额度什么时候恢复，不知道时为空。
+	ResetsAt *time.Time `json:"resets_at,omitempty"`
 	// Choices 是反问时给出的现成答案，问题写在正文里。
 	Choices []BotChoice `json:"choices,omitempty"`
 	// Approval 是正在等人同意的一件事，有了决定或回复结束后为空。
 	Approval *BotApproval `json:"approval,omitempty"`
 	// Picks 是推荐的几样东西，开场白写在正文里。
 	Picks *BotPicks `json:"picks,omitempty"`
+}
+
+// BotReplyReason 是回复没有写完的原因类别。
+type BotReplyReason string
+
+const (
+	// BotReasonModel 模型连不上或没有响应。
+	BotReasonModel BotReplyReason = "model"
+	// BotReasonQuota 额度用完了。
+	BotReasonQuota BotReplyReason = "quota"
+	// BotReasonLength 写到长度上限，已有的正文照常算作回答。
+	BotReasonLength BotReplyReason = "length"
+	// BotReasonApproval 到期没有人同意。
+	BotReasonApproval BotReplyReason = "approval"
+	// BotReasonTimeout 用时太长。
+	BotReasonTimeout BotReplyReason = "timeout"
+)
+
+// BotReplyReasons 是认识的全部原因类别。
+var BotReplyReasons = []BotReplyReason{BotReasonModel, BotReasonQuota, BotReasonLength, BotReasonApproval, BotReasonTimeout}
+
+// BotStepAttachment 是一步里看的一张图片或一份文件，都来自聊天里的消息。
+type BotStepAttachment struct {
+	// MessageID 带有它的消息。
+	MessageID string `json:"message_id"`
+	// Name 文件名，图片没有。
+	Name string `json:"name,omitempty"`
+	// Pages 文件一共几页，数不出来时为 0。
+	Pages int `json:"pages,omitempty"`
 }
 
 // BotChoice 是反问时可以直接选的一个答案。
@@ -48,6 +84,8 @@ type BotChoice struct {
 // BotApproval 是要提出要求的人同意才会做的一件事。
 type BotApproval struct {
 	ID string `json:"id"`
+	// UserID 由谁决定；旧版本的 MofuBot 没有给出时为空，按提出要求的人算。
+	UserID string `json:"user_id,omitempty"`
 	// Title 要做什么。
 	Title string `json:"title"`
 	// Detail 会碰到什么、有什么影响。
@@ -102,6 +140,12 @@ func (d BotReplyDetails) clip(settled bool) BotReplyDetails {
 	d.Reference = clipRunes(d.Reference, maxBotReference)
 	d.Model, d.Problem, d.Tokens = clipRunes(d.Model, maxBotStepLabel), clipRunes(d.Problem, maxBotReason), max(d.Tokens, 0)
 	d.DurationMS = max(d.DurationMS, 0)
+	if !settled || !slices.Contains(BotReplyReasons, d.Reason) {
+		d.Reason = ""
+	}
+	if d.Reason != BotReasonQuota {
+		d.ResetsAt = nil
+	}
 	choices := slices.Clone(d.Choices[:min(len(d.Choices), maxBotChoices)])
 	for i, c := range choices {
 		choices[i] = BotChoice{Title: clipRunes(strings.TrimSpace(c.Title), maxBotStepLabel), Detail: clipRunes(c.Detail, maxBotStepLabel)}
@@ -111,7 +155,7 @@ func (d BotReplyDetails) clip(settled bool) BotReplyDetails {
 		d.Approval = nil
 	} else {
 		a := *d.Approval
-		a.ID, a.Title = clipRunes(a.ID, maxBotReference), clipRunes(a.Title, maxBotStepLabel)
+		a.ID, a.UserID, a.Title = clipRunes(a.ID, maxBotReference), clipRunes(a.UserID, maxBotReference), clipRunes(a.Title, maxBotStepLabel)
 		a.Detail, a.Command = clipRunes(a.Detail, maxBotReason), clipRunes(a.Command, maxBotStepText)
 		d.Approval = &a
 	}
@@ -173,6 +217,15 @@ func clipBotFiles(files []BotFileChange) []BotFileChange {
 		f.Added, f.Removed = max(f.Added, 0), max(f.Removed, 0)
 	}
 	return files
+}
+
+func clipBotAttachments(attachments []BotStepAttachment) []BotStepAttachment {
+	attachments = slices.Clone(attachments[:min(len(attachments), maxBotAttached)])
+	for i := range attachments {
+		a := &attachments[i]
+		a.MessageID, a.Name, a.Pages = clipRunes(a.MessageID, maxBotReference), clipRunes(a.Name, maxBotStepLabel), max(a.Pages, 0)
+	}
+	return attachments
 }
 
 // webAddress 只接受长度合理的网页地址，数据库存不了 NUL。

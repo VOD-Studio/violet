@@ -164,6 +164,7 @@ func (r *CustomEmojiRepository) Delete(ctx context.Context, e *domaincustomemoji
 		Where("id = ?", e.ID().UUID()).
 		Update("deleted_at", e.DeletedAt()).Error
 }
+
 // customEmojiWithOwnerRow FindPageWithOwner 的联表行（ce.* + 上传者字段）。
 type customEmojiWithOwnerRow struct {
 	model.CustomEmoji

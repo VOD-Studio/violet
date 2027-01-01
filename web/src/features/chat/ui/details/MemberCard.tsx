@@ -1,3 +1,4 @@
+import { Pond } from "@shared/ui/pond";
 import { SpringHeight } from "@shared/ui/spring-height";
 import { useMutation } from "@tanstack/react-query";
 import { WaterButton, WaterInput, WaterSegments } from "@violet/ui";
@@ -25,6 +26,7 @@ import {
 	useSetMemberSilenced,
 } from "../../api/queries";
 import { useTransferOwner, useUnbanMember } from "../../api/room-management";
+import { doingOf, useActiveReplies } from "../../hooks/use-active-replies";
 import { useOpenDirect } from "../../hooks/use-open-direct";
 import type { MemberRights } from "../../lib/member-rights";
 import type { ChatConversation, ChatMember, ChatUser } from "../../model/types";
@@ -109,6 +111,10 @@ function MainPage({
 	onPage,
 }: MemberCardProps & { onPage: (page: Page) => void }) {
 	const { user } = member;
+	const working = useActiveReplies(conversation)
+		.filter(({ sender }) => sender.id === user.id)
+		.at(-1);
+	const doing = working && doingOf(working);
 	const silence = useSetMemberSilenced();
 	const setRole = useSetMemberRole();
 	const silenced = !rights.speaking && isMemberSilenced(member);
@@ -135,7 +141,13 @@ function MainPage({
 		<>
 			<div className="grid justify-items-center gap-0.5 px-2.5 pt-3.5 pb-3 text-center">
 				<span className={cn(silenced && "opacity-60 grayscale-85")}>
-					<ChatAvatar user={user} linked={false} className="size-18 text-2xl" />
+					{user.is_bot ? (
+						<Pond size={72}>
+							<ChatAvatar user={user} linked={false} className="size-18 text-2xl" />
+						</Pond>
+					) : (
+						<ChatAvatar user={user} linked={false} className="size-18 text-2xl" />
+					)}
 				</span>
 				<b className="mt-2 flex max-w-full flex-wrap items-center justify-center gap-1.75 text-lg font-bold wrap-anywhere">
 					{nameOf(member)}
@@ -144,12 +156,24 @@ function MainPage({
 					<UserSiteBadges user={user} />
 				</b>
 				<span className="max-w-full text-[13px] wrap-anywhere tabular-nums text-muted-foreground">
-					{memberStatus(member, online, silenced)}
+					{doing && !silenced ? (
+						<>
+							<span className="font-medium text-foreground">{doing.label}</span>{" "}
+							{doing.text}
+						</>
+					) : (
+						memberStatus(member, online, silenced)
+					)}
 					{silenced && member.silenced_reason && (
 						<span className="block">原因：{member.silenced_reason}</span>
 					)}
 				</span>
 			</div>
+			{user.is_bot && member.invited_by && conversation.kind !== "direct" && (
+				<p className="mx-2.5 pb-3 text-center text-[13px] text-muted-foreground">
+					{member.invited_by.display_name || member.invited_by.username} 请进来的
+				</p>
+			)}
 			{canMessage && (
 				<CardItem
 					icon={MessageCircle}

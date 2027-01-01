@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"violet-api/internal/domain/shared"
 	domainsubscription "violet-api/internal/domain/subscription"
 	domainentry "violet-api/internal/domain/subscription_entry"
-	"violet-api/internal/domain/shared"
 
 	apppost "violet-api/internal/application/post"
 	appshared "violet-api/internal/application/shared"
@@ -20,9 +20,9 @@ import (
 // --- FetchOne 依赖的 fake ---
 
 type fakeEntryRepo struct {
-	byKey map[string]*domainentry.SubscriptionEntry // key = subID|guid
-	saved []*domainentry.SubscriptionEntry
-	err   error
+	byKey   map[string]*domainentry.SubscriptionEntry // key = subID|guid
+	saved   []*domainentry.SubscriptionEntry
+	err     error
 	saveErr error // 仅 Save 失败（FindBySubAndGUID 不受影响）
 }
 
@@ -363,7 +363,6 @@ func TestFetchOne_BackfillSaveFailureIgnored(t *testing.T) {
 	require.Len(t, entryRepo.saved, 1)
 	assert.NotNil(t, entryRepo.saved[0].PostID(), "post_id 应回填")
 }
-
 
 // ---- FetchNow（抓取 + 状态更新完整编排）----
 

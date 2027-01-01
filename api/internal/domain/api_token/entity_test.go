@@ -91,19 +91,19 @@ func TestPAT_IsExpired(t *testing.T) {
 
 	t.Run("never_expires", func(t *testing.T) {
 		p, _, _ := NewPAT("u-1", "x", []string{ScopePostsRead}, time.Time{}, now)
-		assert.False(t, p.IsExpired(now.Add(10 * 365 * 24 * time.Hour)))
+		assert.False(t, p.IsExpired(now.Add(10*365*24*time.Hour)))
 	})
 
 	t.Run("not_yet_expired", func(t *testing.T) {
 		expires := now.Add(90 * 24 * time.Hour)
 		p, _, _ := NewPAT("u-1", "x", []string{ScopePostsRead}, expires, now)
-		assert.False(t, p.IsExpired(now.Add(89 * 24 * time.Hour)))
+		assert.False(t, p.IsExpired(now.Add(89*24*time.Hour)))
 	})
 
 	t.Run("expired", func(t *testing.T) {
 		expires := now.Add(90 * 24 * time.Hour)
 		p, _, _ := NewPAT("u-1", "x", []string{ScopePostsRead}, expires, now)
-		assert.True(t, p.IsExpired(now.Add(91 * 24 * time.Hour)))
+		assert.True(t, p.IsExpired(now.Add(91*24*time.Hour)))
 	})
 }
 

@@ -6,13 +6,16 @@ import type {
 	BotPicks,
 	BotPlanItem,
 	BotReply,
+	BotReplyReason,
 	BotSource,
+	BotStepAttachment,
 	BotStepTask,
 	BotToolCall,
 } from "../model/types";
 
 const BOT_REPLY_STATUSES = ["pending", "thinking", "streaming", "completed", "failed"];
 const TOOL_CALL_STATUSES = ["running", "completed", "failed"];
+const REASONS: readonly unknown[] = ["model", "quota", "length", "approval", "timeout"];
 const MAX_TOOL_CALLS = 40;
 const MAX_SOURCES = 10;
 const MAX_TASKS = 8;
@@ -54,6 +57,14 @@ function parseFiles(value: unknown): BotFileChange[] {
 	);
 }
 
+function parseAttachments(value: unknown): BotStepAttachment[] {
+	return records(value).flatMap(({ message_id, name, pages }) =>
+		typeof message_id === "string"
+			? [{ message_id, name: text(name), pages: count(pages) || undefined }]
+			: [],
+	);
+}
+
 function parseChoices(value: unknown): BotChoice[] {
 	return records(value).flatMap(({ title, detail }) =>
 		typeof title === "string" ? [{ title, detail: text(detail) }] : [],
@@ -66,7 +77,14 @@ function parseApproval(value: unknown): BotApproval | undefined {
 	const title = text(item?.title);
 	const expires_at = text(item?.expires_at);
 	if (!id || !title || !expires_at) return undefined;
-	return { id, title, expires_at, detail: text(item.detail), command: text(item.command) };
+	return {
+		id,
+		title,
+		expires_at,
+		detail: text(item.detail),
+		command: text(item.command),
+		user_id: text(item.user_id),
+	};
 }
 
 const parseLabels = (value: unknown) =>
@@ -155,6 +173,8 @@ function parseBotToolCalls(value: unknown): BotToolCall[] | undefined {
 		if (count(call.omitted)) parsed.omitted = count(call.omitted);
 		const files = parseFiles(call.files);
 		if (files.length > 0) parsed.files = files;
+		const attachments = parseAttachments(call.attachments);
+		if (attachments.length > 0) parsed.attachments = attachments;
 		if (typeof call.arguments === "string") parsed.arguments = call.arguments;
 		if (typeof call.result === "string") parsed.result = call.result;
 		if (typeof call.error === "string") parsed.error = call.error;
@@ -189,6 +209,8 @@ export function parseBotReply(value: unknown): BotReply | undefined {
 	if (reply.stoppable === true) parsed.stoppable = true;
 	if (reply.stopped_by_user === true) parsed.stopped_by_user = true;
 	parsed.problem = text(reply.problem);
+	if (REASONS.includes(reply.reason)) parsed.reason = reply.reason as BotReplyReason;
+	parsed.resets_at = text(reply.resets_at);
 	const choices = parseChoices(reply.choices);
 	if (choices.length > 0) parsed.choices = choices;
 	parsed.approval = parseApproval(reply.approval);

@@ -123,8 +123,8 @@ func BuildHostConfig(limits domaincoderunner.ResourceLimits) container.HostConfi
 		Tmpfs: map[string]string{
 			"/code": "size=16m,mode=1777",
 			// Go 冷编译的临时对象可使用任务内存额度，实际页仍受同一内存 cgroup 限制。
-			"/tmp":  fmt.Sprintf("size=%dm,mode=1777,exec,nosuid,nodev", limits.MemoryMB),
-			"/run":  "size=16m,mode=1777",
+			"/tmp": fmt.Sprintf("size=%dm,mode=1777,exec,nosuid,nodev", limits.MemoryMB),
+			"/run": "size=16m,mode=1777",
 		},
 		// 权限收敛：丢弃全部 Linux capabilities
 		CapDrop:     []string{"ALL"},

@@ -6,9 +6,9 @@ import "testing"
 // emails[0] 兜底曾允许未验证 email 参与账号匹配——在 GitHub 挂他人邮箱即可接管 violet 账号。
 func TestPickPrimaryVerifiedEmail(t *testing.T) {
 	cases := []struct {
-		name  string
+		name   string
 		emails []githubEmail
-		want  string
+		want   string
 	}{
 		{
 			name: "primary 且 verified 命中",

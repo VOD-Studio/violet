@@ -52,17 +52,17 @@ type PublicationUnitOfWork interface {
 
 // PostDTO 文章读模型
 type PostDTO struct {
-	ID             string       `json:"id"`
-	Title          string       `json:"title"`
-	Slug           string       `json:"slug"`
-	ContentMD      string       `json:"content_md"`
-	ContentHTML    string       `json:"content_html"`
-	Excerpt        string       `json:"excerpt"`
-	CoverImage     string       `json:"cover_image"`
-	Status         string       `json:"status"`
-	AuthorID       string       `json:"author_id"`
-	Author         *AuthorDTO   `json:"author,omitempty"`        // 文章所有者（Owner）
-	Collaborators  []*AuthorDTO `json:"collaborators,omitempty"` // 协同者列表（编辑过但非所有者），按首次编辑时间排序
+	ID               string         `json:"id"`
+	Title            string         `json:"title"`
+	Slug             string         `json:"slug"`
+	ContentMD        string         `json:"content_md"`
+	ContentHTML      string         `json:"content_html"`
+	Excerpt          string         `json:"excerpt"`
+	CoverImage       string         `json:"cover_image"`
+	Status           string         `json:"status"`
+	AuthorID         string         `json:"author_id"`
+	Author           *AuthorDTO     `json:"author,omitempty"`        // 文章所有者（Owner）
+	Collaborators    []*AuthorDTO   `json:"collaborators,omitempty"` // 协同者列表（编辑过但非所有者），按首次编辑时间排序
 	ViewCount        int            `json:"view_count"`
 	IsFeatured       bool           `json:"is_featured"`
 	ShowSignature    bool           `json:"show_signature"`
@@ -125,15 +125,15 @@ type PostStatusCountsDTO struct {
 // PostListItemDTO 文章列表项，不含正文，避免响应过大。
 // ListPublished 与 ListAll 共用；详情接口仍返回完整 PostDTO。
 type PostListItemDTO struct {
-	ID            string         `json:"id"`
-	Slug          string         `json:"slug"`
-	Title         string         `json:"title"`
-	Excerpt       string         `json:"excerpt"`
-	CoverImage    string         `json:"cover_image"`
-	Status        string         `json:"status"`
-	IsFeatured    bool           `json:"is_featured"`
-	ViewCount     int            `json:"view_count"`
-	CommentCount  int64          `json:"comment_count"`
+	ID           string `json:"id"`
+	Slug         string `json:"slug"`
+	Title        string `json:"title"`
+	Excerpt      string `json:"excerpt"`
+	CoverImage   string `json:"cover_image"`
+	Status       string `json:"status"`
+	IsFeatured   bool   `json:"is_featured"`
+	ViewCount    int    `json:"view_count"`
+	CommentCount int64  `json:"comment_count"`
 
 	// ReadingMinutes 按正文字数估算的阅读分钟数。
 	ReadingMinutes int `json:"reading_minutes"`
@@ -499,16 +499,16 @@ func (s *Service) listPage(ctx context.Context, filter domain.ListFilter, q shar
 
 // CreateInput 创建文章入参
 type CreateInput struct {
-	AuthorID       string
-	Title          string
-	Slug           string
-	ContentMD      string
-	ContentHTML    string
-	Excerpt        string
-	CoverImage     string
-	SEOTitle       string
-	SEODescription string
-	CanonicalURL   *string // 转载源 URL；nil = 原创，非 nil = 转载
+	AuthorID         string
+	Title            string
+	Slug             string
+	ContentMD        string
+	ContentHTML      string
+	Excerpt          string
+	CoverImage       string
+	SEOTitle         string
+	SEODescription   string
+	CanonicalURL     *string // 转载源 URL；nil = 原创，非 nil = 转载
 	Tags             []string
 	IsFeatured       bool
 	ShowSignature    bool
@@ -605,15 +605,15 @@ func resolveSlugConflict(ctx context.Context, repo domain.PostRepository, slug s
 
 // UpdateInput 更新文章入参
 type UpdateInput struct {
-	ID             string
-	Title          string
-	Slug           string
-	ContentMD      string
-	ContentHTML    string
-	Excerpt        string
-	CoverImage     string
-	SEOTitle       string
-	SEODescription string
+	ID                   string
+	Title                string
+	Slug                 string
+	ContentMD            string
+	ContentHTML          string
+	Excerpt              string
+	CoverImage           string
+	SEOTitle             string
+	SEODescription       string
 	CanonicalURL         *string // 转载源 URL；nil = 原创，非 nil = 转载
 	PreserveCanonicalURL bool    // 请求未携带 canonical_url 时保持原值；显式传 null/空串才切回原创。
 	Tags                 []string

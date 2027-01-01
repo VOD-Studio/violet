@@ -2,18 +2,18 @@
 package friendlink
 
 import (
-	appfriendlink "violet-api/internal/application/friendlink"
-	"violet-api/internal/domain/shared"
-	domainuser "violet-api/internal/domain/user"
-	ifmw "violet-api/internal/interfaces/http/middleware"
-	"violet-api/internal/interfaces/http/response"
-	mw "violet-api/internal/middleware"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"github.com/go-playground/validator/v10"
 	"net/http"
+	appfriendlink "violet-api/internal/application/friendlink"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
+	mw "violet-api/internal/middleware"
 )
 
 // friendlinkService handler 层依赖的 application service 接口视图。

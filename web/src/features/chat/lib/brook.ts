@@ -5,10 +5,12 @@ import {
 	springStop,
 	springTo,
 } from "@shared/lib/spring";
+import { clamp, round, type Streak, taper } from "@shared/lib/water-line";
 import type { BrookKind } from "./bot-process";
+import { pictureHue } from "./picture-hue";
 
-/** 怎样结束：做完一道光扫到底，出错水面断开，停下水当场定住。 */
-export type BrookEnd = "done" | "fail" | "stop";
+/** 怎样结束：做完一道光扫到底，没做成水面断开，停下水当场定住，过期退回头像脚下，没了来源整条落下去。 */
+export type BrookEnd = "done" | "fail" | "stop" | "late" | "dry";
 
 export interface Brook {
 	/** 换一种动法。 */
@@ -32,8 +34,6 @@ export interface BrookOptions {
 	kind: BrookKind;
 }
 
-/** 一条细光：沿途的点和每一点的半宽。 */
-type Streak = [x: number, y: number, width: number][];
 type Weights = Record<BrookKind, number> & { paint: () => void };
 type Glow = readonly [x: number, y: number, rx: number, ry: number, opacity: number];
 
@@ -41,6 +41,8 @@ const SVG = "http://www.w3.org/2000/svg";
 /** 水面静下来时的高度，从头像上沿算起。 */
 const SURFACE = 37.5;
 const AVATAR = 36;
+/** 没了来源时整条落下去多少。 */
+const SINK = 9;
 /** 倒影切成几条，每条多高。 */
 const SLICES = 7;
 const SLICE = 2;
@@ -59,7 +61,6 @@ const STILL: Record<BrookKind, number> = {
 };
 const KINDS = Object.keys(STILL) as BrookKind[];
 
-const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value));
 const smooth = (value: number) => {
 	const t = clamp(value);
 	return t * t * (3 - 2 * t);
@@ -68,26 +69,6 @@ const mix = (from: number, to: number, part: number) => from + (to - from) * par
 /** 先起后落的一段。 */
 const hump = (part: number, rise = 0.25, fall = 0.4) =>
 	smooth(part / rise) * smooth((1 - part) / fall);
-const round = (value: number) => Math.round(value * 100) / 100;
-
-/** 沿着一串点按宽度往两边撑开，两头收尖。 */
-function taper(points: Streak, scale: number): string {
-	if (points.length < 2) return "";
-	let there = "";
-	let back = "";
-	points.forEach(([x, y, width], index) => {
-		const before = points[Math.max(0, index - 1)];
-		const after = points[Math.min(points.length - 1, index + 1)];
-		const dx = after[0] - before[0];
-		const dy = after[1] - before[1];
-		const length = Math.hypot(dx, dy) || 1;
-		const nx = (-dy / length) * width * scale;
-		const ny = (dx / length) * width * scale;
-		there += `${index ? "L" : "M"}${round(x + nx)} ${round(y + ny)}`;
-		back = `L${round(x - nx)} ${round(y - ny)}${back}`;
-	});
-	return `${there}${back}Z`;
-}
 
 function streak(x: number, y: number, length: number, width: number): Streak {
 	const count = Math.max(4, Math.ceil(length / 2.6));
@@ -106,39 +87,6 @@ function bezier(a: Point, b: Point, c: Point, d: Point, part: number): [number, 
 		3 * rest * part * part * c[i] +
 		part ** 3 * d[i];
 	return [at(0), at(1)];
-}
-
-/** 头像里最显眼的暖色的色相；没有图、图在别的站点、颜色偏冷偏灰时为 null。 */
-function warmHue(image: Element | null): number | null {
-	if (!(image instanceof HTMLImageElement) || !image.complete || !image.naturalWidth) return null;
-	try {
-		const canvas = document.createElement("canvas");
-		canvas.width = 12;
-		canvas.height = 12;
-		const context = canvas.getContext("2d");
-		if (!context) return null;
-		context.drawImage(image, 0, 0, 12, 12);
-		const { data } = context.getImageData(0, 0, 12, 12);
-		let [red, green, blue, total] = [0, 0, 0, 0];
-		for (let i = 0; i < data.length; i += 4) {
-			const high = Math.max(data[i], data[i + 1], data[i + 2]);
-			const low = Math.min(data[i], data[i + 1], data[i + 2]);
-			const weight = ((high - low) * data[i + 3]) / 255;
-			red += data[i] * weight;
-			green += data[i + 1] * weight;
-			blue += data[i + 2] * weight;
-			total += weight;
-		}
-		if (total < 144 * 20 || red <= blue) return null;
-		const high = Math.max(red, green, blue);
-		const range = high - Math.min(red, green, blue);
-		if (range / total < 12) return null;
-		const sector = high === red ? (green - blue) / range : 2 + (blue - red) / range;
-		return Math.round((sector * 60 + 360) % 360);
-	} catch {
-		// 图在别的站点上，读不到颜色
-		return null;
-	}
 }
 
 let sequence = 0;
@@ -178,6 +126,21 @@ function buildSvg() {
 	});
 	add(deep, "stop", { offset: "0", "stop-opacity": ".5" });
 	add(deep, "stop", { offset: "1", "stop-opacity": "0" });
+	// 断口发红，离开断口就是水本来的颜色
+	const crack = add(defs, "linearGradient", {
+		id: `${id}-crack`,
+		gradientUnits: "userSpaceOnUse",
+		x1: "-10",
+		y1: "0",
+		x2: "200",
+		y2: "0",
+	});
+	for (const offset of ["0", ".22", ".42", ".66", "1"]) {
+		add(crack, "stop", {
+			offset,
+			class: offset === ".42" ? "chat-brook-crack" : "chat-brook-whole",
+		});
+	}
 	return {
 		svg,
 		body: add(svg, "path", { fill: `url(#${id}-deep)` }),
@@ -188,26 +151,36 @@ function buildSvg() {
 			add(svg, "path", { class: `chat-brook-${tone}` }),
 		),
 		edge: add(svg, "path", { class: "chat-brook-edge" }),
+		crack,
 	};
 }
 
-/** 头像的倒影：翻过来切成几条，每条各自左右晃。 */
-function buildMirror(avatar: HTMLElement) {
-	const mirror = document.createElement("span");
-	mirror.className = "chat-brook-mirror";
-	const picture = avatar.querySelector("[data-chat-avatar-image]");
+interface Mirror {
+	element: HTMLElement;
+	slices: { slice: HTMLElement; copy: HTMLElement }[];
+	/** 映的东西多高。 */
+	height: number;
+	/** 每条隔多远。 */
+	step: number;
+}
+
+/** 一样东西的倒影：翻过来切成几条，每条各自左右晃。 */
+function buildMirror(picture: Element | null, height: number, count: number, step: number): Mirror {
+	const element = document.createElement("span");
+	element.className = "chat-brook-mirror";
 	const slices = !picture
 		? []
-		: Array.from({ length: SLICES }, (_, index) => {
+		: Array.from({ length: count }, (_, index) => {
 				const slice = document.createElement("span");
-				slice.style.top = `${index * SLICE}px`;
+				slice.style.top = `${index * step}px`;
 				const copy = picture.cloneNode(true) as HTMLElement;
 				if (copy instanceof HTMLImageElement) copy.alt = "";
+				delete copy.dataset.lit;
 				slice.append(copy);
-				mirror.append(slice);
+				element.append(slice);
 				return { slice, copy };
 			});
-	return { mirror, slices };
+	return { element, slices, height, step };
 }
 
 /** 那一行里一段文字的位置，从头像左边算起。 */
@@ -227,10 +200,15 @@ interface Words {
  */
 export function createBrook({ host, avatar, line, bubble, kind: initial }: BrookOptions): Brook {
 	const still = prefersReducedMotion();
-	const { svg, body, glows, lines, edge } = buildSvg();
-	const { mirror, slices } = buildMirror(avatar);
-	host.append(mirror, svg);
-	const hue = warmHue(avatar.querySelector("[data-chat-avatar-image]"));
+	const { svg, body, glows, lines, edge, crack } = buildSvg();
+	const mirror = buildMirror(
+		avatar.querySelector("[data-chat-avatar-image]"),
+		AVATAR,
+		SLICES,
+		SLICE,
+	);
+	host.append(mirror.element, svg);
+	const hue = pictureHue(avatar.querySelector("[data-chat-avatar-image]"));
 	if (hue !== null) host.style.setProperty("--brook-hue", String(hue));
 	host.toggleAttribute("data-tinted", hue !== null);
 
@@ -242,7 +220,7 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 	let cost = 0;
 	let visible = true;
 	let ending: BrookEnd | null = null;
-	let sweptAt = 0;
+	let endedAt = 0;
 	let gone = false;
 	let words: Words[] = [];
 	/** 文字区从哪里到哪里。 */
@@ -259,10 +237,20 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		paint: () => {},
 	};
 	weights[initial] = 1;
-	/** 整片水的出没、水有多宽、时间走多快、断开多少。 */
-	const state = { alpha: still ? 1 : 0, reach: 200, pace: 1, broken: 0, paint: () => {} };
+	/** 映在水里的缩略图和那几个字。 */
+	let thumb: { element: Element; mirror: Mirror; x: number } | null = null;
+	let caption: { text: string; width: number; x: number; mirror: Mirror } | null = null;
+	/** 整片水的出没、水有多宽、时间走多快、断开多少、落下去多少。 */
+	const state = {
+		alpha: still ? 1 : 0,
+		reach: 200,
+		pace: 1,
+		broken: 0,
+		sunk: 0,
+		paint: () => {},
+	};
 	const spring = (
-		key: "alpha" | "reach" | "pace" | "broken",
+		key: "alpha" | "reach" | "pace" | "broken" | "sunk",
 		to: number,
 		options: SpringOptions,
 	) => springTo(state, key, to, options);
@@ -270,7 +258,7 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 	const measure = () => {
 		measured = time;
 		// 做完时那一行已经换掉，沿用最后一次的位置
-		if (!line.isConnected) return;
+		if (!line.isConnected || ending) return;
 		const origin = host.getBoundingClientRect();
 		// 后面又来了一条时，头像跟着移到下面去了
 		const moved = Math.abs(avatar.getBoundingClientRect().top - origin.top) > AVATAR;
@@ -286,10 +274,48 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		if (still) springSet(state, "reach", reach);
 		else if (Math.abs(reach - state.reach) > 1)
 			spring("reach", reach, { stiffness: 60, damping: 16 });
+		reflect(origin.left);
 		const box = weights.write > 0.02 ? bubble()?.getBoundingClientRect() : undefined;
 		brim = box
 			? { x: box.left - origin.left, y: box.bottom - origin.top, width: box.width }
 			: null;
+	};
+
+	/** 看东西和等人点头时，缩略图和那几个字也映在水里。 */
+	const reflect = (left: number) => {
+		const picture = line.querySelector<HTMLElement>("[data-brook-thumb]");
+		if (picture !== thumb?.element) {
+			thumb?.mirror.element.remove();
+			thumb = null;
+		}
+		if (picture) {
+			const box = picture.getBoundingClientRect();
+			thumb ??= {
+				element: picture,
+				x: 0,
+				mirror: buildMirror(picture, box.height, 6, SLICE),
+			};
+			thumb.x = box.left - left;
+			thumb.mirror.element.style.cssText = `left:${round(thumb.x)}px;width:${round(box.width)}px`;
+			if (!thumb.mirror.element.isConnected) host.append(thumb.mirror.element);
+		}
+		const word =
+			weights.read > 0.03 || weights.wait > 0.03 || kind === "read" || kind === "wait";
+		const shown = word ? (words[1] ?? words[0]) : undefined;
+		const text = shown?.element.textContent ?? "";
+		const width = clamp(shown?.width ?? 0, 20, 300);
+		if (!text || !caption || caption.text !== text || Math.abs(caption.width - width) > 2) {
+			caption?.mirror.element.remove();
+			caption = null;
+			if (!shown || !text) return;
+			caption = { text, width, x: 0, mirror: buildMirror(shown.element, 24, 6, 2.1) };
+			caption.mirror.element.classList.add("chat-brook-caption");
+			host.append(caption.mirror.element);
+		}
+		if (!shown) return;
+		caption.x = shown.x;
+		caption.mirror.element.style.left = `${round(shown.x)}px`;
+		caption.mirror.element.style.width = `${round(width)}px`;
 	};
 
 	/** 找东西的灯贴着水面来回扫：在哪里、朝哪边、多快。 */
@@ -305,7 +331,8 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		const each = 0.46;
 		const index = Math.floor(time / each) % stops;
 		const part = (time / each) % 1;
-		const from = (words[1]?.width ?? 0) > 20 ? words[1].x : (words[0]?.x ?? row.x);
+		const from =
+			thumb?.x ?? ((words[1]?.width ?? 0) > 20 ? words[1].x : (words[0]?.x ?? row.x));
 		const at = (stop: number) => mix(from + 14, row.x + row.width - 12, stop / (stops - 1));
 		return [
 			mix(at((index + stops - 1) % stops), at(index), smooth(part / (index ? 0.34 : 0.5))),
@@ -367,11 +394,19 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		}
 		if (state.broken) {
 			const gap = 18 + (reach - 18) * 0.42;
+			const far = Math.abs(x - gap);
+			const left = x < gap;
+			const age = time - endedAt;
 			y +=
 				state.broken *
-				(x < gap ? 3.4 * ((x - 18) / (gap - 18)) : -3 * clamp(1 - (x - gap) / 90));
+				(5.2 * Math.exp(-((far / 22) ** 1.6)) -
+					2.6 * Math.exp(-(((far - 38) / 17) ** 2)) * (left ? 1 : 0.75) +
+					2.1 *
+						Math.sin(far * 0.15 - age * 6 + (left ? 0 : 0.9)) *
+						Math.exp(-far / 70) *
+						(0.35 + 0.65 * Math.exp(-age * 1.5)));
 		}
-		return y * fade * clamp(state.alpha);
+		return y * fade * clamp(state.alpha) + state.sunk * SINK;
 	};
 	/** 贴着水面的一段光。 */
 	const along = (from: number, to: number, width: number, lift = 0): Streak => {
@@ -484,13 +519,16 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		);
 	};
 
-	const drawMirror = () => {
-		const stretch = 1 + weights.think * 0.34 * Math.sin(time * 1.25) - weights.write * 0.2;
-		const center = height(18);
-		mirror.style.transform = `translateY(${round(SURFACE + center + 0.5)}px)`;
-		mirror.style.opacity = String(
-			round(clamp(state.alpha) * (0.62 + 0.36 * weights.wait - 0.1 * weights.write)),
-		);
+	/** 倒影每一条怎么晃、拉多长。`x` 是映的东西的中间。 */
+	const drawMirror = (
+		{ element, slices, height: tall, step }: Mirror,
+		x: number,
+		opacity: number,
+		stretch: number,
+	) => {
+		const center = height(x);
+		element.style.transform = `translateY(${round(SURFACE + center + 0.5)}px)`;
+		element.style.opacity = String(round(clamp(state.alpha) * clamp(opacity)));
 		slices.forEach(({ slice, copy }, index) => {
 			const depth = (index + 1) / SLICES;
 			const beat = Math.exp(-((time / 0.85) % 1) * 2.4);
@@ -503,8 +541,25 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 			const split = state.broken * (index % 2 ? 4.5 : -4.5);
 			slice.style.opacity = String(round(1 - depth * (weights.wait > 0.5 ? 0.62 : 0.8)));
 			slice.style.transform = `translateX(${round(depth * (sway + split))}px)`;
-			copy.style.transform = `translateY(${round(AVATAR * stretch - index * SLICE)}px) scaleY(${-round(stretch)})`;
+			copy.style.transform = `translateY(${round(tall * stretch - index * step)}px) scaleY(${-round(stretch)})`;
 		});
+	};
+	const drawMirrors = () => {
+		drawMirror(
+			mirror,
+			18,
+			0.62 + 0.36 * weights.wait - 0.1 * weights.write,
+			1 + weights.think * 0.34 * Math.sin(time * 1.25) - weights.write * 0.2,
+		);
+		if (thumb) drawMirror(thumb.mirror, thumb.x + 20, 0.85, 1);
+		if (caption) {
+			drawMirror(
+				caption.mirror,
+				caption.x + 50,
+				0.4 * weights.read * (thumb ? 0.5 : 1) + 0.5 * weights.wait,
+				1,
+			);
+		}
 	};
 
 	const draw = () => {
@@ -531,16 +586,32 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		}
 		const top = surface.map(([x, y]) => `${round(x)} ${round(y)}`);
 		const bottom = surface
-			.map(([x, , width]) => `${round(x)} ${round(SURFACE + 15 * clamp(width * 1.1))}`)
+			.map(
+				([x, , width]) =>
+					`${round(x)} ${round(SURFACE + state.sunk * SINK + 15 * clamp(width * 1.1))}`,
+			)
 			.reverse();
 		body.setAttribute("d", `M${[...top, ...bottom].join("L")}Z`);
 		body.setAttribute("opacity", String(round(clamp(state.alpha) * 0.9)));
 		const gap = 18 + (reach - 18) * 0.42;
 		const broken = state.broken > 0.15;
+		const half = 5 + 5 * clamp(state.broken);
+		const thin = ([x, y, width]: Streak[number]): Streak[number] => [
+			x,
+			y,
+			width * smooth((Math.abs(x - gap) - half) / 34) ** 0.7,
+		];
 		const pieces = broken
-			? [surface.filter(([x]) => x < gap - 7), surface.filter(([x]) => x > gap + 7)]
+			? [
+					surface.filter(([x]) => x < gap - half).map(thin),
+					surface.filter(([x]) => x > gap + half).map(thin),
+				]
 			: [surface];
-		host.toggleAttribute("data-broken", broken);
+		if (broken && !host.hasAttribute("data-broken")) {
+			crack.setAttribute("x2", String(round(reach)));
+			lines[0].style.fill = `url(#${crack.id})`;
+			host.toggleAttribute("data-broken", true);
+		}
 		const quiet = 1 - 0.45 * weights.find - 0.25 * weights.read;
 		put(0, pieces, 1.9, 0.8 * quiet);
 		put(1, pieces, 0.75, 0.95 * quiet);
@@ -611,7 +682,7 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		}
 		if (weights.wait > 0.02) halo[0] = [18, SURFACE + 7, 34, 9, weights.wait * 0.55];
 		if (ending === "done") {
-			const part = (time - sweptAt) / 0.75;
+			const part = (time - endedAt) / 0.75;
 			if (part < 1) {
 				const x = mix(20, reach, 1 - (1 - part) ** 3);
 				lights.push(along(Math.max(-4, x - 90), x, 1.9));
@@ -627,13 +698,13 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		put(2, lights, 1.9, 0.95);
 		put(3, lights, 0.85, 1);
 		for (const [index, glow] of halo.entries()) {
-			shine(index, ending === "stop" ? [0, 0, 0, 0, 0] : glow);
+			shine(index, ending === "stop" || ending === "dry" ? [0, 0, 0, 0, 0] : glow);
 		}
 		if (ending || weights.wait > 0.5) light();
 		else if (weights.find > 0.3) light(lampNow[0], 0.8 * weights.find);
 		else if (weights.read > 0.3) light(spotNow[0], 0.7 * weights.read);
 		else light();
-		drawMirror();
+		drawMirrors();
 		drawBrim();
 	};
 
@@ -675,9 +746,10 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		light();
 		avatar.style.translate = "";
 		svg.remove();
-		mirror.remove();
+		for (const shown of [mirror, thumb?.mirror, caption?.mirror]) shown?.element.remove();
 		host.style.visibility = "";
 		host.removeAttribute("data-broken");
+		host.removeAttribute("data-dry");
 	};
 
 	draw();
@@ -706,6 +778,7 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		end(why) {
 			if (ending || gone) return;
 			ending = why;
+			endedAt = time;
 			// 看不见时不会再画，也就等不到它平下来
 			if (still || !visible) {
 				dispose();
@@ -723,14 +796,20 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 				}
 			}
 			if (why === "fail") {
-				spring("broken", 1, { stiffness: 260, damping: 15 });
-				leave(1100, { stiffness: 60, damping: 16 });
+				spring("broken", 1, { stiffness: 150, damping: 11 });
+				leave(1300, { stiffness: 46, damping: 14 });
+			} else if (why === "late") {
+				spring("reach", 30, { stiffness: 16, damping: 8 });
+				leave(900, { stiffness: 50, damping: 15 });
+			} else if (why === "dry") {
+				host.toggleAttribute("data-dry", true);
+				spring("sunk", 1, { stiffness: 22, damping: 8.5 });
+				leave(1000, { stiffness: 50, damping: 15 });
 			} else if (why === "stop") {
 				spring("pace", 0, { stiffness: 160, damping: 26 });
 				leave(520, { stiffness: 70, damping: 17 });
 			} else {
 				splashes.push({ x: 18, at: time });
-				sweptAt = time;
 				leave(260, { stiffness: 26, damping: 10.4 });
 			}
 		},

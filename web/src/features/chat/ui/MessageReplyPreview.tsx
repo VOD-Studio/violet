@@ -96,7 +96,7 @@ export interface BotQuoteProps extends MessageReplyPreviewProps {
 /** 灵伴在回哪一句，一行小字。 */
 export function BotQuote({ reference, viewerID, onClick }: BotQuoteProps) {
 	const whom = reference.sender.id === viewerID ? "你" : ` ${reference.sender.display_name}`;
-	const label = `回${whom}「${previewText(reference)}」`;
+	const label = `${reference.sender.is_bot ? "接" : "回"}${whom}「${previewText(reference)}」`;
 	const className = "min-w-0 max-w-75 truncate text-[13px] text-muted-foreground";
 	if (!onClick || reference.is_deleted) return <span className={className}>{label}</span>;
 	return (

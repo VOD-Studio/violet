@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"violet-api/internal/application/mocks"
 	domain "violet-api/internal/domain/comment"
 	"violet-api/internal/domain/shared"
-	"violet-api/internal/application/mocks"
 )
 
 func TestService_SearchComments(t *testing.T) {

@@ -32,8 +32,10 @@ import {
 	useChatContacts,
 	useCreateChatConversation,
 } from "../api/queries";
+import { doingOf, useActiveReplies } from "../hooks/use-active-replies";
 import { useChatDraftSummary } from "../hooks/use-chat-draft";
 import { useRecentPeople } from "../hooks/use-recent-people";
+import type { BrookKind } from "../lib/bot-process";
 import {
 	conversationLabel,
 	conversationTargetUser,
@@ -43,7 +45,7 @@ import {
 } from "../lib/conversation";
 import { resolveOnline, useChatPresenceStore } from "../model/chat-presence-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
-import type { ChatConversation, ChatUser } from "../model/types";
+import type { ChatConversation, ChatMessage, ChatUser } from "../model/types";
 import { AppearanceButton } from "./AppearanceButton";
 import { ChatAppearanceButton } from "./appearance/ChatAppearanceButton";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
@@ -57,6 +59,7 @@ import { DropPair } from "./lake/DropPair";
 import { LakeShore } from "./lake/LakeShore";
 import { MySettings } from "./MySettings";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
+import { RowBrook } from "./RowBrook";
 
 type ConversationFilter = "all" | "unread" | "channel" | "room" | "direct";
 
@@ -419,6 +422,58 @@ function draftPreview(draft: string, members: ChatConversation["members"]): stri
 	return stripPlaceholdersForPreview(draft, mentions).trim() || "[表情]";
 }
 
+/** 一行里只有一道水：有在做事的就跟着它，都在等人点头时水是静的。 */
+function rowKind(replies: readonly ChatMessage[]): BrookKind {
+	const busy = replies.filter(({ bot_reply }) => !bot_reply?.approval).at(-1);
+	return busy ? doingOf(busy).kind : "wait";
+}
+
+interface BotDoingLineProps {
+	replies: readonly ChatMessage[];
+	conversation: ChatConversation;
+	currentUserID: string;
+}
+
+/** 灵伴在做事时，会话列表的第二行写它在做什么。 */
+function BotDoingLine({ replies, conversation, currentUserID }: BotDoingLineProps) {
+	const names = [
+		...new Map(replies.map(({ sender }) => [sender.id, sender.display_name])).values(),
+	];
+	const strong = "font-medium text-foreground";
+	if (names.length > 1) {
+		return (
+			<>
+				<b className={strong}>{names.join("、")}</b> 都在回
+			</>
+		);
+	}
+	const message = replies[replies.length - 1];
+	const approval = message.bot_reply?.approval;
+	if (approval) {
+		const asker = message.reply_to?.sender;
+		const decider = approval.user_id ?? asker?.id;
+		const name =
+			conversation.members?.find(({ user }) => user.id === decider)?.user.display_name ??
+			(asker?.id === decider ? asker?.display_name : undefined);
+		const mine = conversation.kind === "direct" || decider === currentUserID;
+		return (
+			<>
+				<span className={strong}>
+					{mine ? "等你点头" : name ? `等 ${name} 点头` : "等人点头"}
+				</span>
+				：{approval.title}
+			</>
+		);
+	}
+	const doing = doingOf(message);
+	return (
+		<>
+			{conversation.kind !== "direct" && <b className={strong}>{names[0]} </b>}
+			<span className={strong}>{doing.label}</span> {doing.text}
+		</>
+	);
+}
+
 export interface ConversationRowProps {
 	/** 会话资源。 */
 	conversation: ChatConversation;
@@ -461,6 +516,7 @@ export const ConversationRow = memo(function ConversationRow({
 		Object.keys(state.typing[conversation.id] ?? {}).some((id) => id !== currentUserID),
 	);
 	const unsent = useChatDraftSummary(conversation.id);
+	const replies = useActiveReplies(conversation);
 	// 正在看的会话草稿就在输入框里，不用再提示
 	const draft = active ? "" : draftPreview(unsent, conversation.members);
 	const prefetch = () => {
@@ -474,7 +530,7 @@ export const ConversationRow = memo(function ConversationRow({
 			data-conversation-id={conversation.id}
 			aria-current={active ? "true" : undefined}
 			aria-label={`${label}${conversation.is_pinned ? "，已置顶" : ""}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}${typing ? "，正在输入" : draft ? "，有未发出的草稿" : ""}`}
-			className="h-19"
+			className="relative h-19"
 			onPointerEnter={prefetch}
 			onPointerDown={prefetch}
 			onFocus={prefetch}
@@ -513,6 +569,12 @@ export const ConversationRow = memo(function ConversationRow({
 			detail={
 				typing ? (
 					<span className="font-medium text-primary">正在输入</span>
+				) : replies.length > 0 ? (
+					<BotDoingLine
+						replies={replies}
+						conversation={conversation}
+						currentUserID={currentUserID}
+					/>
 				) : draft ? (
 					<>
 						<span className="text-destructive">草稿：</span>
@@ -535,12 +597,15 @@ export const ConversationRow = memo(function ConversationRow({
 			}
 			badge={
 				<>
-					{conversation.is_pinned && conversation.unread_count === 0 && (
-						<Pin
-							{...iconProps(14, "shrink-0 text-muted-foreground")}
-							aria-hidden="true"
-						/>
-					)}
+					{replies.length > 0 && !typing && <RowBrook kind={rowKind(replies)} />}
+					{conversation.is_pinned &&
+						conversation.unread_count === 0 &&
+						replies.length === 0 && (
+							<Pin
+								{...iconProps(14, "shrink-0 text-muted-foreground")}
+								aria-hidden="true"
+							/>
+						)}
 					{hasUnreadMention && (
 						<span
 							aria-hidden="true"

@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	approle "violet-api/internal/application/role"
 	"violet-api/internal/application/mocks"
 	"violet-api/internal/application/permission/query"
+	approle "violet-api/internal/application/role"
 	"violet-api/internal/domain/permission"
 )
 

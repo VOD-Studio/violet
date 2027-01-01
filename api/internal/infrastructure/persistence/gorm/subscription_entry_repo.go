@@ -6,8 +6,8 @@ import (
 
 	"gorm.io/gorm"
 
-	domainentry "violet-api/internal/domain/subscription_entry"
 	domainshared "violet-api/internal/domain/shared"
+	domainentry "violet-api/internal/domain/subscription_entry"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 

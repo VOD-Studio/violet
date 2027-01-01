@@ -17,9 +17,9 @@ import (
 
 // BindingsDTO 登录方式绑定状态（绑定/解绑接口的返回体）。
 type BindingsDTO struct {
-	HasPassword  bool `json:"has_password"`
-	GoogleBound  bool `json:"google_bound"`
-	GithubBound  bool `json:"github_bound"`
+	HasPassword bool `json:"has_password"`
+	GoogleBound bool `json:"google_bound"`
+	GithubBound bool `json:"github_bound"`
 }
 
 func bindingsOf(u *user.User) BindingsDTO {

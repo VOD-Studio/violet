@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	appsettings "violet-api/internal/application/settings"
 	domainsettings "violet-api/internal/domain/settings"
 	settingshttp "violet-api/internal/interfaces/http/handler/settings"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func persistedRunnerDefaults() domainsettings.CodeRunnerPolicy {

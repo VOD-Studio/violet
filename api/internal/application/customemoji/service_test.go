@@ -78,6 +78,7 @@ func (r *fakeRepo) Delete(_ context.Context, e *domain.CustomEmoji) error {
 	r.byID[e.ID()] = e
 	return nil
 }
+
 // FindPageWithOwner 内存版后台分页：不做关键词匹配与排序，仅验证 service 的透传与 DTO 组装。
 func (r *fakeRepo) FindPageWithOwner(_ context.Context, _ string, q shared.PageQuery) (shared.PageResult[*domain.CustomEmojiWithOwner], error) {
 	var out []*domain.CustomEmojiWithOwner

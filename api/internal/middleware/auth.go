@@ -20,13 +20,13 @@ type PermissionChecker interface {
 type contextKey string
 
 const (
-	UserIDKey                  contextKey = "userID"
-	UserRoleKey                contextKey = "userRole"
-	UserEmailKey               contextKey = "userEmail"
-	UserIsRootKey            contextKey = "userIsRoot"
+	UserIDKey     contextKey = "userID"
+	UserRoleKey   contextKey = "userRole"
+	UserEmailKey  contextKey = "userEmail"
+	UserIsRootKey contextKey = "userIsRoot"
 	// ClientIPKey / UserAgentKey 审计上下文：供审计订阅者从 ctx 提取操作人网络信息
-	ClientIPKey    contextKey = "clientIP"
-	UserAgentKey   contextKey = "userAgent"
+	ClientIPKey  contextKey = "clientIP"
+	UserAgentKey contextKey = "userAgent"
 )
 
 // AdminRequired 管理后台入口权限中间件

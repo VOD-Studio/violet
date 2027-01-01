@@ -287,6 +287,8 @@ type Member struct {
 	silencedUntil *time.Time
 	// silencedReason 可选禁言原因说明。
 	silencedReason string
+	// invitedBy 把他请进来的人；自己加入、建房的人或以前没有记下的为空。
+	invitedBy *shared.ID
 }
 
 // NewMember 创建成员。
@@ -310,6 +312,12 @@ func (m *Member) Leave(now time.Time) { m.leftAt = &now }
 
 // Reactivate 重新加入会话。
 func (m *Member) Reactivate(now time.Time) { m.leftAt = nil; m.joinedAt = now }
+
+// InvitedBy 返回把他请进来的人，没有记下时为 nil。
+func (m *Member) InvitedBy() *shared.ID { return m.invitedBy }
+
+// SetInvitedBy 记下是谁请进来的。
+func (m *Member) SetInvitedBy(id *shared.ID) { m.invitedBy = id }
 
 // ConversationID 返回会话 ID。
 func (m *Member) ConversationID() shared.ID { return m.conversationID }

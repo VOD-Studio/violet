@@ -2,7 +2,7 @@ import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { useBotReply } from "../hooks/use-bot-reply";
+import { useBotReply, useBotReplyText } from "../hooks/use-bot-reply";
 import { useMessageActions } from "../hooks/use-message-actions";
 import type { BotApproval, ChatMessage } from "../model/types";
 import { AgentPicks } from "./agent/AgentPicks";
@@ -11,6 +11,9 @@ import { LakeBubble, type LakeBubbleProps } from "./lake/LakeBubble";
 
 /** 群里的正文超过这么高才收短，像素。 */
 const LONG_TEXT = 400;
+
+/** 到长度上限时末尾几个字的深浅，从最后一个字往前。 */
+const UNFINISHED = [0.25, 0.45, 0.65, 0.85];
 
 /** 群里很长的正文只露出开头，其余的另开一页接着读。 */
 function LongText({ onRead, children }: { onRead?: () => void; children: ReactNode }) {
@@ -89,7 +92,8 @@ export function BotReplyMessage({
 	standalone,
 	...bubble
 }: BotReplyMessageProps) {
-	const { message, reply, text, fade, live, writing, fresh, approval, answer } = useBotReply();
+	const { message, reply, live, writing, fresh, approval, answer } = useBotReply();
+	const { text, fade } = useBotReplyText();
 	const openReader = useMessageActions()?.openReader;
 	const writes = live || writing;
 	const picks = writes ? undefined : reply?.picks;
@@ -106,8 +110,9 @@ export function BotReplyMessage({
 						>
 							<ChatMessageContent
 								content={text}
-								fade={fade}
-								caret={writes}
+								// 话没说完时末尾留着几个淡字
+								fade={!writes && reply?.reason === "length" ? UNFINISHED : fade}
+								caret={writes && !approval}
 								emote={emote}
 								mentions={message.mentions}
 								onImage={onImage}

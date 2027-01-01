@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	domainchat "violet-api/internal/domain/chat"
 	domainshared "violet-api/internal/domain/shared"
 	domainuser "violet-api/internal/domain/user"
-	"github.com/rs/zerolog"
 )
 
 type presenceRepo struct {

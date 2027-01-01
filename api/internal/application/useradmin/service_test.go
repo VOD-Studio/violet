@@ -2,8 +2,8 @@ package useradmin
 
 import (
 	"context"
-	"strings"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,12 +19,12 @@ import (
 
 // fakeStore AdminUserStore 的内存 stub，记录调用参数与返回值。
 type fakeStore struct {
-	listRes       shared.PageResult[domainuser.User]
-	listErr       error
-	findByIDs     []*domainuser.User
-	findErr       error
-	findByIDUser  *domainuser.User
-	byID          map[string]*domainuser.User
+	listRes        shared.PageResult[domainuser.User]
+	listErr        error
+	findByIDs      []*domainuser.User
+	findErr        error
+	findByIDUser   *domainuser.User
+	byID           map[string]*domainuser.User
 	emailExists    bool
 	usernameExists bool
 	googleExists   bool
@@ -40,11 +40,10 @@ type fakeStore struct {
 		isActive bool
 	}
 	batchRole []struct {
-		ids   []shared.ID
-		role  string
+		ids  []shared.ID
+		role string
 	}
 	saveCalls []*domainuser.User
-
 }
 
 type listStoreCall struct {

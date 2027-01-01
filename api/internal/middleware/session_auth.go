@@ -41,14 +41,14 @@ func OptionalSessionAuth(lookup SessionLookup, cookieCfg config.CookieConfig, id
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if _, err := r.Cookie(cookieCfg.SessionName); err != nil {
-	ctx := r.Context()
-			// 匿名也注入审计 IP/UA：匿名友链申请等事件的 actor 取证
-			ctx = context.WithValue(ctx, ClientIPKey, GetClientIP(r))
-			ctx = context.WithValue(ctx, UserAgentKey, r.UserAgent())
-			next.ServeHTTP(w, r.WithContext(ctx))
-			return
-		}
-		ctx, ok := authenticateSession(w, r, lookup, cookieCfg, idleTTL, true)
+				ctx := r.Context()
+				// 匿名也注入审计 IP/UA：匿名友链申请等事件的 actor 取证
+				ctx = context.WithValue(ctx, ClientIPKey, GetClientIP(r))
+				ctx = context.WithValue(ctx, UserAgentKey, r.UserAgent())
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
+			ctx, ok := authenticateSession(w, r, lookup, cookieCfg, idleTTL, true)
 			if !ok {
 				return
 			}

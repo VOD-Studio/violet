@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
 )
 
 // fakeImagesServer 模拟 OpenAI images API：校验路径与请求体，返回一张 b64 图。

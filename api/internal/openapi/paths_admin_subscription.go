@@ -15,24 +15,24 @@ func registerAdminSubscriptionPaths(t *openapi3.T) {
 	}, "drafts", "published", "latest_draft_id", "latest_draft_title")
 
 	registerSchema(t, "SubscriptionDTO", openapi3.Schemas{
-		"id":                  reqStr("订阅 ID"),
-		"user_id":             optStr("创建者用户 ID"),
-		"feed_url":            reqStr("订阅源 URL"),
-		"title":               reqStr("标题"),
-		"source_type":         optStr("来源类型（rss/page）"),
-		"interval":            optStr("抓取间隔（如 daily）"),
-		"auto_publish":        optBool("抓到新文章是否自动发布"),
-		"canonical_override":  optStr("转载源 canonical 覆盖（缺省=原创）"),
-		"tags":                strArray("自动打标"),
-		"status":              strEnum("订阅状态", "active", "paused"),
+		"id":                   reqStr("订阅 ID"),
+		"user_id":              optStr("创建者用户 ID"),
+		"feed_url":             reqStr("订阅源 URL"),
+		"title":                reqStr("标题"),
+		"source_type":          optStr("来源类型（rss/page）"),
+		"interval":             optStr("抓取间隔（如 daily）"),
+		"auto_publish":         optBool("抓到新文章是否自动发布"),
+		"canonical_override":   optStr("转载源 canonical 覆盖（缺省=原创）"),
+		"tags":                 strArray("自动打标"),
+		"status":               strEnum("订阅状态", "active", "paused"),
 		"consecutive_failures": optInt("连续失败次数"),
-		"last_error":          optStr("最近一次错误（缺省=无）"),
-		"last_fetched_at":     optStr("最近抓取时间（RFC3339，缺省=从未）"),
-		"next_fetch_at":       optStr("下次抓取时间（RFC3339）"),
-		"retry_after_until":   optStr("退避重试截止（RFC3339）"),
-		"imports":             optRef("本源导入文章按当前状态的计数（来自导入记录与文章表，不是 Feed 条目数）；仅后台列表返回", "SubscriptionImportStats"),
-		"created_at":          reqStr("创建时间（RFC3339）"),
-		"updated_at":          reqStr("更新时间（RFC3339）"),
+		"last_error":           optStr("最近一次错误（缺省=无）"),
+		"last_fetched_at":      optStr("最近抓取时间（RFC3339，缺省=从未）"),
+		"next_fetch_at":        optStr("下次抓取时间（RFC3339）"),
+		"retry_after_until":    optStr("退避重试截止（RFC3339）"),
+		"imports":              optRef("本源导入文章按当前状态的计数（来自导入记录与文章表，不是 Feed 条目数）；仅后台列表返回", "SubscriptionImportStats"),
+		"created_at":           reqStr("创建时间（RFC3339）"),
+		"updated_at":           reqStr("更新时间（RFC3339）"),
 	})
 
 	registerSchema(t, "CreateSubscriptionRequest", openapi3.Schemas{
@@ -108,10 +108,10 @@ func registerAdminSubscriptionPaths(t *openapi3.T) {
 	})
 
 	del(t, "/admin/subscriptions/{id}", &openapi3.Operation{
-		Tags:        []string{"订阅管理"},
-		Summary:     "删除订阅",
-		Security:    secure,
-		Parameters:  openapi3.Parameters{pathStrParam("id", "订阅 ID"), csrfHeaderParam()},
+		Tags:       []string{"订阅管理"},
+		Summary:    "删除订阅",
+		Security:   secure,
+		Parameters: openapi3.Parameters{pathStrParam("id", "订阅 ID"), csrfHeaderParam()},
 		Responses: responses(
 			200, messageResponse("订阅已删除"),
 			404, errorResponse("订阅不存在"),
@@ -131,10 +131,10 @@ func registerAdminSubscriptionPaths(t *openapi3.T) {
 	})
 
 	post(t, "/admin/subscriptions/{id}/pause", &openapi3.Operation{
-		Tags:        []string{"订阅管理"},
-		Summary:     "暂停订阅",
-		Security:    secure,
-		Parameters:  openapi3.Parameters{pathStrParam("id", "订阅 ID"), csrfHeaderParam()},
+		Tags:       []string{"订阅管理"},
+		Summary:    "暂停订阅",
+		Security:   secure,
+		Parameters: openapi3.Parameters{pathStrParam("id", "订阅 ID"), csrfHeaderParam()},
 		Responses: responses(
 			200, dataResponse("SubscriptionDTO", "暂停后的订阅", 200),
 			404, errorResponse("订阅不存在"),

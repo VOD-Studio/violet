@@ -14,11 +14,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	appshared "violet-api/internal/application/shared"
 	domaincoderunner "violet-api/internal/domain/coderunner"
 	domainsettings "violet-api/internal/domain/settings"
 	"violet-api/internal/domain/shared"
-	"github.com/rs/zerolog/log"
 )
 
 var runtimeGroups = []domainsettings.RuntimeGroup{domainsettings.RateLimitGroup, domainsettings.ImageGroup, domainsettings.UploadQueueGroup, domainsettings.CodeRunnerGroup}
