@@ -167,7 +167,7 @@ export function ConversationMessageViewport({
 			{scroll.unreadAboveCount > 0 && (
 				<div
 					data-chat-float=""
-					className="pointer-events-none absolute top-3 right-[calc(1rem+var(--chat-side,0px))] z-10 flex justify-end"
+					className="pointer-events-none absolute top-3 right-[calc(1rem+var(--chat-side,0px))] z-10 will-change-[opacity] flex justify-end"
 				>
 					<WaterButton
 						aria-label={`跳转到上方未读消息（${scroll.unreadAboveCount} 条）`}
@@ -184,9 +184,10 @@ export function ConversationMessageViewport({
 					</WaterButton>
 				</div>
 			)}
+			{/* 和输入栏一样单独成层 */}
 			<div
 				data-chat-float=""
-				className="pointer-events-none absolute right-[calc(1rem+var(--chat-side,0px))] bottom-[calc(var(--chat-dock)+0.75rem)] z-10 flex flex-col items-end gap-2 md:right-[calc(1.75rem+var(--chat-side,0px))]"
+				className="pointer-events-none absolute right-[calc(1rem+var(--chat-side,0px))] bottom-[calc(var(--chat-dock)+0.75rem)] z-10 will-change-[opacity] flex flex-col items-end gap-2 md:right-[calc(1.75rem+var(--chat-side,0px))]"
 			>
 				<AnimatePresence>
 					{scroll.unseenMentionCount > 0 && (
