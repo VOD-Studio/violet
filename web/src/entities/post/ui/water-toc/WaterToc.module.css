@@ -1,0 +1,119 @@
+.toc {
+	position: relative;
+	max-height: calc(100dvh - 170px);
+	overflow: hidden auto;
+	scrollbar-width: none;
+}
+
+.toc::-webkit-scrollbar {
+	display: none;
+}
+
+/* 长目录自己会滚，上下淡出 */
+.toc[data-long] {
+	mask-image: linear-gradient(transparent, #000 30px, #000 calc(100% - 46px), transparent);
+}
+
+.toc[data-expanded] {
+	max-height: none;
+	overflow: visible;
+}
+
+.channel {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 60px;
+	height: 10px;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.track {
+	fill: none;
+	stroke: var(--lake-soft);
+	stroke-width: 8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.water {
+	fill: var(--lake-deep);
+}
+
+/* 脚本就绪前先摊开第一节 */
+.fold {
+	height: 0;
+	overflow: hidden;
+}
+
+.fold[data-first],
+.toc[data-expanded] .fold {
+	height: auto;
+}
+
+.children {
+	padding-bottom: 4px;
+}
+
+.row {
+	position: relative;
+	display: block;
+	padding: 8px 4px 8px 28px;
+	border-radius: 10px;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1.5;
+	transition: color 200ms;
+}
+
+.row > span {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.row[data-toc-row="1"],
+.row[data-toc-row="2"] {
+	padding-block: 6px;
+	font-size: 14px;
+}
+
+.row[data-toc-row="1"] {
+	padding-left: 42px;
+}
+
+.row[data-toc-row="2"] {
+	padding-left: 56px;
+}
+
+.row:hover,
+.row[data-within] {
+	color: var(--foreground);
+}
+
+.row[aria-current] {
+	color: var(--primary);
+}
+
+.row:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+.toc[data-expanded] .row {
+	padding-block: 10px;
+	font-size: 16px;
+}
+
+.toc[data-expanded] .row:not([data-toc-row="0"]) {
+	padding-block: 8px;
+	font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.row {
+		transition: none;
+	}
+}
