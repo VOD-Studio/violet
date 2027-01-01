@@ -19,6 +19,7 @@ import NotFound from "@shared/ui/not-found";
 import RouteError from "@shared/ui/route-error";
 import {
 	createRootRouteWithContext,
+	type ErrorComponentProps,
 	HeadContent,
 	Outlet,
 	type RouterState,
@@ -61,6 +62,9 @@ const LAKE_PAGES = [
 	"/register",
 	"/forgot-password",
 	"/link-account",
+	"/about",
+	"/changelog",
+	"/announcements/$id",
 ];
 
 /** 缓存首次 getAuthSession 结果，客户端 SPA 导航复用避免网络阻塞 */
@@ -144,11 +148,30 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 	shellComponent: RootDocument,
 	// 兜底：路由未匹配或子树抛出 notFound 错误时渲染统一 404 页面，
 	// 避免 TanStack Router 的默认 <p>Not Found</p>。
-	notFoundComponent: () => <NotFound />,
+	notFoundComponent: RootNotFound,
 	// 兜底：任何 loader 抛错或子树未捕获错误时，渲染统一错误页（自带真实页面
 	// 几何与公开方言作用域），避免整页白屏（React 警告「consider setting errorComponent」）。
-	errorComponent: ({ error }) => <RouteError error={error} />,
+	errorComponent: RootError,
 });
+
+function RootNotFound() {
+	const openSearch = useCommandUIStore((state) => state.open);
+	return <NotFound onSearch={openSearch} />;
+}
+
+/** 外壳自己也没渲染出来，要把配色带上。 */
+function RootError(props: ErrorComponentProps) {
+	return (
+		<div className="site-lake min-h-dvh bg-background">
+			<RouteError {...props} />
+		</div>
+	);
+}
+
+/** 没有匹配到任何页面，只剩根路由。 */
+function isUnmatched({ matches }: RouterState) {
+	return matches.at(-1)?.routeId === "__root__";
+}
 
 /**
  * 正在显示的那一页的路径，布局按它选。
@@ -189,7 +212,8 @@ function RootComponent() {
 		pathname === "/resume/" ||
 		/^\/users\/[^/]+\/resume\/?$/.test(pathname);
 	const isResumeEditorRoute = pathname.startsWith("/resumes/") && pathname !== "/resumes/";
-	const isLakeRoute = matchesAny(LAKE_PAGES, pathname);
+	const unmatched = useRouterState({ select: isUnmatched });
+	const isLakeRoute = matchesAny(LAKE_PAGES, pathname) || unmatched;
 	const isAuthEntryRoute =
 		pathname === "/login" || pathname === "/register" || pathname === "/forgot-password";
 	const showBackdrop = !isSettingsRoute && !isFullscreenRoute && !isResumeWorkspaceRoute;

@@ -1,47 +1,56 @@
 import { Link } from "@tanstack/react-router";
-import { DecryptedText } from "@violet/ui";
-
+import { WaterButton } from "@violet/ui";
 import { cn } from "cn";
-import { ArrowLeft } from "lucide-react";
+import styles from "./not-found.module.css";
+
+/** 倒影从上到下切成几条，越往下越厚、越淡，各晃各的。 */
+const STRIPS = Array.from({ length: 11 }, (_, index) => ({
+	top: index * 11 + (index * (index - 1)) / 2,
+	height: 11 + index,
+	opacity: (0.5 * (1 - index / 12)).toFixed(2),
+	delay: `${(-index * 0.42).toFixed(2)}s`,
+}));
 
 export interface NotFoundProps {
 	className?: string;
+	/** 打开全站搜索；省略时不显示「找找看」。 */
+	onSearch?: () => void;
 }
 
-/**
- * NotFound - 404 未找到页面
- *
- * 与 Empty 组件保持一致的解密标题视觉语言，
- * 提供返回首页的明确出口。
- */
-export default function NotFound({ className }: NotFoundProps) {
+/** 找不到页面：404 泡在水里，水下是它的倒影，下面给回首页和搜索两个出口。 */
+export default function NotFound({ className, onSearch }: NotFoundProps) {
 	return (
-		<div
-			className={cn(
-				// min-h 与 PageShell 同约定：撑起真实页面高度，避免页脚上跳
-				"container mx-auto flex min-h-[calc(100dvh-4rem)] flex-col items-center justify-center px-6 py-32 text-center",
-				className,
-			)}
-		>
-			<h1 className="mb-3 font-mono text-4xl font-bold tracking-tight">
-				<DecryptedText
-					text="404"
-					animateOn="view"
-					speed={40}
-					maxIterations={12}
-					parentClassName="inline-block"
-					className="bg-linear-to-r from-muted-foreground to-muted-foreground bg-clip-text text-transparent"
-					encryptedClassName="text-muted-foreground/50"
-				/>
-			</h1>
-			<p className="mb-8 max-w-md text-sm text-muted-foreground">页面不存在或已被移除。</p>
-			<Link
-				to="/"
-				className="inline-flex items-center gap-2 rounded-lg border border-edge-hairline px-4 py-2 text-sm transition-colors hover:bg-accent"
-			>
-				<ArrowLeft className="size-4" />
-				返回首页
-			</Link>
-		</div>
+		<main className={cn(styles.page, className)}>
+			<div aria-hidden="true" className={styles.above}>
+				404
+			</div>
+			<div aria-hidden="true" className={styles.below}>
+				{STRIPS.map((strip) => (
+					<i
+						key={strip.top}
+						style={{
+							top: strip.top,
+							height: strip.height,
+							opacity: strip.opacity,
+							animationDelay: strip.delay,
+						}}
+					>
+						<b style={{ top: -strip.top }}>404</b>
+					</i>
+				))}
+			</div>
+			<h1>这一页不在这里</h1>
+			<p>可能搬走了，也可能从来没有过。</p>
+			<div className={styles.actions}>
+				<WaterButton asChild>
+					<Link to="/">回首页</Link>
+				</WaterButton>
+				{onSearch && (
+					<WaterButton variant="soft" onClick={onSearch}>
+						找找看
+					</WaterButton>
+				)}
+			</div>
+		</main>
 	);
 }

@@ -83,7 +83,8 @@
 	width: 220px;
 	height: 70px;
 	margin-bottom: 22px;
-	fill: var(--lake-bubble);
+	/* 出错页可能不在湖面里，那时用普通的浅底色 */
+	fill: var(--lake-bubble, var(--muted));
 }
 
 .notice h2 {

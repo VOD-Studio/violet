@@ -1,0 +1,106 @@
+.page {
+	/* 字的行高；上半截和倒影都按它裁 */
+	--mark: 300px;
+
+	min-height: 78vh;
+	padding: 130px 20px 70px;
+	overflow: clip;
+	text-align: center;
+}
+
+.above,
+.below b {
+	color: var(--primary-text, var(--primary));
+	font-weight: 800;
+	font-size: var(--mark);
+	line-height: var(--mark);
+	letter-spacing: -0.04em;
+}
+
+/* 切在数字的脚下 */
+.above {
+	height: calc(var(--mark) * 0.69);
+	overflow: hidden;
+}
+
+.below {
+	position: relative;
+	height: 190px;
+	overflow: hidden;
+}
+
+.below i {
+	position: absolute;
+	right: -40px;
+	left: -40px;
+	overflow: hidden;
+	font-style: normal;
+	animation: ripple 4.6s ease-in-out infinite;
+}
+
+.below b {
+	position: absolute;
+	left: 0;
+	width: 100%;
+	height: var(--mark);
+	margin-top: calc(var(--mark) * -0.31);
+	transform: scaleY(-1);
+}
+
+@keyframes ripple {
+	0%,
+	100% {
+		transform: translateX(-7px);
+	}
+
+	50% {
+		transform: translateX(7px);
+	}
+}
+
+.page h1 {
+	margin-top: 14px;
+	font-weight: 700;
+	font-size: 38px;
+	line-height: 1.3;
+	letter-spacing: -0.02em;
+}
+
+.page p {
+	margin-top: 8px;
+	color: var(--muted-foreground);
+	font-size: 18px;
+}
+
+.actions {
+	display: flex;
+	gap: 10px;
+	justify-content: center;
+	margin-top: 26px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.below i {
+		animation: none;
+	}
+}
+
+@media (max-width: 899px) {
+	.page {
+		--mark: 180px;
+
+		padding-top: 96px;
+	}
+
+	.below {
+		height: 130px;
+	}
+
+	.page h1 {
+		font-size: 28px;
+	}
+
+	.page p {
+		font-size: 16px;
+	}
+}
