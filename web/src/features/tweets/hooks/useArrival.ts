@@ -1,7 +1,9 @@
 import { type SpringTarget, springStop, springTo } from "@shared/lib/spring";
 import { joinPath } from "@shared/lib/water/water-path";
 import { useWaterStage } from "@shared/ui/water-stage";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef } from "react";
+import { tweetKeys } from "../api/keys";
 
 const GAP = 16;
 const RADIUS = 26;
@@ -26,6 +28,8 @@ interface Arrival extends SpringTarget {
 export function useArrival(newest: string | undefined) {
 	const feedRef = useRef<HTMLElement>(null);
 	const previous = useRef<string | undefined>(undefined);
+	const landed = useRef<string | undefined>(undefined);
+	const queryClient = useQueryClient();
 	const stage = useWaterStage();
 	const stageRef = useRef(stage);
 	stageRef.current = stage;
@@ -35,6 +39,10 @@ export function useArrival(newest: string | undefined) {
 		previous.current = newest;
 		const feed = feedRef.current;
 		if (!feed || !before || !newest || before === newest) return;
+		// 换个筛选也可能正好多出一条排在前面，只有刚发的那条才坠，而且只坠一次
+		if (newest !== queryClient.getQueryData(tweetKeys.published())) return;
+		if (landed.current === newest) return;
+		landed.current = newest;
 		const items = Array.from(feed.querySelectorAll<HTMLElement>("[data-tweet]"));
 		const [fresh, second] = items;
 		const from = fresh?.previousElementSibling;
@@ -85,19 +93,19 @@ export function useArrival(newest: string | undefined) {
 			neck.remove();
 			for (const item of [fresh, ...below]) item.removeAttribute("style");
 		};
-		const landed = () => {
+		const land = () => {
 			settle();
 			const box = fresh.getBoundingClientRect();
 			stageRef.current?.drop(box.left + box.width / 2, box.top, 7);
 		};
 		arrival.paint();
 		springTo(arrival, "grown", 1, DROP);
-		springTo(arrival, "apart", 1, { ...LAND, onDone: landed });
+		springTo(arrival, "apart", 1, { ...LAND, onDone: land });
 		return () => {
 			springStop(arrival);
 			settle();
 		};
-	}, [newest]);
+	}, [newest, queryClient]);
 
 	return feedRef;
 }

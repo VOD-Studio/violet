@@ -2,9 +2,10 @@ import type { Tweet } from "@entities/tweet/model/types";
 import { ApiError } from "@shared/api/error";
 import { apiGet, apiGetPaged } from "@shared/api/request";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tweetKeys } from "../../api/keys";
 import { timelineOptions } from "../../api/queries";
 import type { TweetSidebar } from "../../model/types";
 import { TweetTimeline } from "../TweetTimeline";
@@ -255,6 +256,34 @@ describe("公开推文时间线", () => {
 		expect(block("one")?.hasAttribute("data-joined")).toBe(false);
 		expect(block("two")?.hasAttribute("data-joined")).toBe(true);
 		expect(block("three")?.hasAttribute("data-joined")).toBe(false);
+	});
+
+	it("自己刚发的一条坠进时间线；换筛选多出来的第一条不算", async () => {
+		loggedIn = true;
+		vi.mocked(apiGetPaged).mockImplementation(async (_path, config) =>
+			config?.params?.sort === "images" ? page(["photo", "one"]) : page(["one", "two"]),
+		);
+		const { rerender } = render(<TweetTimeline isAuthenticated />, { wrapper: Wrapper });
+		const falling = (id: string) =>
+			screen
+				.getByRole("article", { name: `推文 ${id}` })
+				.closest("[data-tweet]")
+				?.hasAttribute("style");
+		await screen.findByRole("article", { name: "推文 one" });
+		rerender(<TweetTimeline sort="images" isAuthenticated />);
+		await screen.findByRole("article", { name: "推文 photo" });
+		expect(falling("photo")).toBe(false);
+
+		rerender(<TweetTimeline isAuthenticated />);
+		act(() => {
+			queryClient.setQueryData(tweetKeys.published(), "mine");
+			queryClient.setQueryData(timelineOptions("latest").queryKey, {
+				pages: [page(["mine", "one", "two"])],
+				pageParams: [undefined],
+			});
+		});
+		await screen.findByRole("article", { name: "推文 mine" });
+		expect(falling("mine")).toBe(true);
 	});
 
 	it("话题流只请求该话题的推文与下一页", async () => {
