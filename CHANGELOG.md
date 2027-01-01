@@ -7,6 +7,16 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.8](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.7...v3.0.0-beta.8) (2027-01-01)
+
+
+### 新增
+
+* **chat:** 灵伴的过程移到气泡下面一行 ([36bd0ef](https://github.com/VOD-Studio/violet/commit/36bd0ef6841cde679534b9b143fb472fe230a1d4))
+* **chat:** 聊天去掉全站页头，灵伴的过程移到气泡下面 ([a5727ae](https://github.com/VOD-Studio/violet/commit/a5727ae0c11c434761af34a73f5539457264e8c0))
+* **chat:** 聊天页去掉全站页头 ([d596d8c](https://github.com/VOD-Studio/violet/commit/d596d8c60705181270ae80f3898cce7ab01cd9d7))
+* **ui:** 新增现成答案按钮 ([e906459](https://github.com/VOD-Studio/violet/commit/e906459c48181d75641db8fe45cf5eae9e4a1a0d))
+
 ## [3.0.0-beta.7](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.6...v3.0.0-beta.7) (2027-01-01)
 
 
