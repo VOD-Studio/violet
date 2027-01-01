@@ -1,7 +1,6 @@
 /** 公开的全局或话题时间线，登录者可发布，所有人可按 cursor 加载更多。 */
 
-import type { TweetTimelineSort } from "@entities/tweet/model/types";
-import { useMe } from "@features/auth/api/queries";
+import type { Tweet, TweetTimelineSort } from "@entities/tweet/model/types";
 import {
 	timelineOptions,
 	usePinnedTweet,
@@ -9,13 +8,20 @@ import {
 	useTopicTimeline,
 } from "@features/tweets/api/queries";
 import { ApiError } from "@shared/api/error";
+import { useLoginDialogStore } from "@shared/api/login-dialog-store";
+import { useAuthenticated } from "@shared/api/use-authenticated";
+import { LakeNotice, Shimmer } from "@shared/ui/lake-page";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Empty, iconProps, Skeleton } from "@violet/ui";
-import { Pin } from "lucide-react";
+import { WaterButton } from "@violet/ui";
 import { type ReactNode, useMemo, useRef } from "react";
+import { useArrival } from "../hooks/useArrival";
 import TweetCard from "./TweetCard";
 import { TweetComposer } from "./TweetComposer";
 import { TWEET_DISCOVERY_ID, TweetFeedRails } from "./TweetFeedRails";
+import styles from "./TweetTimeline.module.css";
+
+/** 左边一列推文、右边一栏的排布，详情页也用。 */
+export const tweetColumns = styles.columns;
 
 /** 全局与指定话题的公开游标时间线。 */
 export interface TweetTimelineProps {
@@ -24,13 +30,20 @@ export interface TweetTimelineProps {
 	tag?: string;
 	sort?: TweetTimelineSort;
 	header?: ReactNode;
+	/** 服务端已知的登录态，首帧据此决定给发布框还是登录入口。 */
+	isAuthenticated?: boolean;
 }
 
-export function TweetTimeline({ limit, tag, sort = "latest", header }: TweetTimelineProps = {}) {
+export function TweetTimeline({
+	limit,
+	tag,
+	sort = "latest",
+	header,
+	isAuthenticated = false,
+}: TweetTimelineProps = {}) {
 	const qc = useQueryClient();
 	const timelineTop = useRef<HTMLDivElement>(null);
-	const me = useMe();
-	const isLoggedIn = !!me.data;
+	const isLoggedIn = useAuthenticated(isAuthenticated);
 	const globalQuery = useTimeline(limit, !tag, sort);
 	const topicQuery = useTopicTimeline(tag ?? "", limit);
 	const activeQuery = tag ? topicQuery : globalQuery;
@@ -61,14 +74,17 @@ export function TweetTimeline({ limit, tag, sort = "latest", header }: TweetTime
 		sort === "hot" &&
 		error instanceof ApiError &&
 		error.code === "TWEET_HOT_CURSOR_EXPIRED";
-	const loadError = isFetchNextPageError ? "更多推文加载失败" : "推文加载失败";
-	const emptyHint = tag
-		? `暂无 #${tag}# 话题下的推文`
+	const empty = tag
+		? { title: "这个话题还没有人说过" }
 		: {
-				latest: isLoggedIn ? "发布第一条推文吧" : "登录后发布第一条推文",
-				hot: "最近 30 天暂无热门推文",
-				images: "切换到最新查看全部推文",
+				latest: {
+					title: "还没有人说话",
+					description: isLoggedIn ? "第一条可以由你来。" : "登录以后可以说第一句。",
+				},
+				hot: { title: "还没有热门的推文", description: "最近 30 天还没有人喜欢或评论。" },
+				images: { title: "还没有带图的推文", description: "切到「最新」能看到全部。" },
 			}[sort];
+	const arrivalRef = useArrival(tweets[0]?.id);
 
 	async function restartHotTimeline() {
 		const options = timelineOptions("hot", limit);
@@ -87,27 +103,16 @@ export function TweetTimeline({ limit, tag, sort = "latest", header }: TweetTime
 	}
 
 	return (
-		<div
-			ref={timelineTop}
-			className={tag ? "mx-auto max-w-3xl" : "mx-auto max-w-280 scroll-mt-24"}
-		>
+		<div ref={timelineTop} className="scroll-mt-24">
 			{header}
 			{!tag && (
-				<div className="mt-3 lg:hidden">
-					<Button asChild variant="link" size="sm">
-						<a href={`#${TWEET_DISCOVERY_ID}`}>浏览作者、话题与图片</a>
-					</Button>
-				</div>
+				<a href={`#${TWEET_DISCOVERY_ID}`} className={styles.discover}>
+					浏览作者、话题与图片
+				</a>
 			)}
-			<div
-				className={
-					tag
-						? "mt-6"
-						: "mt-6 grid items-start gap-6 lg:mt-9 lg:grid-cols-[minmax(0,40rem)_minmax(16rem,1fr)] lg:gap-12 xl:gap-18"
-				}
-			>
-				<section aria-label="推文时间线" className="flex min-w-0 flex-col gap-4">
-					{isLoggedIn && <TweetComposer quickAccess />}
+			<div className={tag ? styles.single : styles.columns}>
+				<section ref={arrivalRef} aria-label="推文时间线" className={styles.feed}>
+					{isLoggedIn ? <TweetComposer quickAccess /> : !tag && data && <SignInToTweet />}
 					{!data && !isError && (
 						<div
 							role="status"
@@ -115,44 +120,48 @@ export function TweetTimeline({ limit, tag, sort = "latest", header }: TweetTime
 							aria-label="正在加载推文"
 							className="flex flex-col gap-4"
 						>
-							{["first", "second", "third"].map((slot) => (
-								<Skeleton key={slot} className="h-48 w-full rounded-2xl" />
-							))}
+							<Shimmer className="h-37.5" />
+							<Shimmer className="h-52.5" />
+							<Shimmer className="h-82.5" />
 						</div>
 					)}
 					{pinnedTweet && (
-						<section aria-label="置顶推文" className="flex flex-col gap-1.5">
-							<p className="flex items-center gap-1.5 ps-1 text-xs text-muted-foreground">
-								<Pin {...iconProps(12)} aria-hidden="true" />
-								置顶
-							</p>
-							<TweetCard tweet={pinnedTweet} />
+						<section aria-label="置顶推文">
+							<TweetCard tweet={pinnedTweet} pinned />
 						</section>
 					)}
 					{data && !isError && tweets.length === 0 && !pinnedTweet && (
-						<Empty
-							title={sort === "images" && !tag ? "还没有带图片的推文" : "还没有推文"}
-							description={emptyHint}
-							className="py-20"
-						/>
+						<LakeNotice {...empty} />
 					)}
-					{tweets.map((tweet) => (
-						<TweetCard key={tweet.id} tweet={tweet} />
-					))}
+					{tweets.map((tweet, index) => {
+						const joined = tweets[index - 1]?.author.id === tweet.author.id;
+						return (
+							<div
+								key={tweet.id}
+								data-tweet={tweet.id}
+								data-joined={joined || undefined}
+							>
+								<TweetCard tweet={tweet} joined={joined} />
+							</div>
+						);
+					})}
 					{isError && (
-						<Empty
-							variant="plain"
-							title={expired ? "热门榜已更新" : loadError}
+						<LakeNotice
+							title={
+								expired
+									? "热门榜已更新"
+									: isFetchNextPageError
+										? "更多推文没加载出来"
+										: "推文没加载出来"
+							}
 							description={
 								expired
-									? "已读推文仍在，重新加载可查看最新热门榜。"
-									: "请重试加载推文。"
+									? "读过的还在，重新加载可以看最新的热门榜。"
+									: "可能是网断了一下。刚才选的都还在。"
 							}
 							action={
-								<Button
-									variant="outline"
+								<WaterButton
 									loading={isFetching}
-									loadingText="加载中…"
 									onClick={() => {
 										if (expired) {
 											void restartHotTimeline();
@@ -163,27 +172,48 @@ export function TweetTimeline({ limit, tag, sort = "latest", header }: TweetTime
 										}
 									}}
 								>
-									{expired ? "重新加载热门首页" : "重试"}
-								</Button>
+									{expired ? "重新加载热门榜" : "再试一次"}
+								</WaterButton>
 							}
 						/>
 					)}
 					{hasNextPage && !isError && (
-						<div className="flex justify-center py-2">
-							<Button
-								variant="outline"
+						<div className={styles.more}>
+							<WaterButton
+								variant="soft"
 								loading={isFetchingNextPage}
-								loadingText="加载中…"
 								onClick={() => void fetchNextPage()}
-								disabled={isFetching}
+								disabled={isFetching && !isFetchingNextPage}
 							>
-								加载更多
-							</Button>
+								再往前翻
+							</WaterButton>
 						</div>
+					)}
+					{data && !hasNextPage && !isError && tweets.length > 0 && (
+						<p className={styles.end}>{ending(tweets, sort, tag)}</p>
 					)}
 				</section>
 				{!tag && <TweetFeedRails />}
 			</div>
+		</div>
+	);
+}
+
+/** 按时间排的时间线翻到底，说明最早的一条是什么时候的；热门榜没有先后。 */
+function ending(tweets: readonly Tweet[], sort: TweetTimelineSort, tag?: string) {
+	const oldest = tweets.at(-1);
+	if (!oldest || (!tag && sort === "hot")) return "到底了。";
+	const when = new Date(oldest.created_at);
+	const year = when.getFullYear();
+	const sameYear = year === new Date().getFullYear();
+	return `到底了，最早的一条是 ${sameYear ? "" : `${year} 年 `}${when.getMonth() + 1} 月说的。`;
+}
+
+function SignInToTweet() {
+	return (
+		<div className={styles.out}>
+			<p>登录以后也能在这里说话。</p>
+			<WaterButton onClick={() => useLoginDialogStore.getState().open()}>登录</WaterButton>
 		</div>
 	);
 }

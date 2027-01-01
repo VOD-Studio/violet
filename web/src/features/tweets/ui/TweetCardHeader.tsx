@@ -10,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { BotBadge } from "./BotBadge";
+import styles from "./TweetCard.module.css";
 
 /** 本站作者、发布时间及可选管理菜单。 */
 export interface TweetCardHeaderProps {
@@ -36,7 +37,7 @@ export function TweetCardHeader({
 	// 同一作者的多条推文各有头像，用推文 id 指定被点击的那一个。
 	const shared = useSharedElement({ name: "avatar", id: author.id, instance: tweetId });
 	return (
-		<header className="v-tweet__header">
+		<header className={cn("v-tweet__header", styles.header)}>
 			<div className="v-tweet__identity">
 				<Link
 					to="/users/$username"

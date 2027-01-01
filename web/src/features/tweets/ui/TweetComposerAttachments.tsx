@@ -2,7 +2,7 @@ import type { QuotedTweet, Tweet } from "@entities/tweet/model/types";
 import { formatRelativeTime } from "@shared/lib/date";
 import { avatarUrl, contentImageUrl } from "@shared/lib/image-url";
 import { TWEET_MESSAGES } from "@shared/lib/tweet-messages";
-import { Button, iconProps, QuoteCard } from "@violet/ui";
+import { iconProps, QuoteCard, WaterButton } from "@violet/ui";
 import { CircleAlert, X } from "lucide-react";
 import type { TweetComposerImage } from "../hooks/useTweetComposerImages";
 
@@ -35,7 +35,7 @@ export function TweetComposerAttachments({
 										: image.preview
 								}
 								alt=""
-								className="size-full rounded-lg border border-border object-cover"
+								className="size-full rounded-[18px] object-cover"
 							/>
 							{image.status === "uploading" && (
 								<div
@@ -44,7 +44,7 @@ export function TweetComposerAttachments({
 									aria-valuenow={image.progress}
 									aria-valuemin={0}
 									aria-valuemax={100}
-									className="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-lg bg-secondary"
+									className="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-[18px] bg-secondary"
 								>
 									<div
 										className="h-full bg-primary"
@@ -55,23 +55,21 @@ export function TweetComposerAttachments({
 							{image.status === "error" && (
 								<div
 									role="alert"
-									className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-lg bg-destructive text-destructive-foreground"
+									className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-[18px] bg-destructive text-destructive-foreground"
 								>
 									<CircleAlert className="size-4" />
 									<span className="text-xs">上传失败</span>
 								</div>
 							)}
-							<Button
-								variant="outline"
-								size="sm"
-								iconOnly
+							<button
+								type="button"
 								aria-label="移除图片"
 								disabled={disabled}
 								onClick={() => onRemoveImage(image.id)}
-								className="absolute top-1 right-1"
+								className="absolute top-1.25 right-1.25 grid size-7 cursor-pointer place-items-center rounded-full bg-card/85 text-card-foreground focus-visible:outline-2 focus-visible:outline-ring"
 							>
 								<X {...iconProps(14)} />
-							</Button>
+							</button>
 						</div>
 					))}
 				</div>
@@ -100,17 +98,15 @@ export function TweetComposerAttachments({
 						}
 						action={
 							onCancelQuote && (
-								<Button
+								<WaterButton
 									iconOnly
-									type="button"
 									variant="ghost"
-									size="md"
 									aria-label="取消引用"
 									disabled={disabled}
 									onClick={onCancelQuote}
 								>
-									<X className="size-4" />
-								</Button>
+									<X />
+								</WaterButton>
 							)
 						}
 					/>

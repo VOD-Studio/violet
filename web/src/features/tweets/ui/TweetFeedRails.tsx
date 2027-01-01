@@ -1,12 +1,11 @@
 import { useTweetSidebar } from "@features/tweets/api/queries";
 import { avatarUrl, contentImageUrl } from "@shared/lib/image-url";
+import { Shimmer } from "@shared/ui/lake-page";
 import { Link } from "@tanstack/react-router";
-import { Avatar, Button, Card, Skeleton } from "@violet/ui";
+import { Avatar, WaterButton } from "@violet/ui";
+import styles from "./TweetTimeline.module.css";
 
 export const TWEET_DISCOVERY_ID = "tweet-discovery";
-
-const railRowClass =
-	"flex min-w-0 items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted";
 
 /** 发现侧栏使用独立的全站统计，不随当前筛选或分页变动。 */
 export function TweetFeedRails() {
@@ -16,44 +15,39 @@ export function TweetFeedRails() {
 			id={TWEET_DISCOVERY_ID}
 			aria-labelledby={`${TWEET_DISCOVERY_ID}-heading`}
 			tabIndex={-1}
-			className="flex min-w-0 scroll-mt-24 flex-col gap-5 lg:sticky lg:top-24"
+			className={styles.rail}
 		>
 			<h2 id={`${TWEET_DISCOVERY_ID}-heading`} className="sr-only">
 				发现推文
 			</h2>
 			{isError && (
-				<Card className="flex flex-wrap items-center justify-between gap-2">
-					<p role="status" className="text-sm text-muted-foreground">
-						发现内容加载失败
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p role="status" className={styles.quiet}>
+						右边这些没加载出来。
 					</p>
-					<Button
-						variant="outline"
-						size="sm"
-						loading={isFetching}
-						onClick={() => void refetch()}
-					>
-						重试发现内容
-					</Button>
-				</Card>
+					<WaterButton size="sm" loading={isFetching} onClick={() => void refetch()}>
+						再试一次
+					</WaterButton>
+				</div>
 			)}
 			{!data && !isError && (
 				<div
 					role="status"
 					aria-label="正在加载发现内容"
 					aria-busy="true"
-					className="flex flex-col gap-5"
+					className="grid gap-9.5"
 				>
-					{["authors", "topics", "images"].map((slot) => (
-						<Skeleton key={slot} className="h-36 w-full rounded-2xl" />
-					))}
+					<Shimmer className="h-37.5" />
+					<Shimmer className="h-22.5" />
+					<Shimmer className="h-50" />
 				</div>
 			)}
 			{data && (
 				<>
-					<Card>
-						<h3 className="mb-2 text-sm font-medium text-muted-foreground">活跃作者</h3>
+					<section>
+						<h3>最近在说话的</h3>
 						{data.authors.length > 0 ? (
-							<ul className="-mx-2">
+							<ul className={styles.people}>
 								{data.authors.map((author) => {
 									const name = author.display_name || author.username;
 									return (
@@ -62,7 +56,7 @@ export function TweetFeedRails() {
 												to="/users/$username"
 												params={{ username: author.username }}
 												aria-label={`${name} ${author.count} 条`}
-												className={railRowClass}
+												className={styles.person}
 											>
 												<Avatar
 													src={
@@ -72,54 +66,46 @@ export function TweetFeedRails() {
 													}
 													name={name}
 													alt=""
-													size={32}
+													size={40}
 													imgProps={{ loading: "lazy" }}
 												/>
-												<span className="min-w-0 flex-1 truncate">
-													{name}
-												</span>
-												<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-													{author.count} 条
-												</span>
+												<b>{name}</b>
+												<small>{author.count} 条</small>
 											</Link>
 										</li>
 									);
 								})}
 							</ul>
 						) : (
-							<p className="text-sm text-muted-foreground">最近 30 天暂无活跃作者</p>
+							<p className={styles.quiet}>最近 30 天没有人发过。</p>
 						)}
-					</Card>
-					<Card>
-						<h3 className="mb-2 text-sm font-medium text-muted-foreground">话题</h3>
+					</section>
+					<section>
+						<h3>话题</h3>
 						{data.topics.length > 0 ? (
-							<ul className="-mx-2">
+							<ul className={styles.topics}>
 								{data.topics.map(({ tag, count }) => (
-									<li key={tag}>
+									<li key={tag} className="min-w-0">
 										<Link
 											to="/tweets/topics/$tag"
 											params={{ tag }}
-											aria-label={`#${tag} ${count} 条`}
-											className={railRowClass}
+											aria-label={`#${tag}# ${count} 条`}
+											className={styles.topic}
 										>
-											<span className="min-w-0 truncate">#{tag}</span>
-											<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-												{count} 条
-											</span>
+											<span>#{tag}#</span>
+											<small>{count}</small>
 										</Link>
 									</li>
 								))}
 							</ul>
 						) : (
-							<p className="text-sm text-muted-foreground">最近 30 天暂无话题</p>
+							<p className={styles.quiet}>最近 30 天没有话题。</p>
 						)}
-					</Card>
-					<Card>
-						<h3 className="mb-3 text-sm font-medium text-muted-foreground">
-							最近的图片
-						</h3>
+					</section>
+					<section>
+						<h3>最近的图</h3>
 						{data.images.length > 0 ? (
-							<ul className="grid grid-cols-3 gap-1">
+							<ul className={styles.photos}>
 								{data.images.map((photo) => (
 									<li key={`${photo.tweet_id}:${photo.index}`}>
 										<Link
@@ -129,7 +115,7 @@ export function TweetFeedRails() {
 												photo.index === 0 ? {} : { image: photo.index + 1 }
 											}
 											aria-label={`查看第 ${photo.index + 1} 张图片所在的推文`}
-											className="block aspect-square rounded-lg bg-muted transition-opacity hover:opacity-80"
+											className={styles.photo}
 										>
 											<img
 												src={contentImageUrl(photo.url, { width: 320 })}
@@ -137,16 +123,15 @@ export function TweetFeedRails() {
 												width={photo.width ?? undefined}
 												height={photo.height ?? undefined}
 												loading="lazy"
-												className="size-full rounded-[inherit] object-cover"
 											/>
 										</Link>
 									</li>
 								))}
 							</ul>
 						) : (
-							<p className="text-sm text-muted-foreground">还没有图片</p>
+							<p className={styles.quiet}>还没有图。</p>
 						)}
-					</Card>
+					</section>
 				</>
 			)}
 		</aside>

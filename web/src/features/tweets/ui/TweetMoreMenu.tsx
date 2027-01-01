@@ -1,10 +1,10 @@
 import {
-	Button,
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
+	WaterButton,
 } from "@violet/ui";
 import { Ellipsis, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -21,17 +21,15 @@ export function TweetMoreMenu({ children, dangerSlot, disabled, onDelete }: Twee
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<Button
+				<WaterButton
 					iconOnly
-					type="button"
 					variant="ghost"
-					size="md"
 					aria-label="更多推文操作"
-					className="size-11 shrink-0 text-muted-foreground"
+					className="-my-1.5 -mr-2 shrink-0 text-muted-foreground"
 					onClick={(event) => event.stopPropagation()}
 				>
-					<Ellipsis className="size-5" />
-				</Button>
+					<Ellipsis />
+				</WaterButton>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
 				align="end"

@@ -12,14 +12,15 @@
 import type { CommentSort } from "@entities/comment/model/types";
 import { useMe } from "@features/auth/api/queries";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
-import { avatarUrl } from "@shared/lib/image-url";
 import { CommentList, CommentSection as CommentSectionShell } from "@shared/ui/comment-section";
-import { Avatar, Button, Card } from "@violet/ui";
+import { useHydrated } from "@tanstack/react-router";
+import { WaterButton } from "@violet/ui";
 import { useMemo, useState } from "react";
 import { useDeleteTweetComment } from "../api/mutations";
 import { useTweetComments } from "../api/queries";
 import { TweetCommentForm } from "./TweetCommentForm";
 import { TweetCommentReactionProvider } from "./TweetCommentReactions";
+import styles from "./TweetTimeline.module.css";
 import { buildTweetCommentConfig } from "./tweet-comment-config";
 
 export interface TweetCommentSectionProps {
@@ -38,7 +39,7 @@ export function TweetCommentSection({
 }: TweetCommentSectionProps) {
 	const [sort, setSort] = useState<CommentSort>("latest");
 	const me = useMe();
-	const isLoggedIn = !!me.data;
+	const isLoggedIn = useHydrated() && !!me.data;
 	const canDeleteAny = useHasPermission("tweet:delete-any");
 	const deleteComment = useDeleteTweetComment(tweetId);
 
@@ -63,22 +64,7 @@ export function TweetCommentSection({
 	);
 
 	return (
-		<div className="flex min-w-0 flex-col gap-8">
-			<Card id="comments" className="scroll-mt-24">
-				<div className="flex items-start gap-3">
-					{me.data && (
-						<Avatar
-							name={me.data.username}
-							src={avatarUrl(me.data.avatar_url, me.data.username)}
-							alt=""
-							size={40}
-						/>
-					)}
-					<div className="min-w-0 flex-1">
-						<TweetCommentForm tweetId={tweetId} isLoggedIn={isLoggedIn} />
-					</div>
-				</div>
-			</Card>
+		<div id="comments" className={styles.comments}>
 			<TweetCommentReactionProvider
 				tweetId={tweetId}
 				commentIds={comments.map((comment) => comment.id)}
@@ -88,16 +74,18 @@ export function TweetCommentSection({
 					count={commentCount}
 					sort={sort}
 					onSortChange={setSort}
-					form={null}
+					form={<TweetCommentForm tweetId={tweetId} isLoggedIn={isLoggedIn} />}
 					isLoggedIn={isLoggedIn}
 				>
 					{isError && !data ? (
-						<Card className="items-start">
-							<p role="status">评论暂时加载失败</p>
-							<Button variant="outline" onClick={() => void refetch()}>
-								重试加载评论
-							</Button>
-						</Card>
+						<div className="flex flex-wrap items-center gap-3">
+							<p role="status" className="text-muted-foreground">
+								评论没加载出来。
+							</p>
+							<WaterButton size="sm" onClick={() => void refetch()}>
+								再试一次
+							</WaterButton>
+						</div>
 					) : (
 						<CommentList
 							comments={comments}

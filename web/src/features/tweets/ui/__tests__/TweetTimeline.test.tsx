@@ -118,7 +118,7 @@ describe("公开推文时间线", () => {
 		const { rerender } = render(<TweetTimeline />, { wrapper: Wrapper });
 		expect(screen.queryByRole("form", { name: "发布推文" })).toBeNull();
 		await screen.findByRole("article", { name: "推文 global-one" });
-		fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+		fireEvent.click(screen.getByRole("button", { name: "再往前翻" }));
 		await screen.findByRole("article", { name: "推文 global-two" });
 
 		rerender(<TweetTimeline sort="images" />);
@@ -142,7 +142,9 @@ describe("公开推文时间线", () => {
 	it("登录后发布器排在第一张推文前；服务端预取的热门首页由同一无限查询消费", async () => {
 		loggedIn = true;
 		await queryClient.prefetchInfiniteQuery(timelineOptions("hot"));
-		render(<TweetTimeline sort="hot" header={<h1>推文</h1>} />, { wrapper: Wrapper });
+		render(<TweetTimeline sort="hot" header={<h1>推文</h1>} isAuthenticated />, {
+			wrapper: Wrapper,
+		});
 
 		expect(screen.getByRole("heading", { name: "推文" })).toBeTruthy();
 		const feed = screen.getByRole("region", { name: "推文时间线" });
@@ -172,8 +174,8 @@ describe("公开推文时间线", () => {
 
 		render(<TweetTimeline sort="hot" />, { wrapper: Wrapper });
 		await screen.findByRole("article", { name: "推文 previous" });
-		fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
-		const restart = await screen.findByRole("button", { name: "重新加载热门首页" });
+		fireEvent.click(screen.getByRole("button", { name: "再往前翻" }));
+		const restart = await screen.findByRole("button", { name: "重新加载热门榜" });
 		expect(screen.getByRole("article", { name: "推文 previous" })).toBeTruthy();
 		fireEvent.click(restart);
 		await screen.findByRole("article", { name: "推文 fresh" });
@@ -193,8 +195,8 @@ describe("公开推文时间线", () => {
 		render(<TweetTimeline />, { wrapper: Wrapper });
 
 		await screen.findByRole("article", { name: "推文 previous" });
-		fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
-		const retry = await screen.findByRole("button", { name: "重试" });
+		fireEvent.click(screen.getByRole("button", { name: "再往前翻" }));
+		const retry = await screen.findByRole("button", { name: "再试一次" });
 		expect(screen.getByRole("article", { name: "推文 previous" })).toBeTruthy();
 		fireEvent.click(retry);
 		await screen.findByRole("article", { name: "推文 next" });
@@ -217,18 +219,18 @@ describe("公开推文时间线", () => {
 		});
 		render(<TweetTimeline />, { wrapper: Wrapper });
 		await screen.findByRole("article", { name: "推文 global-one" });
-		fireEvent.click(await screen.findByRole("button", { name: "重试发现内容" }));
+		fireEvent.click(await screen.findByRole("button", { name: "再试一次" }));
 		const rail = screen.getByRole("complementary", { name: "发现推文" });
-		await within(rail).findByRole("heading", { name: "活跃作者" });
+		await within(rail).findByRole("heading", { name: "最近在说话的" });
 		expect(
 			within(rail)
 				.getAllByRole("heading", { level: 3 })
 				.map((node) => node.textContent),
-		).toEqual(["活跃作者", "话题", "最近的图片"]);
+		).toEqual(["最近在说话的", "话题", "最近的图"]);
 		expect(
 			within(rail).getByRole("link", { name: "独立作者 57 条" }).getAttribute("href"),
 		).toBe("/users/sidebar-user");
-		expect(within(rail).getByRole("link", { name: "#开发 31 条" }).getAttribute("href")).toBe(
+		expect(within(rail).getByRole("link", { name: "#开发# 31 条" }).getAttribute("href")).toBe(
 			"/tweets/topics/%E5%BC%80%E5%8F%91",
 		);
 		expect(
@@ -242,10 +244,23 @@ describe("公开推文时间线", () => {
 		expect(apiGetPaged).toHaveBeenCalledTimes(1);
 	});
 
+	it("同一个人连着说的几条连成一块，换了人就断开", async () => {
+		const mixed = page(["one", "two", "three"]);
+		mixed.data[2].author = { id: "other", username: "other", avatar_url: "" };
+		vi.mocked(apiGetPaged).mockResolvedValue(mixed);
+		render(<TweetTimeline />, { wrapper: Wrapper });
+		const block = (id: string) =>
+			screen.getByRole("article", { name: `推文 ${id}` }).closest("[data-tweet]");
+		await screen.findByRole("article", { name: "推文 one" });
+		expect(block("one")?.hasAttribute("data-joined")).toBe(false);
+		expect(block("two")?.hasAttribute("data-joined")).toBe(true);
+		expect(block("three")?.hasAttribute("data-joined")).toBe(false);
+	});
+
 	it("话题流只请求该话题的推文与下一页", async () => {
 		render(<TweetTimeline tag="开发" />, { wrapper: Wrapper });
 		await screen.findByRole("article", { name: "推文 topic-one" });
-		fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+		fireEvent.click(screen.getByRole("button", { name: "再往前翻" }));
 		await screen.findByRole("article", { name: "推文 topic-two" });
 		expect(apiGetPaged).toHaveBeenCalledTimes(2);
 		expect(apiGet).not.toHaveBeenCalled();

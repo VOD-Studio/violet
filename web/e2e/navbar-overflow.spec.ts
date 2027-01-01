@@ -55,7 +55,7 @@ for (const authenticated of [false, true]) {
 			}
 			await page.setViewportSize({ width, height: 900 });
 			await page.emulateMedia({ reducedMotion: "reduce" });
-			await openClientPage(page, "/tweets");
+			await openClientPage(page, "/journal");
 			const nav = page.getByRole("navigation", { name: "主导航" });
 			const reference = nav.getByRole("link", { name: "博客", exact: true });
 			const more = nav.getByRole("button", { name: "更多", exact: true });

@@ -15,7 +15,7 @@ import { RichCommentInput } from "@features/comments/ui/RichCommentInput";
 import { ApiError } from "@shared/api/error";
 import { useLoginDialogStore } from "@shared/api/login-dialog-store";
 import type { PictureInput } from "@shared/ui/rich-text-input/RichTextInput";
-import { Button, iconProps } from "@violet/ui";
+import { Button, iconProps, WaterButton } from "@violet/ui";
 import { LogIn, Send } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -57,14 +57,14 @@ export function TweetCommentForm({
 	if (!isLoggedIn) {
 		if (compact) return null;
 		return (
-			<Button
-				variant="outline"
+			<WaterButton
+				variant="soft"
 				className="w-full"
 				onClick={() => useLoginDialogStore.getState().open()}
-				leftIcon={<LogIn {...iconProps(16)} />}
 			>
+				<LogIn aria-hidden="true" />
 				登录后发表评论
-			</Button>
+			</WaterButton>
 		);
 	}
 

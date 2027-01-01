@@ -1,29 +1,80 @@
+/* biome-ignore-all lint/correctness/noUnknownPseudoClass: CSS Modules 的 :global */
+/* 推文里外各处的颜色和圆角；排法在 @violetjs/react-tweet。湖面以外的页面退回全站的卡片色。 */
 :is(.card, .references) {
-	--tweet-font-family: var(--font-reading);
+	--tweet-font-family: inherit;
+	--tweet-background: var(--lake-bubble, var(--card));
+	--tweet-border: transparent;
+	--tweet-shadow: none;
+	--tweet-inset: var(--lake-bubble-soft, var(--muted));
+	--tweet-inset-hover: var(--lake-soft-strong, var(--accent));
+	--tweet-radius-media: 20px;
+}
+
+:global(.dark) :is(.card, .references) {
+	--tweet-inset: var(--lake-soft-strong, var(--muted));
+	--tweet-inset-hover: var(--lake-film-hover, var(--accent));
 }
 
 .card {
-	--tweet-radius: var(--radius-16, 1rem);
-	--tweet-border: var(--edge-hairline);
-	--tweet-shadow: var(--shadow-soft);
-	padding: 1.25rem;
-	font-size: 1rem;
+	position: relative;
+	padding: 20px 24px 12px;
+	border: 0;
+	border-radius: 26px;
+	font-size: 16.5px;
+	line-height: 1.75;
 }
 
+.card.detail {
+	padding: 24px 28px 14px;
+	font-size: 19px;
+	line-height: 1.8;
+}
+
+.neck {
+	color: var(--lake-bubble, var(--card));
+}
+
+/* 里面引用的推文、X 原文和链接都是一块浅底 */
 :is(.card, .references) [class~="v-tweet"] {
+	padding: 14px 18px;
 	border: 0;
-	background: color-mix(in oklch, var(--muted) 55%, var(--card));
+	border-radius: 20px;
+	background: var(--tweet-inset);
+	font-size: 15px;
 }
 
 :is(.card, .references) [class~="v-tweet--quoted"] {
-	padding: 0.75rem;
-	border-radius: var(--radius-8, 0.5rem);
-	background: var(--card);
+	padding: 12px 14px;
+	border-radius: 16px;
+	background: var(--tweet-background);
 }
 
-:is(.card, .references) a[data-slot="link-card"] {
+:is(.card, .references) :is([data-slot="link-card"], [data-slot="quote-card"]) {
+	border: 0;
+	border-radius: 20px;
 	color: var(--card-foreground);
+	background: var(--tweet-inset);
+	box-shadow: none;
 	text-decoration: none;
+	transition: background-color 150ms ease-out;
+}
+
+:is(.card, .references) :is([data-slot="link-card"], [data-slot="quote-card"]:has(a)):hover {
+	background: var(--tweet-inset-hover);
+}
+
+:is(.card, .references) [data-slot="quote-card"] {
+	padding: 14px 18px;
+}
+
+:is(.card, .references) [class~="v-link-card__thumbnail"] {
+	border-start-start-radius: 20px;
+	border-start-end-radius: 20px;
+}
+
+:is(.card, .references) [data-slot="image-grid"] {
+	gap: 5px;
+	border-radius: 20px;
 }
 
 .interactive {
@@ -35,8 +86,182 @@
 	outline-offset: 3px;
 }
 
-@media (width < 40rem) {
+.pinned {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	margin-bottom: 10px;
+	color: var(--muted-foreground);
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+/* 头像和名字 */
+.card .header {
+	align-items: center;
+	margin: 0;
+	line-height: 1.35;
+}
+
+.card .header :global(.v-tweet__identity) {
+	gap: 12px;
+}
+
+.card .header :global(.v-tweet__avatar) {
+	flex-basis: 42px;
+	width: 42px;
+	height: 42px;
+}
+
+.detail .header :global(.v-tweet__avatar) {
+	flex-basis: 48px;
+	width: 48px;
+	height: 48px;
+}
+
+.card .header :global(.v-tweet__name) {
+	font-size: 16px;
+}
+
+.card .header :global(.v-tweet__handle) {
+	font-size: 14px;
+}
+
+/* 正文 */
+.text {
+	margin-top: 11px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.text a {
+	border-radius: 6px;
+	color: var(--link);
+	font-weight: 550;
+}
+
+.text a:hover {
+	background: var(--tweet-inset-hover);
+}
+
+.text a:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
+}
+
+/* 长的先露六行，最后一截淡下去。没超出时 100% 小于上限，盖着的那层高度是 0。 */
+.folded {
+	position: relative;
+	max-height: 173px;
+	overflow: hidden;
+}
+
+.folded::after {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: clamp(0px, (100% - 172px) * 999, 55px);
+	background: linear-gradient(transparent, var(--tweet-background));
+	content: "";
+}
+
+.unfold {
+	padding: 6px 0;
+	border-radius: 8px;
+	color: var(--link);
+	font-weight: 600;
+	font-size: 15px;
+	line-height: 1.6;
+	cursor: pointer;
+}
+
+.unfold:hover {
+	color: var(--foreground);
+}
+
+.unfold:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.stamp {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 18px;
+	margin-top: 16px;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* 最下面一排动作 */
+.actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin: 10px -10px 0;
+	line-height: 1;
+}
+
+.action {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	height: 40px;
+	padding: 0 11px;
+	border-radius: 20px;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	font-variant-numeric: tabular-nums;
+}
+
+.card a.action {
+	color: var(--muted-foreground);
+	text-decoration: none;
+}
+
+.action svg {
+	flex: none;
+	width: 19px;
+	height: 19px;
+}
+
+:is(a, button).action {
+	cursor: pointer;
+	transition: background-color 150ms ease-out;
+}
+
+:is(a, button).action:hover {
+	color: var(--foreground);
+	background: var(--tweet-inset);
+}
+
+:is(a, button).action:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+button.action[aria-pressed="true"] {
+	color: var(--affection);
+}
+
+button.action[aria-busy="true"] {
+	cursor: progress;
+}
+
+@media (max-width: 899px) {
 	.card {
-		padding: 1rem;
+		padding: 18px 18px 10px;
+	}
+
+	.card.detail {
+		padding: 20px 20px 10px;
+		font-size: 18px;
+	}
+
+	.action {
+		gap: 5px;
+		padding: 0 8px;
 	}
 }

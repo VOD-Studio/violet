@@ -1,11 +1,19 @@
 import type { TweetEmoteRef } from "@entities/tweet/model/types";
 import { displayUrl, tokenizeLinks } from "@shared/lib/linkify";
+import { prefersReducedMotion } from "@shared/lib/spring";
 import { EmojiText } from "@shared/ui/emoji-text";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import type React from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { shouldCollapseTweet } from "../lib/tweet-weight";
+import styles from "./TweetCard.module.css";
+
+/** 固定的顶栏加一点空。 */
+const HEADER_ROOM = 88;
+/** 收起来时露出多高，与 `.folded` 一致。 */
+const FOLDED_HEIGHT = 173;
 
 export const HASHTAG_REGEX = /#([^#\r\n]{1,50})#/g;
 
@@ -16,7 +24,7 @@ export interface TweetContentProps {
 	emote?: Record<string, TweetEmoteRef>;
 	className?: string;
 	/**
-	 * 时间线超出 Twitter 标准短推阈值时折叠，点击原地展开或收起。
+	 * 时间线超出短推阈值时折叠，点击原地展开或收起。
 	 * @default false
 	 */
 	collapsible?: boolean;
@@ -34,8 +42,6 @@ export function TweetContent({
 	className,
 	collapsible = false,
 }: TweetContentProps) {
-	const [expanded, setExpanded] = useState(false);
-
 	if (!content) return null;
 
 	const elements: React.ReactNode[] = [];
@@ -51,7 +57,6 @@ export function TweetContent({
 				target="_blank"
 				rel="noopener noreferrer nofollow"
 				onClick={(e) => e.stopPropagation()}
-				className="wrap-break-word text-primary hover:underline"
 			>
 				{displayUrl(link.text)}
 			</a>,
@@ -62,27 +67,64 @@ export function TweetContent({
 		elements.push(...renderChunk(content.slice(cursor), cursor, emote));
 	}
 
-	const canCollapse = collapsible && shouldCollapseTweet(content);
+	return (
+		<FoldableText foldable={collapsible && shouldCollapseTweet(content)} className={className}>
+			{elements}
+		</FoldableText>
+	);
+}
+
+interface FoldableTextProps {
+	foldable: boolean;
+	className?: string;
+	children: React.ReactNode;
+}
+
+/** 正文。长的先收起来；量过以后没有藏起什么，就不给按钮。 */
+function FoldableText({ foldable, className, children }: FoldableTextProps) {
+	const textRef = useRef<HTMLParagraphElement>(null);
+	const [expanded, setExpanded] = useState(false);
+	const [fits, setFits] = useState(false);
+	const folded = foldable && !expanded;
+
+	useEffect(() => {
+		const text = textRef.current;
+		if (!folded || !text || typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(() => {
+			setFits(text.scrollHeight > 0 && text.scrollHeight <= FOLDED_HEIGHT + 1);
+		});
+		observer.observe(text);
+		return () => observer.disconnect();
+	}, [folded]);
+
+	const toggle = (event: React.MouseEvent<HTMLButtonElement>) => {
+		event.stopPropagation();
+		const card = event.currentTarget.closest("article");
+		flushSync(() => setExpanded(!expanded));
+		// 收起一条很长的以后，它的开头可能还在屏幕上方
+		if (expanded && card && card.getBoundingClientRect().top < HEADER_ROOM) {
+			card.style.scrollMarginTop = `${HEADER_ROOM}px`;
+			card.scrollIntoView({
+				block: "start",
+				behavior: prefersReducedMotion() ? "auto" : "smooth",
+			});
+		}
+	};
 
 	return (
 		<div>
 			<p
-				className={cn(
-					"whitespace-pre-wrap wrap-break-word text-sm leading-relaxed text-foreground",
-					canCollapse && !expanded && "line-clamp-6",
-					className,
-				)}
+				ref={textRef}
+				className={cn(styles.text, folded && !fits && styles.folded, className)}
 			>
-				{elements}
+				{children}
 			</p>
-			{canCollapse && (
+			{foldable && (expanded || !fits) && (
 				<button
 					type="button"
-					onClick={(event) => {
-						event.stopPropagation();
-						setExpanded((prev) => !prev);
-					}}
-					className="mt-1.5 text-sm font-medium text-link transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					aria-expanded={expanded}
+					onClick={toggle}
+					className={styles.unfold}
 				>
 					{expanded ? "收起" : "显示更多"}
 				</button>
@@ -124,7 +166,6 @@ function renderChunk(
 				to="/tweets/topics/$tag"
 				params={{ tag: tagName }}
 				onClick={(e) => e.stopPropagation()}
-				className="font-medium text-primary hover:underline"
 			>
 				{fullMatch}
 			</Link>,

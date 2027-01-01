@@ -1,9 +1,12 @@
 import { formatDateTime, formatRelativeTime } from "@shared/lib/date";
 import { avatarUrl } from "@shared/lib/image-url";
+import { Shimmer } from "@shared/ui/lake-page";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Avatar, Button, Card, Skeleton } from "@violet/ui";
+import { Avatar, WaterButton } from "@violet/ui";
+import { cn } from "cn";
 import { tweetDetailContextOptions } from "../api/detail-context";
+import styles from "./TweetTimeline.module.css";
 
 const formatCount = new Intl.NumberFormat("zh-CN");
 
@@ -15,76 +18,66 @@ export function TweetDetailRail({ tweetId, quoteCount }: { tweetId: string; quot
 	const bio = author?.bio.trim();
 
 	return (
-		<aside aria-label="推文相关信息" className="flex min-w-0 flex-col gap-4">
+		<section
+			aria-label="作者与引用"
+			// biome-ignore lint/a11y/noNoninteractiveTabindex: 内容比视口高时自己滚，键盘也要能滚
+			tabIndex={0}
+			className={cn(styles.rail, styles.detailRail)}
+		>
 			{isError && (
-				<Card className="flex-row flex-wrap items-center justify-between">
-					<p role="status" className="text-sm text-muted-foreground">
-						推文相关信息加载失败
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p role="status" className={styles.quiet}>
+						作者和引用没加载出来。
 					</p>
-					<Button
-						variant="outline"
-						size="sm"
-						loading={isFetching}
-						onClick={() => void refetch()}
-					>
-						重试
-					</Button>
-				</Card>
+					<WaterButton size="sm" loading={isFetching} onClick={() => void refetch()}>
+						再试一次
+					</WaterButton>
+				</div>
 			)}
 			{!data && !isError && (
 				<>
 					<p role="status" className="sr-only">
 						正在加载推文相关信息
 					</p>
-					<div aria-busy="true" className="flex flex-col gap-4">
-						<Skeleton className="h-48 w-full rounded-xl" />
-						<Skeleton className="h-24 w-full rounded-xl" />
+					<div aria-busy="true" className="grid gap-9.5">
+						<Shimmer className="h-47.5" />
+						<Shimmer className="h-22.5" />
 					</div>
 				</>
 			)}
 			{author && (
-				<Card>
-					<div className="flex min-w-0 items-center gap-3">
-						<Avatar
-							src={author.avatar_url ? avatarUrl(author.avatar_url) : undefined}
-							name={authorName}
-							alt=""
-							size={48}
-						/>
-						<div className="min-w-0 wrap-anywhere">
-							<h2 className="font-semibold">{authorName}</h2>
-							<p className="text-sm text-muted-foreground">@{author.username}</p>
-						</div>
-					</div>
-					{bio && <p className="text-sm leading-relaxed wrap-anywhere">{bio}</p>}
-					<div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+				<section className={styles.author}>
+					<Avatar
+						src={author.avatar_url ? avatarUrl(author.avatar_url) : undefined}
+						name={authorName}
+						alt=""
+						size={64}
+					/>
+					<h2>{authorName}</h2>
+					<p className={styles.quiet}>@{author.username}</p>
+					{bio && <p className="mt-3">{bio}</p>}
+					<p className={styles.counts}>
 						<span>
-							<strong className="font-medium text-foreground tabular-nums">
-								{formatCount.format(author.tweet_count)}
-							</strong>{" "}
-							推文
+							<b>{formatCount.format(author.tweet_count)}</b> 条推文
 						</span>
 						<span>
-							<strong className="font-medium text-foreground tabular-nums">
-								{formatCount.format(author.received_like_count)}
-							</strong>{" "}
-							获赞
+							<b>{formatCount.format(author.received_like_count)}</b> 次喜欢
 						</span>
-					</div>
-					<Button asChild variant="outline" className="w-full">
+					</p>
+					<WaterButton asChild variant="soft">
 						<Link to="/users/$username" params={{ username: author.username }}>
 							看主页
 						</Link>
-					</Button>
-				</Card>
+					</WaterButton>
+				</section>
 			)}
 			{data && (
-				<Card>
-					<h2 className="text-sm font-semibold">引用了这条</h2>
+				<section>
+					<h3>引用了这条</h3>
 					{data.quotes.length === 0 ? (
-						<p className="text-sm text-muted-foreground">暂无公开引用</p>
+						<p className={styles.quiet}>还没有人引用。</p>
 					) : (
-						<ul className="-mx-2">
+						<ul className={styles.people}>
 							{data.quotes.map(({ id, author, content, created_at }) => {
 								const name = author.display_name.trim() || author.username;
 								return (
@@ -92,7 +85,7 @@ export function TweetDetailRail({ tweetId, quoteCount }: { tweetId: string; quot
 										<Link
 											to="/tweets/$id"
 											params={{ id }}
-											className="flex min-w-0 items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+											className={styles.quote}
 										>
 											<Avatar
 												src={
@@ -105,21 +98,21 @@ export function TweetDetailRail({ tweetId, quoteCount }: { tweetId: string; quot
 												size={32}
 												imgProps={{ loading: "lazy" }}
 											/>
-											<div className="min-w-0 flex-1 wrap-anywhere">
-												<div className="flex flex-wrap items-baseline gap-x-2">
-													<span className="font-medium">{name}</span>
+											<span className="min-w-0 flex-1">
+												<span className="flex flex-wrap items-baseline gap-x-2">
+													<strong>{name}</strong>
 													<time
 														dateTime={created_at}
 														title={formatDateTime(created_at, "long")}
-														className="text-xs text-muted-foreground"
+														className={styles.quiet}
 													>
 														{formatRelativeTime(created_at)}
 													</time>
-												</div>
-												<p className="line-clamp-2 leading-relaxed">
+												</span>
+												<span className="line-clamp-2">
 													{content.trim() || "引用推文"}
-												</p>
-											</div>
+												</span>
+											</span>
 										</Link>
 									</li>
 								);
@@ -127,13 +120,13 @@ export function TweetDetailRail({ tweetId, quoteCount }: { tweetId: string; quot
 						</ul>
 					)}
 					{data.quotes.length > 0 && quoteCount > data.quotes.length && (
-						<p className="text-xs text-muted-foreground">
-							仅显示最近 {data.quotes.length} 条引用（共{" "}
-							{formatCount.format(quoteCount)} 条）
+						<p className={cn(styles.quiet, "mt-2 text-sm")}>
+							只列出最近 {data.quotes.length} 条，一共{" "}
+							{formatCount.format(quoteCount)} 条。
 						</p>
 					)}
-				</Card>
+				</section>
 			)}
-		</aside>
+		</section>
 	);
 }

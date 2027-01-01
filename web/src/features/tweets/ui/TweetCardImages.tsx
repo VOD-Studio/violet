@@ -9,7 +9,7 @@ export function TweetCardImages({ images }: { images: TweetImageRef[] }) {
 		<div
 			onClick={(event) => event.stopPropagation()}
 			onKeyDown={(event) => event.stopPropagation()}
-			className="mt-2 w-full"
+			className="mt-3.5 w-full"
 		>
 			<ImageGrid
 				images={images.map((image) => ({
