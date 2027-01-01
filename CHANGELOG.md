@@ -12,51 +12,48 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 
 ### 新增
 
-* **admin-chat:** 灵伴的预览可以从头放一遍 ([a5107a0](https://github.com/VOD-Studio/violet/commit/a5107a0904089d235e8db64862b2b9f321f5e300))
-* **chat:** 灵伴的其余场景换成新样子 ([e73965a](https://github.com/VOD-Studio/violet/commit/e73965a91f3dbb467f72215762aa21101785590f))
-* **chat:** 灵伴的其余场景换成新设计 ([d3c4207](https://github.com/VOD-Studio/violet/commit/d3c420707db0f2227c03e597a7ca62c3be16c5f2))
-* **comments:** AI 写的评论和批注写明「AI 写的」 ([6078cc1](https://github.com/VOD-Studio/violet/commit/6078cc12a15ca484c8f8d3552dd32445c95d1f58))
-* **web:** 推文和图集换成湖面新设计 ([09ec7aa](https://github.com/VOD-Studio/violet/commit/09ec7aadc3529a7afd6564040a4884325845b360))
+* **聊天:** 灵伴排队时会写明在等，可以让它先回后发的那条
+* **聊天:** 断线、连不上模型、额度用完、没人点头和没写完各有说法，并给出下一步
+* **聊天:** 灵伴看图、读文件时露出缩略图、文件名和页数
+* **聊天:** 会话列表写出灵伴正在做什么，点它的头像打开资料卡
+* **聊天:** 灵伴发的宽表可以横着滑，长代码先收起
+* **评论:** AI 写的评论和批注写明「AI 写的」
+* **聊天后台:** 灵伴的预览可以从头放一遍
+* **网站:** 推文和图集换成湖面新设计
 
 
-### 重构
+### 修复
 
-* **chat:** 细光的画法移到 shared，头像取色不再只认暖色 ([2c79c00](https://github.com/VOD-Studio/violet/commit/2c79c00adbbe32c979a76af98245f3bcb929f0a1))
+* **聊天:** 冷色头像的灵伴，水和光用它自己的颜色
 
 ## [3.0.0-beta.9](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.8...v3.0.0-beta.9) (2027-01-01)
 
 
 ### 新增
 
-* **web:** 文章页、列表、系列和归档换成湖面新设计 ([60f99c3](https://github.com/VOD-Studio/violet/commit/60f99c3e1a92fd00a59f8ffa16015fb9411c49be))
+* **网站:** 文章页、列表、系列和归档换成湖面新设计
 
 
 ### 修复
 
-* **api:** 归档的年月一律按 UTC 分 ([3f57c0d](https://github.com/VOD-Studio/violet/commit/3f57c0d88a591277f552e51e7e67ddefcb149698))
-* **auth:** 接管页面期间不用先取到的用户 ([5ec00e5](https://github.com/VOD-Studio/violet/commit/5ec00e54d75f39df1251f032c9c4a5615435cb99))
-* **chat:** 回到底部和输入栏单独成层 ([13db771](https://github.com/VOD-Studio/violet/commit/13db7717a9b195b0683bf9f762bd23257c4a5e47))
-* **chat:** 过程展开收起只由一个高度带动 ([c793800](https://github.com/VOD-Studio/violet/commit/c793800d07db3b1b3dd1b2c10f1457ed59b5c1ef))
-* **date:** 换时区后的时间不再经过本机夏令时 ([d64cc42](https://github.com/VOD-Studio/violet/commit/d64cc42f32605ed43412da73563d216f36ac8803))
-* **ui:** 相对时间允许服务端和浏览器不同 ([d76965c](https://github.com/VOD-Studio/violet/commit/d76965cb031e6f5e910ab4749c1cbec73ed94d09))
-* **web:** 修好过程展开收起、浮动按钮层级和 React [#418](https://github.com/VOD-Studio/violet/issues/418) ([1b29509](https://github.com/VOD-Studio/violet/commit/1b29509c7c3d3afb8efe1912a29d46dc6486a815))
-* **web:** 慢慢往下滚时文章页底部条也会收起 ([4530644](https://github.com/VOD-Studio/violet/commit/4530644856fc56629dd947bd19539904145c89e6))
-* **web:** 服务端渲染的日期一律按站点时区 ([ba4a7f6](https://github.com/VOD-Studio/violet/commit/ba4a7f61ab549253bca03753bc02670cc31692d7))
+* **聊天:** 回到底部的按钮不再被别的内容盖住
+* **聊天:** 展开和收起灵伴的过程更顺，收起后不再闪一下
+* **网站:** 打开页面时不再出现 React 418 报错，日期按站点时区显示
+* **文章:** 慢慢往下滚时底部条也会收起
+* **归档:** 年月一律按 UTC 分
 
 
 ### 性能优化
 
-* **web:** 归档没加载的月份只画几行占位 ([47a220a](https://github.com/VOD-Studio/violet/commit/47a220a9e79a85baf00bea72fbe80124529178d7))
+* **归档:** 没加载的月份只画几行占位
 
 ## [3.0.0-beta.8](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.7...v3.0.0-beta.8) (2027-01-01)
 
 
 ### 新增
 
-* **chat:** 灵伴的过程移到气泡下面一行 ([36bd0ef](https://github.com/VOD-Studio/violet/commit/36bd0ef6841cde679534b9b143fb472fe230a1d4))
-* **chat:** 聊天去掉全站页头，灵伴的过程移到气泡下面 ([a5727ae](https://github.com/VOD-Studio/violet/commit/a5727ae0c11c434761af34a73f5539457264e8c0))
-* **chat:** 聊天页去掉全站页头 ([d596d8c](https://github.com/VOD-Studio/violet/commit/d596d8c60705181270ae80f3898cce7ab01cd9d7))
-* **ui:** 新增现成答案按钮 ([e906459](https://github.com/VOD-Studio/violet/commit/e906459c48181d75641db8fe45cf5eae9e4a1a0d))
+* **聊天:** 去掉全站页头，湖面铺到顶
+* **聊天:** 灵伴的过程移到气泡下面一行，它反问时可以直接点现成的答案
 
 ## [3.0.0-beta.7](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.6...v3.0.0-beta.7) (2027-01-01)
 
