@@ -69,6 +69,35 @@ function formatPattern(value: DateInput, pattern: string, fallback: string): str
 	return isValid(date) ? format(date, pattern, { locale: zhCN }) : fallback;
 }
 
+/**
+ * 钟面上的日期时间，本地取值方法读的是建它时写进 UTC 的那几个数。
+ *
+ * @remarks 本机的夏令时会让某些钟面时间不存在，所以不能把它们当本地时间交给 date-fns。
+ */
+class WallClock extends Date {
+	override getFullYear() {
+		return this.getUTCFullYear();
+	}
+	override getMonth() {
+		return this.getUTCMonth();
+	}
+	override getDate() {
+		return this.getUTCDate();
+	}
+	override getDay() {
+		return this.getUTCDay();
+	}
+	override getHours() {
+		return this.getUTCHours();
+	}
+	override getMinutes() {
+		return this.getUTCMinutes();
+	}
+	override getSeconds() {
+		return this.getUTCSeconds();
+	}
+}
+
 /** 把时刻换成 `timeZone` 里钟面上的日期时间；无效时刻原样返回。 */
 function inTimeZone(value: DateInput, timeZone: string | undefined): DateInput {
 	// 纯日期没有时刻，换时区会差一天
@@ -76,19 +105,28 @@ function inTimeZone(value: DateInput, timeZone: string | undefined): DateInput {
 	if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
 	const date = typeof value === "string" ? parseISO(value) : toDate(value);
 	if (!isValid(date)) return value;
-	const parts = new Intl.DateTimeFormat("en-CA", {
+	const parts = new Intl.DateTimeFormat("en-US", {
 		timeZone,
 		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
+		month: "numeric",
+		day: "numeric",
+		hour: "numeric",
+		minute: "numeric",
+		second: "numeric",
 		hourCycle: "h23",
 	}).formatToParts(date);
 	const part = (type: Intl.DateTimeFormatPartTypes) =>
-		parts.find((entry) => entry.type === type)?.value;
-	return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}`;
+		Number(parts.find((entry) => entry.type === type)?.value);
+	return new WallClock(
+		Date.UTC(
+			part("year"),
+			part("month") - 1,
+			part("day"),
+			part("hour"),
+			part("minute"),
+			part("second"),
+		),
+	);
 }
 
 /**
