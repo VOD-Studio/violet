@@ -1,0 +1,42 @@
+.jacket {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	padding: 26px 20px 22px 30px;
+	background: linear-gradient(90deg, #0000002e, #ffffff2b 9px, #0000 13px, #0000);
+	color: #fff;
+}
+
+/* 照片上压一层暗，书名才看得清 */
+.jacket[data-photo] {
+	background-color: #04141b73;
+}
+
+.jacket b {
+	display: -webkit-box;
+	overflow: hidden;
+	font-weight: 700;
+	font-size: 23px;
+	line-height: 1.4;
+	letter-spacing: -0.01em;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 6;
+}
+
+.jacket small {
+	font-size: 14px;
+	opacity: 0.86;
+}
+
+@media (max-width: 899px) {
+	.jacket {
+		padding: 18px 12px 14px 21px;
+	}
+
+	.jacket b {
+		font-size: 17px;
+	}
+}

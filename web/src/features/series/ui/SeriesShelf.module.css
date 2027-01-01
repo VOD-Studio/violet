@@ -1,0 +1,117 @@
+/* 书立在水边，一排两本，文字在旁边。 */
+.shelf {
+	position: relative;
+	container-type: inline-size;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 40px;
+	align-items: flex-end;
+}
+
+.book {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: none;
+	gap: 32px;
+	align-items: flex-end;
+	width: calc((100cqw - 40px) / 2 - 0.1px);
+	padding: 26px 0 150px;
+}
+
+.cover {
+	position: relative;
+	left: 0;
+	flex: none;
+	width: 196px;
+	height: 286px;
+	border-radius: 4px 12px 2px 2px;
+}
+
+.text {
+	flex: 1;
+	min-width: 0;
+	padding-bottom: 24px;
+}
+
+.text small {
+	color: var(--muted-foreground);
+	font-size: 15px;
+}
+
+.text h2 {
+	margin-top: 5px;
+	font-weight: 650;
+	font-size: 27px;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.text h2 a::after {
+	position: absolute;
+	inset: 26px 0 150px;
+	z-index: 1;
+	border-radius: 4px 20px 20px 2px;
+	content: "";
+}
+
+.text h2 a:focus-visible {
+	outline: none;
+}
+
+.text h2 a:focus-visible::after {
+	outline: 2px solid var(--ring);
+	outline-offset: 4px;
+}
+
+.text p {
+	display: -webkit-box;
+	margin-top: 8px;
+	overflow: hidden;
+	color: var(--muted-foreground);
+	line-height: 1.7;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+}
+
+@media (hover: hover) {
+	.book:hover .text h2 a {
+		color: var(--primary);
+	}
+
+	.book:hover .cover img {
+		scale: 1.035;
+	}
+}
+
+@media (max-width: 899px) {
+	.book {
+		gap: 20px;
+		width: 100cqw;
+		padding-bottom: 86px;
+	}
+
+	.cover {
+		width: 128px;
+		height: 186px;
+	}
+
+	.text {
+		padding-bottom: 10px;
+	}
+
+	.text h2 {
+		font-size: 21px;
+	}
+
+	.text h2 a::after {
+		bottom: 86px;
+	}
+
+	.text p {
+		font-size: 15px;
+		line-height: 1.6;
+		-webkit-line-clamp: 3;
+	}
+}

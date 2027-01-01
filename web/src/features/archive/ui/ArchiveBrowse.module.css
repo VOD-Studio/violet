@@ -1,0 +1,101 @@
+.archive {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 230px;
+	gap: 86px;
+	align-items: start;
+}
+
+.shore {
+	padding: 70px 0 76px;
+}
+
+.year {
+	scroll-margin-top: 96px;
+}
+
+.year + .year {
+	margin-top: 44px;
+}
+
+.year h2 {
+	display: flex;
+	gap: 12px;
+	align-items: baseline;
+	margin-bottom: 12px;
+	font-weight: 700;
+	font-size: 34px;
+	line-height: 1.35;
+}
+
+.year h2 small {
+	color: var(--muted-foreground);
+	font-weight: 500;
+	font-size: 15px;
+}
+
+.month {
+	display: grid;
+	grid-template-columns: 92px minmax(0, 1fr);
+	scroll-margin-top: 100px;
+}
+
+.month + .month {
+	margin-top: 26px;
+}
+
+.month h3 {
+	color: var(--muted-foreground);
+	font-weight: 600;
+	font-size: 17px;
+	line-height: 60px;
+}
+
+/* 和真的一行一样高，换上来时下面的不动 */
+.waiting {
+	display: flex;
+	align-items: center;
+	height: 60px;
+}
+
+.failed {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	padding: 12px 0;
+	color: var(--muted-foreground);
+}
+
+@media (max-width: 1080px) {
+	.archive {
+		grid-template-columns: minmax(0, 1fr) 190px;
+		gap: 64px;
+	}
+
+	.month {
+		grid-template-columns: 70px minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 899px) {
+	.archive {
+		display: block;
+		margin: 0 -20px;
+	}
+
+	.shore {
+		padding: 34px 20px 30px;
+	}
+
+	.month {
+		display: block;
+	}
+
+	.month h3 {
+		margin: 18px 0 2px;
+		line-height: 1.5;
+	}
+
+	.waiting {
+		height: 49px;
+	}
+}

@@ -1,0 +1,223 @@
+/*
+ * 文章封面一排排立在水边。每张自己定宽高，排不下就换行，同一排底边对齐，底边就是水线。
+ * 宽度用容器单位算，留出一点点余量，免得取整后多出半个像素挤到下一排。
+ */
+.racks {
+	--gap: 32px;
+	--third: calc((100cqw - 2 * var(--gap)) / 3 - 0.1px);
+	--pair: calc(100cqw - var(--gap) - 0.1px);
+
+	position: relative;
+	container-type: inline-size;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--gap);
+	align-items: flex-end;
+}
+
+.post {
+	--w: var(--third);
+
+	position: relative;
+	z-index: 1;
+	flex: none;
+	width: var(--w);
+	padding-bottom: 156px;
+}
+
+/* 每排高矮错开，两排一个来回 */
+.post:nth-child(6n + 1) {
+	--ratio: 0.6;
+}
+
+.post:nth-child(6n + 2) {
+	--ratio: 0.74;
+}
+
+.post:nth-child(6n + 3) {
+	--ratio: 0.64;
+}
+
+.post:nth-child(6n + 4) {
+	--ratio: 0.72;
+}
+
+.post:nth-child(6n + 5) {
+	--ratio: 0.58;
+}
+
+.post:nth-child(6n + 6) {
+	--ratio: 0.68;
+}
+
+/* 第一页按 2、3、3、2 排，开头两张最大 */
+@media (min-width: 1081px) {
+	.racks[data-lead] .post:nth-child(10n + 1) {
+		--w: calc(var(--pair) * 0.6);
+		--ratio: 0.56;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 2) {
+		--w: calc(var(--pair) * 0.4);
+		--ratio: 0.68;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 3) {
+		--ratio: 0.72;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 4) {
+		--ratio: 0.58;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 5) {
+		--ratio: 0.68;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 6) {
+		--ratio: 0.6;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 7) {
+		--ratio: 0.74;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 8) {
+		--ratio: 0.64;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 9) {
+		--w: calc(var(--pair) * 0.42);
+		--ratio: 0.72;
+	}
+
+	.racks[data-lead] .post:nth-child(10n + 10) {
+		--w: calc(var(--pair) * 0.58);
+		--ratio: 0.56;
+	}
+}
+
+.caption {
+	margin-bottom: 16px;
+}
+
+.meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 10px;
+	align-items: center;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1.6;
+}
+
+.badge {
+	color: var(--primary);
+	font-weight: 600;
+}
+
+.title {
+	margin-top: 5px;
+	font-weight: 650;
+	font-size: 20px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.title a {
+	transition: color 150ms;
+}
+
+/* 整张都能点：链接从标题一直铺到水线 */
+.title a::after {
+	position: absolute;
+	inset: 0 0 156px;
+	z-index: 1;
+	border-radius: 20px 20px 3px 3px;
+	content: "";
+}
+
+.title a:focus-visible {
+	outline: none;
+}
+
+.title a:focus-visible::after {
+	outline: 2px solid var(--ring);
+	outline-offset: 4px;
+}
+
+.excerpt {
+	display: -webkit-box;
+	max-width: 600px;
+	margin-top: 8px;
+	overflow: hidden;
+	color: var(--muted-foreground);
+	line-height: 1.7;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.post[data-featured] .title {
+	font-weight: 700;
+	font-size: 32px;
+	line-height: 1.36;
+	letter-spacing: -0.01em;
+}
+
+.cover {
+	position: relative;
+	left: 0;
+	width: 100%;
+	height: calc(var(--w) * var(--ratio));
+}
+
+@media (hover: hover) {
+	.post:hover .title a {
+		color: var(--primary);
+	}
+
+	.post:hover .cover img {
+		scale: 1.035;
+	}
+}
+
+/* 两张一排，一宽一窄，下一排反过来 */
+@media (min-width: 900px) and (max-width: 1080px) {
+	.post:nth-child(4n + 1) {
+		--w: calc(var(--pair) * 0.6);
+		--ratio: 0.56;
+	}
+
+	.post:nth-child(4n + 2) {
+		--w: calc(var(--pair) * 0.4);
+		--ratio: 0.68;
+	}
+
+	.post:nth-child(4n + 3) {
+		--w: calc(var(--pair) * 0.42);
+		--ratio: 0.72;
+	}
+
+	.post:nth-child(4n + 4) {
+		--w: calc(var(--pair) * 0.58);
+		--ratio: 0.56;
+	}
+}
+
+@media (max-width: 899px) {
+	.post:nth-child(n) {
+		--w: 100cqw;
+		--ratio: 0.58;
+
+		padding-bottom: 92px;
+	}
+
+	.title a::after {
+		bottom: 92px;
+	}
+
+	.post[data-featured] .title {
+		font-size: 25px;
+	}
+}

@@ -1,34 +1,36 @@
 import type { PostBrowseFilter } from "@entities/post/model/types";
+import { BLOG_SCOPE, markSharedSource } from "@shared/lib/view-transition";
+import { LakeNotice, LakeRetry, Shimmer } from "@shared/ui/lake-page";
+import { Shore, ShoreRow } from "@shared/ui/shore";
 import { Link } from "@tanstack/react-router";
-import { Button, Empty, Tag } from "@violet/ui";
+import { Skeleton, WaterButton } from "@violet/ui";
 import { useEffect, useRef, useState } from "react";
 import { useArchiveYear, useArchiveYears } from "../api/queries";
-import type { ArchiveItem } from "../model/types";
-import ArchiveSkeleton from "./ArchiveSkeleton";
-import ArchiveYearSkeleton from "./ArchiveYearSkeleton";
+import type { ArchiveItem, ArchiveMonthCount } from "../model/types";
+import styles from "./ArchiveBrowse.module.css";
+import { MonthBuoys, monthId } from "./MonthBuoys";
 
-function groupByMonth(items: ArchiveItem[]) {
-	const months = new Map<number, ArchiveItem[]>();
-	for (const item of items) {
-		const month = new Date(item.published_at).getUTCMonth() + 1;
-		const group = months.get(month);
-		if (group) group.push(item);
-		else months.set(month, [item]);
-	}
-	return [...months.entries()].sort(([a], [b]) => b - a);
-}
+/** 离视口还有这么远就开始取那一年。 */
+const AHEAD = "200px";
+/** 一行右边最多写几个标签。 */
+const MAX_TAGS = 2;
+
+/** 月份和篇数都按 UTC 分，和后端给的各月篇数一致。 */
+const published = (item: ArchiveItem) => new Date(item.published_at);
 
 interface ArchiveYearSectionProps {
 	year: number;
+	/** 这一年有文章的月份，倒序。 */
+	months: readonly ArchiveMonthCount[];
 	filter: PostBrowseFilter;
-	/** 最近年由SSR预取；其余年份接近视口或被年份链接选中时才请求。 */
+	/** 最近一年由服务端取好，其余的接近视口或被地址里的年份选中才取。 */
 	initiallyActive: boolean;
 }
 
-function ArchiveYearSection({ year, filter, initiallyActive }: ArchiveYearSectionProps) {
-	const ref = useRef<HTMLElement>(null);
+function ArchiveYearSection({ year, months, filter, initiallyActive }: ArchiveYearSectionProps) {
+	const ref = useRef<HTMLDivElement>(null);
 	const [visible, setVisible] = useState(false);
-	const { data, isLoading, isError, refetch } = useArchiveYear(
+	const { data, isError, isFetching, refetch } = useArchiveYear(
 		year,
 		filter,
 		initiallyActive || visible,
@@ -44,7 +46,7 @@ function ArchiveYearSection({ year, filter, initiallyActive }: ArchiveYearSectio
 			(entries) => {
 				if (entries.some((entry) => entry.isIntersecting)) setVisible(true);
 			},
-			{ rootMargin: "200px" },
+			{ rootMargin: AHEAD },
 		);
 		observer.observe(ref.current);
 		return () => {
@@ -53,114 +55,123 @@ function ArchiveYearSection({ year, filter, initiallyActive }: ArchiveYearSectio
 		};
 	}, [initiallyActive, visible, year]);
 	return (
-		<section ref={ref} id={`year-${year}`} className="scroll-mt-24">
-			<h2 className="mb-5 flex items-baseline gap-3 text-2xl">
-				<span>{year}</span>
-				{data ? (
-					<span className="text-sm text-muted-foreground">{data.count} 篇</span>
-				) : null}
+		<div ref={ref} id={`year-${year}`} aria-busy={!data && !isError} className={styles.year}>
+			<h2>
+				{year}
+				<small>{months.reduce((sum, { count }) => sum + count, 0)} 篇</small>
 			</h2>
-			{isError ? (
-				<Empty
-					title="这一年暂时加载失败"
-					description="其他年份仍可浏览。"
-					action={
-						<Button variant="outline" size="sm" onClick={() => void refetch()}>
-							重试
-						</Button>
-					}
-				/>
-			) : isLoading || !data ? (
-				<ArchiveYearSkeleton year={year} />
-			) : (
-				<div className="space-y-6">
-					{groupByMonth(data.items ?? []).map(([month, items]) => (
-						<div key={month}>
-							<h3 className="mb-2 text-sm text-muted-foreground">{month} 月</h3>
-							<ul className="space-y-3 border-l border-border pl-4">
-								{items.map((item) => (
-									<li key={item.id} className="flex items-baseline gap-3">
-										<time
-											dateTime={item.published_at}
-											className="shrink-0 font-mono text-xs text-muted-foreground"
-										>
-											{String(
-												new Date(item.published_at).getUTCDate(),
-											).padStart(2, "0")}
-										</time>
-										<div className="min-w-0">
-											<Link
-												to="/blog/$slug"
-												params={{ slug: item.slug }}
-												className="rounded-sm wrap-break-word underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-											>
-												{item.title}
-											</Link>
-											{item.tags?.length ? (
-												<div className="mt-1.5 flex flex-wrap gap-1">
-													{item.tags.map((tag) => (
-														<Tag key={tag} size="sm">
-															{tag}
-														</Tag>
-													))}
-												</div>
-											) : null}
-										</div>
-									</li>
-								))}
-							</ul>
-						</div>
-					))}
+			{isError && !data ? (
+				<div role="alert" className={styles.failed}>
+					<p>这一年没加载出来</p>
+					<WaterButton
+						variant="soft"
+						size="sm"
+						loading={isFetching}
+						onClick={() => void refetch()}
+					>
+						再试一次
+					</WaterButton>
 				</div>
+			) : (
+				months.map((month) => (
+					<div key={month.month} id={monthId(month)} className={styles.month}>
+						<h3>{month.month} 月</h3>
+						{data ? (
+							<ul>
+								{data.items
+									.filter(
+										(item) => published(item).getUTCMonth() + 1 === month.month,
+									)
+									.map((item) => (
+										<ArchiveRow key={item.id} item={item} />
+									))}
+							</ul>
+						) : (
+							<div aria-hidden="true">
+								{Array.from({ length: month.count }, (_, index) => (
+									<div key={index} className={styles.waiting}>
+										<Skeleton className="h-5 w-3/5" />
+									</div>
+								))}
+							</div>
+						)}
+					</div>
+				))
 			)}
-		</section>
+		</div>
 	);
 }
 
-/** 归档仅展示同时满足标签与来源的公开文章。 */
+function ArchiveRow({ item }: { item: ArchiveItem }) {
+	return (
+		<ShoreRow
+			cover={item.cover_image}
+			lead={<time dateTime={item.published_at}>{published(item).getUTCDate()}</time>}
+			detail={item.tags?.length ? item.tags.slice(0, MAX_TAGS).join("，") : undefined}
+		>
+			<Link
+				to="/blog/$slug"
+				params={{ slug: item.slug }}
+				onClick={() => markSharedSource("cover", item.slug, BLOG_SCOPE)}
+			>
+				{item.title}
+			</Link>
+		</ShoreRow>
+	);
+}
+
 export interface ArchiveBrowseProps {
+	/** 只列同时满足标签与来源的公开文章。 */
 	filter: PostBrowseFilter;
-	/** 筛选没有匹配文章时，空状态提供的恢复入口。 */
+	/** 筛选没有对得上的文章时，用它清掉筛选。 */
 	onClearFilter?: () => void;
 }
 
-/** 保留按年懒加载；首个年份在SSR和水合首帧都直接激活。 */
+/** 归档：左边的岸上按年月排，右边一串水珠是月份。按年懒加载，首年在服务端就取好。 */
 export function ArchiveBrowse({ filter, onClearFilter }: ArchiveBrowseProps) {
-	const { data, isLoading, isError, refetch } = useArchiveYears(filter);
-	if (isLoading) return <ArchiveSkeleton />;
-	if (isError)
-		return (
-			<Empty
-				title="归档暂时加载失败"
-				description="请重试，筛选条件会保留。"
-				action={<Button onClick={() => void refetch()}>重试</Button>}
-			/>
-		);
-	const years = data?.years ?? [];
-	if (!years.length)
-		return (
-			<Empty
-				title="暂无匹配文章"
-				description="可以更换标签，查看其他记录。"
+	const { data, isError, isFetching, refetch } = useArchiveYears(filter);
+	if (isError && !data) {
+		return <LakeRetry retrying={isFetching} onRetry={() => void refetch()} />;
+	}
+	if (!data) return <ArchivePending />;
+	const { years, months } = data;
+	if (!years.length) {
+		return filter.tag ? (
+			<LakeNotice
+				title="没有对得上的"
+				description="换个标签试试。"
 				action={
-					filter.tag && onClearFilter ? (
-						<Button onClick={onClearFilter}>清除筛选</Button>
-					) : undefined
+					onClearFilter && <WaterButton onClick={onClearFilter}>清掉筛选</WaterButton>
 				}
 			/>
+		) : (
+			<LakeNotice title="还没有文章" description="发布以后会出现在这里。" />
 		);
+	}
+	const scope = `${filter.tag ?? ""}:${filter.source ?? ""}`;
 	return (
-		<div>
-			<div className="space-y-12">
+		<div className={styles.archive}>
+			<Shore aria-label="归档" className={styles.shore}>
 				{years.map((year, index) => (
 					<ArchiveYearSection
-						key={`${filter.tag ?? ""}:${filter.source ?? ""}:${year}`}
+						key={`${scope}:${year}`}
 						year={year}
+						months={months.filter((month) => month.year === year)}
 						filter={filter}
 						initiallyActive={index === 0}
 					/>
 				))}
-			</div>
+			</Shore>
+			<MonthBuoys key={scope} months={months} />
+		</div>
+	);
+}
+
+/** 归档还没取到时的占位。 */
+export function ArchivePending() {
+	return (
+		<div role="status" aria-label="正在加载内容" aria-busy="true">
+			<Shimmer className="h-155 w-[64%] rounded-[44px] max-[899px]:w-full" />
 		</div>
 	);
 }

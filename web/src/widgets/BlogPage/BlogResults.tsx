@@ -1,14 +1,12 @@
 import { ArchiveBrowse } from "@features/archive/ui/ArchiveBrowse";
-import { postKeys } from "@features/posts/api/keys";
-import { fetchPosts } from "@features/posts/api/queries";
-import { BlogPostGrid } from "@features/posts/ui/BlogPostGrid";
-import { fetchSeries, seriesKeys } from "@features/series/api";
+import { PostRacks } from "@features/posts/ui/PostRacks";
 import { SeriesShelf } from "@features/series/ui/SeriesShelf";
-import { useQuery } from "@tanstack/react-query";
-import { Button, Empty, Pagination, Skeleton } from "@violet/ui";
-import { BLOG_SERIES_PAGE_SIZE, type BlogSearch, type BlogView } from "./lib/search";
+import { LakeNotice, LakeRetry, Shimmer } from "@shared/ui/lake-page";
+import { Pagination, WaterButton } from "@violet/ui";
+import { usePostList, useSeriesList } from "./lib/queries";
+import type { BlogSearch, BlogView } from "./lib/search";
 
-/** 当前视图的结果槽；筛选状态由持续挂载的外层路由持有。 */
+/** 当前视图的结果；筛选状态由持续挂载的外层路由持有。 */
 export interface BlogResultsProps {
 	view: BlogView;
 	search: BlogSearch;
@@ -18,111 +16,86 @@ export interface BlogResultsProps {
 	onSearchChange: (search: BlogSearch) => void;
 }
 
-/** 加载占位仅覆盖内容槽，外部标题与工具栏持续可操作。 */
+/** 内容还没到时的占位，上面的标题和筛选一直能用。 */
 export function BlogPending() {
 	return (
-		<div role="status" aria-label="正在加载内容" aria-busy="true" className="space-y-4">
-			<Skeleton className="h-4 w-24" />
-			<Skeleton className="h-40 rounded-xl" />
+		<div role="status" aria-label="正在加载内容" aria-busy="true" className="space-y-17.5">
+			<div className="flex items-end justify-between gap-8">
+				<Shimmer className="h-100 w-[58%] max-[899px]:h-50 max-[899px]:w-full" />
+				<Shimmer className="h-75 w-[36%] max-[899px]:hidden" />
+			</div>
+			<div className="flex items-end justify-between gap-8">
+				<Shimmer className="h-58 w-[31%] max-[899px]:h-50 max-[899px]:w-full" />
+				<Shimmer className="h-65 w-[31%] max-[899px]:hidden" />
+				<Shimmer className="h-53 w-[31%] max-[899px]:hidden" />
+			</div>
 		</div>
 	);
 }
 
-/** 使用路由预取的查询缓存，视图变化不重建外层博客工具栏。 */
+/** 使用路由预取的查询缓存，视图变化不重建外层的页头。 */
 export function BlogResults({ view, search, limit, onSearchChange }: BlogResultsProps) {
 	const page = search.page ?? 1;
-	const filter = { tag: search.tag, source: search.source };
-	const postQuery = { ...filter, page, limit };
-	const seriesQuery = { ...filter, page, limit: BLOG_SERIES_PAGE_SIZE };
-	const posts = useQuery({
-		queryKey: postKeys.list(postQuery),
-		queryFn: () => fetchPosts(postQuery),
-		enabled: view === "posts",
-	});
-	const series = useQuery({
-		queryKey: seriesKeys.list(seriesQuery),
-		queryFn: () => fetchSeries(seriesQuery),
-		enabled: view === "series",
-	});
+	const query = { ...search, page, limit };
+	const posts = usePostList(query, view === "posts");
+	const series = useSeriesList(query, view === "series");
 	const selected = view === "series" ? series : posts;
-	const items = selected.data?.data ?? [];
-	const totalPages = selected.data?.pagination.total_pages ?? 1;
-	const total = selected.data?.pagination.total;
-	const filtered = !!(search.tag || search.source);
+	const { data } = selected;
 
 	if (view === "archive") {
-		return <ArchiveBrowse filter={filter} onClearFilter={() => onSearchChange({})} />;
+		return (
+			<ArchiveBrowse
+				filter={{ tag: search.tag, source: search.source }}
+				onClearFilter={() => onSearchChange({})}
+			/>
+		);
+	}
+	if (selected.isError && !data) {
+		return <LakeRetry retrying={selected.isFetching} onRetry={() => void selected.refetch()} />;
+	}
+	if (!data) return <BlogPending />;
+	if (data.data.length === 0) {
+		if (page > 1) {
+			return (
+				<LakeNotice
+					title="这一页没有内容"
+					description="可以回到第一页接着看。"
+					action={
+						<WaterButton onClick={() => onSearchChange({ ...search, page: undefined })}>
+							回到第一页
+						</WaterButton>
+					}
+				/>
+			);
+		}
+		return search.tag || search.source ? (
+			<LakeNotice
+				title="没有对得上的"
+				description="换个标签或来源试试。"
+				action={<WaterButton onClick={() => onSearchChange({})}>清掉筛选</WaterButton>}
+			/>
+		) : (
+			<LakeNotice
+				title={view === "series" ? "还没有系列" : "还没有文章"}
+				description="发布以后会出现在这里。"
+			/>
+		);
 	}
 	return (
 		<>
-			{total !== undefined ? (
-				<p
-					role="status"
-					className="mb-5 flex h-8 items-center text-sm text-muted-foreground"
-				>
-					共 {total} {view === "series" ? "个系列" : "篇文章"}
-					{view === "series" && filtered ? " · 包含匹配文章" : ""}
-				</p>
-			) : null}
-			{selected.isLoading ? (
-				<BlogPending />
-			) : selected.isError ? (
-				<Empty
-					title="内容暂时加载失败"
-					description="可以重试，当前视图与筛选会保留。"
-					action={<Button onClick={() => void selected.refetch()}>重试</Button>}
-				/>
-			) : !items.length ? (
-				<Empty
-					title={
-						page > 1
-							? "这一页没有内容"
-							: filtered
-								? "没有匹配的内容"
-								: view === "series"
-									? "暂无系列"
-									: "暂无文章"
-					}
-					description={
-						page > 1
-							? "可以回到第一页继续浏览。"
-							: filtered
-								? "试试其他标签或文章来源。"
-								: "已发布的内容会出现在这里。"
-					}
-					action={
-						page > 1 ? (
-							<Button onClick={() => onSearchChange({ ...search, page: undefined })}>
-								返回第一页
-							</Button>
-						) : filtered ? (
-							<Button onClick={() => onSearchChange({})}>清除筛选</Button>
-						) : undefined
-					}
-				/>
+			{view === "series" ? (
+				<SeriesShelf books={series.data?.data ?? []} />
 			) : (
-				<>
-					{view === "series" ? (
-						<SeriesShelf books={series.data?.data ?? []} />
-					) : (
-						<BlogPostGrid
-							posts={posts.data?.data ?? []}
-							highlightFeatured={page === 1}
-						/>
-					)}
-					<Pagination
-						className="mt-10"
-						page={page}
-						totalPages={totalPages}
-						onPageChange={(nextPage) =>
-							onSearchChange({
-								...search,
-								page: nextPage === 1 ? undefined : nextPage,
-							})
-						}
-					/>
-				</>
+				<PostRacks posts={posts.data?.data ?? []} lead={page === 1} />
 			)}
+			<Pagination
+				className="mt-6"
+				page={page}
+				totalPages={data.pagination.total_pages ?? 1}
+				onPageChange={(next) =>
+					onSearchChange({ ...search, page: next === 1 ? undefined : next })
+				}
+			/>
 		</>
 	);
 }
