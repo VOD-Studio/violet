@@ -1,0 +1,53 @@
+/* 白色的岸从视口左边伸进来，右边是水线。行的排版由用它的页面定。 */
+.shore {
+	position: relative;
+}
+
+.shore > * {
+	position: relative;
+}
+
+/* 岸线画好以前先有一张平直的纸 */
+.shore:not([data-drawn])::before {
+	position: absolute;
+	inset: 0 -34px 0 -100vw;
+	background: var(--card);
+	border-radius: 32px;
+	content: "";
+}
+
+.shore > .sheet {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	overflow: visible;
+	pointer-events: none;
+	fill: var(--card);
+	filter: drop-shadow(0 8px 30px var(--lake-shade));
+}
+
+.shore > .drift {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 4;
+	width: 136px;
+	height: 88px;
+	overflow: hidden;
+	border-radius: 18px;
+	box-shadow: 0 8px 24px var(--lake-shade);
+	opacity: 0;
+	pointer-events: none;
+}
+
+@media (max-width: 899px) {
+	.shore:not([data-drawn])::before {
+		inset: 0;
+	}
+
+	.shore > .drift {
+		display: none;
+	}
+}

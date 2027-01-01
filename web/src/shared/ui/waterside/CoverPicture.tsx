@@ -1,4 +1,3 @@
-import type { Post } from "@entities/post/model/types";
 import { CroppedImage } from "@shared/ui/image-cropper/CroppedImage";
 import { cn } from "cn";
 import { useMemo, useState } from "react";
@@ -6,8 +5,11 @@ import { useMemo, useState } from "react";
 /** 屏幕像素密度各准备一档。 */
 const DENSITIES = [1, 2, 3];
 
-export interface PostCoverProps {
-	post: Pick<Post, "title" | "cover_image">;
+export interface CoverPictureProps {
+	/** 没有封面时写在水色牌子上，空串就只留水色。封面本身不带替代文字。 */
+	title: string;
+	/** 封面地址，没有封面为空串。 */
+	src: string;
 	/** 整张图最宽显示多少像素，裁掉的两侧也算；首帧据此选图。 */
 	width: number;
 	/**
@@ -23,22 +25,23 @@ export interface PostCoverProps {
 	className?: string;
 }
 
-/** 文章封面，铺满容器。没有封面或封面加载失败时是一块水色，写着标题。 */
-export function PostCover({
-	post,
+/** 立在水边的封面，铺满容器。没有封面或封面加载失败时是一块水色，写着标题。 */
+export function CoverPicture({
+	title,
+	src,
 	width,
 	widths,
 	priority = false,
 	compact = false,
 	className,
-}: PostCoverProps) {
+}: CoverPictureProps) {
 	// 引用不变，CroppedImage 才不会每次渲染都重新测量
 	const candidates = useMemo(
 		() => widths ?? DENSITIES.map((density) => width * density),
 		[width, widths],
 	);
 	const [failed, setFailed] = useState("");
-	if (!post.cover_image || failed === post.cover_image) {
+	if (!src || failed === src) {
 		return (
 			<span
 				className={cn(
@@ -46,10 +49,8 @@ export function PostCover({
 					className,
 				)}
 			>
-				{!compact && (
-					<span className="line-clamp-3 font-semibold text-sm leading-snug">
-						{post.title}
-					</span>
+				{!compact && title && (
+					<span className="line-clamp-3 font-semibold text-sm leading-snug">{title}</span>
 				)}
 			</span>
 		);
@@ -57,13 +58,13 @@ export function PostCover({
 	return (
 		<CroppedImage
 			fillContainer
-			src={post.cover_image}
+			src={src}
 			width={width}
 			widths={candidates}
 			loading={priority ? "eager" : "lazy"}
 			fetchPriority={priority ? "high" : undefined}
 			className={cn("size-full", className)}
-			onError={() => setFailed(post.cover_image)}
+			onError={() => setFailed(src)}
 		/>
 	);
 }

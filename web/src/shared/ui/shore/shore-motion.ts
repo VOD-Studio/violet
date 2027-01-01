@@ -109,7 +109,8 @@ export function createShoreMotion({ host, path, drift }: ShoreElements, isNarrow
 			}
 		}
 		const target = row && waters.get(row);
-		if (!target) {
+		// 没有封面的行只漫水，不漂东西过来
+		if (!target || row.dataset.shoreCover === undefined) {
 			springTo(float, "shown", 0, { stiffness: 90, damping: 17 });
 			return;
 		}

@@ -1,0 +1,140 @@
+/*
+ * 前台湖面上的通用控件：放在水面上的筛选是半透明的药丸，弹出来的面板是一整片。
+ * 只改外观变量和尺寸，行为在组件里。写在 .site-lake 下，挂到 body 的面板也跟着变。
+ */
+.site-lake .v-water-segments--track {
+	background-color: color-mix(in oklab, var(--lake-bubble) 58%, transparent);
+}
+
+.site-lake .v-water-segments--track .v-water-segments__drop {
+	background-color: var(--lake-bubble);
+}
+
+.dark .site-lake .v-water-segments--track .v-water-segments__drop {
+	background-color: var(--lake-film-hover);
+}
+
+.site-lake .v-select-trigger.lake-pick {
+	--v-input-h: 50px;
+	--v-input-fs: 1rem;
+	--v-input-px: 20px;
+	--v-input-bg: color-mix(in oklab, var(--lake-bubble) 58%, transparent);
+	--v-input-bg-hover: var(--lake-bubble);
+	--v-input-bg-focus: var(--lake-bubble);
+
+	inline-size: auto;
+	padding-inline-end: 14px;
+	border-radius: 25px;
+	color: var(--foreground);
+	font-weight: 500;
+}
+
+.site-lake .v-select-trigger.lake-pick .v-select-value[data-placeholder] {
+	color: inherit;
+}
+
+.site-lake .lake-pick-panel {
+	inline-size: auto;
+	min-inline-size: max(168px, var(--radix-popover-trigger-width));
+	padding: 8px;
+	border: 0;
+	border-radius: 26px;
+	box-shadow: 0 12px 40px var(--lake-shade);
+}
+
+.site-lake .lake-pick-panel .v-picker-list {
+	max-block-size: min(
+		420px,
+		max(96px, calc(var(--radix-popover-content-available-height, 420px) - 20px))
+	);
+	margin-inline: 0;
+	padding-inline: 0;
+	border-radius: 19px;
+}
+
+.site-lake .lake-pick-panel .v-picker-option {
+	min-block-size: 42px;
+	padding-inline: 15px;
+	border-radius: 19px;
+	font-size: 1rem;
+}
+
+.site-lake .lake-pick-panel .v-picker-option__meta {
+	font-size: 0.875rem;
+}
+
+.site-lake .lake-pick-panel .v-picker-option[data-selected] {
+	color: var(--primary);
+}
+
+/* 选项多的时候铺成一片，不用往下滚很久 */
+.site-lake .lake-pick-panel.lake-pick-panel--spread {
+	inline-size: min(380px, calc(100vw - 40px));
+	padding: 14px;
+}
+
+.site-lake .lake-pick-panel--spread .v-picker-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.site-lake .lake-pick-panel--spread .v-picker-list::before {
+	display: none;
+}
+
+.site-lake .lake-pick-panel--spread .v-picker-option {
+	gap: 7px;
+	min-block-size: 38px;
+	padding: 0 13px;
+	background-color: var(--lake-soft);
+}
+
+.site-lake .lake-pick-panel--spread .v-picker-option:is(:hover, [data-kb]) {
+	background-color: var(--lake-soft-strong);
+}
+
+.site-lake .lake-pick-panel--spread .v-picker-option[data-selected] {
+	background-color: var(--primary);
+	color: var(--primary-foreground);
+}
+
+.site-lake .lake-pick-panel--spread .v-picker-option[data-selected] .v-picker-option__meta {
+	color: inherit;
+}
+
+.site-lake .lake-pick-panel--spread .v-picker-option__check {
+	display: none;
+}
+
+.site-lake .lake-pick-panel--spread .v-picker-option[data-kb] {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+.site-lake .v-pagination {
+	gap: 4px;
+}
+
+.site-lake .v-pagination__page,
+.site-lake .v-pagination__step {
+	min-inline-size: 42px;
+	block-size: 42px;
+	border-radius: 21px;
+	color: var(--foreground);
+	font: 500 1rem / 1 var(--font-sans);
+}
+
+.site-lake .v-pagination__page:hover,
+.site-lake .v-pagination__step:hover {
+	background-color: color-mix(in oklab, var(--lake-bubble) 62%, transparent);
+}
+
+.site-lake .v-pagination__page[aria-current="page"] {
+	background-color: var(--primary);
+	color: var(--primary-foreground);
+}
+
+.site-lake .v-pagination__ellipsis {
+	font: 500 1rem / 1 var(--font-sans);
+}

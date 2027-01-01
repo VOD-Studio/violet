@@ -24,8 +24,8 @@ export interface MirrorItem {
 
 /** 水线在这一层里的高度，封面底边就在这里。 */
 export const WATERLINE = 6;
-/** 倒影最深能看到的像素。 */
-const MAX_DEPTH = 188;
+/** 倒影最深能看到的像素，没有指定时。 */
+export const MIRROR_DEPTH = 188;
 const TINT = [
 	[0.79, 0.895, 0.93, 0.8],
 	[0.05, 0.16, 0.21, 0.62],
@@ -73,11 +73,12 @@ void main(){
 	gl_FragColor=vec4(mix(c,vec3(1.),w)*max(a,w),max(a,w));
 }`;
 
-/** 一排封面在水里的影子。`items` 每帧都会读，封面动的时候影子跟着走。 */
+/** 一排封面在水里的影子。`items` 和 `depth` 每帧都会读，封面动的时候影子跟着走。 */
 export function createMirrorPainter(
 	gl: WebGLRenderingContext,
 	redraw: () => void,
 	items: () => readonly MirrorItem[],
+	depth: () => number = () => MIRROR_DEPTH,
 ): WaterPainter | null {
 	const program = compileProgram(gl, VERTEX, FRAGMENT);
 	if (!program) return null;
@@ -132,7 +133,7 @@ export function createMirrorPainter(
 					item.x,
 					WATERLINE,
 					item.width,
-					Math.min(shown * 0.72, MAX_DEPTH),
+					Math.min(shown * 0.72, depth()),
 				);
 				gl.uniform4fv(uniform.image, coverRegion(item, aspect));
 				gl.uniform4f(uniform.cover, item.height, item.sunk, glint, Math.min(1, shown / 30));
