@@ -86,8 +86,10 @@ func registerSeriesPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "SeriesContextChapter", openapi3.Schemas{
-		"slug":  reqStr("文章 slug"),
-		"title": reqStr("章节标题"),
+		"slug":         reqStr("文章 slug"),
+		"title":        reqStr("章节标题"),
+		"cover_image":  optStr("封面图 URL，没有封面为空串"),
+		"published_at": optStr("发布时间（RFC3339）"),
 	})
 
 	registerSchema(t, "CreateSeriesRequest", openapi3.Schemas{

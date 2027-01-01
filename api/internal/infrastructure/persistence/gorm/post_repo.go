@@ -413,20 +413,20 @@ func (r *PostRepository) IncrementViewAtomic(ctx context.Context, postID domains
 	})
 }
 
-// FindArchiveYears 返回所有含已发布文章的年份（倒序、去重）。
-// 仅取 published_at 的年份分量，过滤未发布与无发布时间的文章。
-func (r *PostRepository) FindArchiveYears(ctx context.Context, filter post.BrowseFilter) ([]int, error) {
-	years := make([]int, 0)
+// FindArchiveMonths 返回含已发布文章的月份与篇数（倒序），没有发布时间的不计。
+func (r *PostRepository) FindArchiveMonths(ctx context.Context, filter post.BrowseFilter) ([]post.ArchiveMonth, error) {
+	const year, month = "EXTRACT(YEAR FROM published_at)", "EXTRACT(MONTH FROM published_at)"
+	months := make([]post.ArchiveMonth, 0)
 	err := publishedPostsQuery(r.db.WithContext(ctx), filter).
 		Where("published_at IS NOT NULL").
-		Distinct("EXTRACT(YEAR FROM published_at)").
-		Order("EXTRACT(YEAR FROM published_at) DESC").
-		Pluck("EXTRACT(YEAR FROM published_at)", &years).
-		Error
+		Select(year + " AS year, " + month + " AS month, COUNT(*) AS count").
+		Group(year + ", " + month).
+		Order("year DESC, month DESC").
+		Scan(&months).Error
 	if err != nil {
-		return nil, domainshared.Internal("归档年份查询失败", err)
+		return nil, domainshared.Internal("归档月份查询失败", err)
 	}
-	return years, nil
+	return months, nil
 }
 
 // FindPublishedByYear 返回指定年份的全部已发布文章（按 published_at 倒序）。

@@ -33,21 +33,21 @@ func TestPostRepositoryIntegration_PublicBrowse(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		filter    post.BrowseFilter
-		years     []int
+		months    []post.ArchiveMonth
 		posts2025 []string
 	}{
-		{name: "旧合同", years: []int{2025, 2024, 2023}, posts2025: []string{"repost-go", "original-empty"}},
-		{name: "显式全部", filter: post.BrowseFilter{Source: "all"}, years: []int{2025, 2024, 2023}, posts2025: []string{"repost-go", "original-empty"}},
-		{name: "原创标签", filter: post.BrowseFilter{Tag: "go", Source: "original"}, years: []int{2025, 2024}, posts2025: []string{"original-empty"}},
-		{name: "转载标签", filter: post.BrowseFilter{Tag: "go", Source: "repost"}, years: []int{2025}, posts2025: []string{"repost-go"}},
-		{name: "单标签", filter: post.BrowseFilter{Tag: "web"}, years: []int{2025, 2023}, posts2025: []string{"repost-go"}},
-		{name: "空交集", filter: post.BrowseFilter{Tag: "web", Source: "original"}, years: []int{}, posts2025: []string{}},
-		{name: "仅隐藏文章", filter: post.BrowseFilter{Tag: "hidden"}, years: []int{}, posts2025: []string{}},
+		{name: "旧合同", months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 2}, {Year: 2024, Month: 4, Count: 1}, {Year: 2023, Month: 4, Count: 1}}, posts2025: []string{"repost-go", "original-empty"}},
+		{name: "显式全部", filter: post.BrowseFilter{Source: "all"}, months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 2}, {Year: 2024, Month: 4, Count: 1}, {Year: 2023, Month: 4, Count: 1}}, posts2025: []string{"repost-go", "original-empty"}},
+		{name: "原创标签", filter: post.BrowseFilter{Tag: "go", Source: "original"}, months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 1}, {Year: 2024, Month: 4, Count: 1}}, posts2025: []string{"original-empty"}},
+		{name: "转载标签", filter: post.BrowseFilter{Tag: "go", Source: "repost"}, months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 1}}, posts2025: []string{"repost-go"}},
+		{name: "单标签", filter: post.BrowseFilter{Tag: "web"}, months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 1}, {Year: 2023, Month: 4, Count: 1}}, posts2025: []string{"repost-go"}},
+		{name: "空交集", filter: post.BrowseFilter{Tag: "web", Source: "original"}, months: []post.ArchiveMonth{}, posts2025: []string{}},
+		{name: "仅隐藏文章", filter: post.BrowseFilter{Tag: "hidden"}, months: []post.ArchiveMonth{}, posts2025: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			years, err := repo.FindArchiveYears(ctx, tc.filter)
+			months, err := repo.FindArchiveMonths(ctx, tc.filter)
 			require.NoError(t, err)
-			assert.Equal(t, tc.years, years)
+			assert.Equal(t, tc.months, months)
 			posts, err := repo.FindPublishedByYear(ctx, 2025, tc.filter)
 			require.NoError(t, err)
 			slugs := make([]string, 0, len(posts))
@@ -62,7 +62,7 @@ func TestPostRepositoryIntegration_PublicBrowse(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ArchiveYears(w, httptest.NewRequest(http.MethodGet, "/posts/archive?tag=go&source=repost", nil))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	assert.JSONEq(t, `{"data":{"years":[2025]}}`, w.Body.String())
+	assert.JSONEq(t, `{"data":{"years":[2025],"months":[{"year":2025,"month":4,"count":1}]}}`, w.Body.String())
 	w = httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodGet, "/posts/archive/2025?tag=go&source=original", nil)
 	r.SetPathValue("year", "2025")

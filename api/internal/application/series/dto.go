@@ -106,6 +106,17 @@ type ChapterNavDTO struct {
 	// Slug 文章 slug
 	Slug  string `json:"slug"`
 	Title string `json:"title"`
+	// CoverImage 封面图 URL，没有封面为空串
+	CoverImage string `json:"cover_image"`
+	// PublishedAt 发布时间（RFC3339）
+	PublishedAt string `json:"published_at"`
+}
+
+func toChapterNav(ch domain.Chapter) *ChapterNavDTO {
+	return &ChapterNavDTO{
+		Slug: ch.Slug, Title: ch.Title, CoverImage: ch.CoverImage,
+		PublishedAt: ch.PublishedAt.UTC().Format(time.RFC3339),
+	}
 }
 
 // toSeriesDTO 聚合 → 公开 DTO（章节计数与最近章节时间由 service 补齐）。
