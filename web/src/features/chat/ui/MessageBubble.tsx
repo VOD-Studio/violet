@@ -51,6 +51,7 @@ import { BotQuote, MessageReplyPreview } from "./MessageReplyPreview";
 import { MessageToolbar } from "./MessageToolbar";
 import { MusicShareCard } from "./MusicShareCard";
 import { PollCard } from "./PollCard";
+import { Queued } from "./Queued";
 import { TweetShareCard } from "./TweetShareCard";
 import { UserSiteBadges } from "./UserSiteBadges";
 
@@ -279,13 +280,19 @@ export const MessageBubble = memo(function MessageBubble({
 				: undefined;
 	/** 灵伴在回哪一句，和名字写在同一行。 */
 	const quote =
-		isBotReply && message.reply_to && !answersAbove && !message.forwarded_from ? (
+		!isBotReply || !message.reply_to || message.forwarded_from ? undefined : answersAbove ? (
+			message.reply_to.sender.is_bot && (
+				<span className="text-[13px] text-muted-foreground">
+					接 {message.reply_to.sender.display_name} 的话
+				</span>
+			)
+		) : (
 			<BotQuote
 				reference={message.reply_to}
 				viewerID={currentUserID}
 				onClick={handleReplyTo}
 			/>
-		) : undefined;
+		);
 	/** 名字放在气泡第一行；贴纸和确认卡没有气泡，名字在上方。 */
 	const nameInBubble =
 		(hasBody ||
@@ -647,6 +654,7 @@ export const MessageBubble = memo(function MessageBubble({
 					mine={mine}
 				/>
 			)}
+			{mine && message.bot_queued && !sending && !readOnly && <Queued message={message} />}
 		</div>
 	);
 	const articleBody = (
@@ -655,7 +663,15 @@ export const MessageBubble = memo(function MessageBubble({
 				<div className="row-start-1 min-w-0">
 					{bubbleRow}
 					{footed && footer}
-					{footed && <BotFoot />}
+					{footed && (
+						<BotFoot
+							asker={
+								isGroupKind(conversationKind) && !answersAbove
+									? message.reply_to?.sender
+									: undefined
+							}
+						/>
+					)}
 				</div>
 			) : (
 				bubbleRow

@@ -1150,6 +1150,8 @@ describe("MessageBubble 移动端消息操作", () => {
 			forward: vi.fn(),
 			pinnedIDs: new Set(),
 			canStopAny: false,
+			findMessage: () => undefined,
+			memberOf: () => undefined,
 			openWork: vi.fn(),
 			openReader: vi.fn(),
 			hold: () => () => {},

@@ -178,6 +178,13 @@ export const useStopBotReply = (message: ChatMessage) =>
 		onError: (error) => toast.error("没停下来", { description: error.message }),
 	});
 
+/** 让灵伴停下正在写的，先回自己排着队的这条。 */
+export const useAnswerNext = (message: ChatMessage) =>
+	useMutation({
+		mutationFn: () => apiPost<null>(`${messagePath(message)}/answer-next`),
+		onError: (error) => toast.error("没插到前面", { description: error.message }),
+	});
+
 /** 决定灵伴等着同意的一件事。 */
 export const useDecideBotApproval = (message: ChatMessage, approvalID: string) =>
 	useMutation({

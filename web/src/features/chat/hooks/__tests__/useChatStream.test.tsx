@@ -223,6 +223,56 @@ it("没有 ID 的生成更新按版本写入，不打断查询也不回查", () 
 	expect(client.getQueryState(key)?.isInvalidated).toBe(false);
 });
 
+it("没打开的会话也跟着写灵伴在做什么，写完从列表上拿掉；排队的状态随推送更新", () => {
+	const { client, wrapper, emit } = setupStream();
+	const reply = (revision: number, status: string) => ({
+		status,
+		revision,
+		updated_at: "2026-09-23T10:00:00Z",
+		tool_calls: [],
+	});
+	const list = (): ChatConversation | undefined =>
+		client.getQueryData<PagedResponse<ChatConversation>>(chatKeys.conversations())?.data[0];
+	client.setQueryData(chatKeys.messages("c1"), cacheWith("问题"));
+	client.setQueryData(chatKeys.conversations(), {
+		data: [
+			{
+				id: "c2",
+				kind: "room",
+				title: "",
+				unread_count: 0,
+				created_at: "",
+				updated_at: "",
+				active_replies: [{ ...message, id: "a1", bot_reply: reply(1, "pending") }],
+			},
+		],
+		pagination: { limit: 50 },
+	});
+	renderHook(useChatStream, { wrapper });
+	const update = (revision: number, status: string, content: string) =>
+		act(() =>
+			emit("", {
+				conversation_id: "c2",
+				message_id: "a1",
+				content,
+				bot_reply: reply(revision, status),
+			}),
+		);
+	update(3, "streaming", "写到一半");
+	update(2, "thinking", "旧的");
+	expect(list()?.active_replies?.[0]).toMatchObject({
+		content: "写到一半",
+		bot_reply: { revision: 3 },
+	});
+	update(4, "completed", "写完了");
+	expect(list()?.active_replies).toEqual([]);
+
+	act(() => emit("", { conversation_id: "c1", message_id: "m1", bot_queued: true }));
+	expect(
+		client.getQueryData<MessagesCache>(chatKeys.messages("c1"))?.pages[0].data[0].bot_queued,
+	).toBe(true);
+});
+
 it("工具调用快照写入查询缓存并丢弃畸形条目", async () => {
 	const { client, wrapper, emit } = setupStream();
 	const key = chatKeys.messages("c1");

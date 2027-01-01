@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { chatEventStreamURL } from "../api/client";
 import { chatKeys } from "../api/keys";
 import { applyChatReadAdvanced, syncChatMessageReactions } from "../api/queries";
+import { advanceListedReply, withActiveReply } from "../lib/active-replies";
 import { playChatNotificationSound, unlockChatSound } from "../lib/chat-sound";
 import { contentMentionsUser, pinnedFirst } from "../lib/conversation";
 import { parseBotReply } from "../lib/parse-bot-reply";
@@ -15,7 +16,12 @@ import { reconcileChatOutbox } from "../model/chat-outbox";
 import { useChatPresenceStore } from "../model/chat-presence-store";
 import { useChatStreamStore } from "../model/chat-stream-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
-import { compareMessageOrder, markMessageDeleted, placeMessage } from "../model/message-cache";
+import {
+	compareMessageOrder,
+	markMessageDeleted,
+	placeMessage,
+	updateMessage,
+} from "../model/message-cache";
 import type {
 	BotReply,
 	ChatConversation,
@@ -244,6 +250,13 @@ export const useChatStream = () => {
 					typeof conversationID === "string" &&
 					typeof messageID === "string"
 				) {
+					const queued = payload.data.bot_queued;
+					if (typeof queued === "boolean") {
+						updateMessage(queryClient, conversationID, messageID, (message) => ({
+							...message,
+							bot_queued: queued,
+						}));
+					}
 					if (botReply && typeof payload.data.content === "string") {
 						applyBotProgressInCache(
 							queryClient,
@@ -253,6 +266,13 @@ export const useChatStream = () => {
 							botReply,
 							mentionMap,
 							payload.custom_emote,
+						);
+						advanceListedReply(
+							queryClient,
+							conversationID,
+							messageID,
+							payload.data.content,
+							botReply,
 						);
 					}
 					return;
@@ -271,6 +291,15 @@ export const useChatStream = () => {
 						const updateKey = `${conversationID}:${messageID}`;
 						if (sequence <= (latestUpdate.get(updateKey) ?? 0)) return;
 						latestUpdate.set(updateKey, sequence);
+						if (botReply) {
+							advanceListedReply(
+								queryClient,
+								conversationID,
+								messageID,
+								payload.data.content,
+								botReply,
+							);
+						}
 						const queryKey = chatKeys.messages(conversationID);
 						const content = payload.data.content;
 						const editedAt = payload.data.edited_at;
@@ -545,7 +574,7 @@ export const useChatStream = () => {
 							const delta = shouldCount ? 1 : 0;
 							const mentionDelta = shouldCount && mentioned ? 1 : 0;
 							return {
-								...item,
+								...withActiveReply(item, incoming),
 								last_message: isOlderReplay ? item.last_message : incoming,
 								updated_at: isOlderReplay ? item.updated_at : incoming.created_at,
 								unread_count: item.unread_count + delta,
