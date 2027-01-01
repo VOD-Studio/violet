@@ -10,6 +10,7 @@ import {
 import { ApiError } from "@shared/api/error";
 import { useLoginDialogStore } from "@shared/api/login-dialog-store";
 import { useAuthenticated } from "@shared/api/use-authenticated";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { LakeNotice, Shimmer } from "@shared/ui/lake-page";
 import { useQueryClient } from "@tanstack/react-query";
 import { WaterButton } from "@violet/ui";
@@ -203,10 +204,12 @@ export function TweetTimeline({
 function ending(tweets: readonly Tweet[], sort: TweetTimelineSort, tag?: string) {
 	const oldest = tweets.at(-1);
 	if (!oldest || (!tag && sort === "hot")) return "到底了。";
-	const when = new Date(oldest.created_at);
-	const year = when.getFullYear();
-	const sameYear = year === new Date().getFullYear();
-	return `到底了，最早的一条是 ${sameYear ? "" : `${year} 年 `}${when.getMonth() + 1} 月说的。`;
+	// 服务端和浏览器都按站点时区算，月初月末和跨年才不会对不上
+	const dateOf = (value: string | number) =>
+		formatDate(value, "iso-date", "", SITE_TIME_ZONE).split("-");
+	const [year, month] = dateOf(oldest.created_at);
+	const sameYear = year === dateOf(Date.now())[0];
+	return `到底了，最早的一条是 ${sameYear ? "" : `${year} 年 `}${Number(month)} 月说的。`;
 }
 
 function SignInToTweet() {
