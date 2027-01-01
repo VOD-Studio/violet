@@ -2,6 +2,16 @@
 
 All notable changes to `@violetjs/inkline` are documented here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may include breaking changes.
 
+## Unreleased
+
+### Added
+
+- `rippleStyle`, with `createRippleHand` and `ripplePen`, draws connectors like calm water: one stroke per line, widths that swell slowly, bent corners, and arrowheads that grow out of the line. Filled shapes get no outline.
+- `createFlow` from `@violetjs/inkline/dom` runs a light along the connectors of an SVG drawn by `inkSvg` with `flow: true`.
+- `inkSvg` accepts `corner`, `lineGap`, `precision` and `flow`, and `minWidth` can be a function of the shape.
+- Scene items accept `arrow` and `dashed`, styles accept `outline`, and hands can declare with `draws` that they draw arrowheads or dashes themselves. Existing styles draw exactly as before.
+- `roundCorners` rounds the corners of any path.
+
 ## 0.3.1 - 2026-12-27
 
 ### Changed

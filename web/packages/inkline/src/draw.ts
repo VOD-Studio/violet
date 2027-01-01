@@ -88,6 +88,8 @@ export function draw(scene: Scene, options: DrawOptions): Drawing {
 		pixelScale,
 		pinEnds: item.pinEnds ?? false,
 		fillRole: item.fillRole,
+		arrow: item.arrow,
+		dashed: item.dashed,
 		flatten: (path) => flatten(path, precision),
 	});
 
@@ -97,7 +99,13 @@ export function draw(scene: Scene, options: DrawOptions): Drawing {
 		const lineWidth = item.lineWidth ?? width;
 		const ctx = context(random, lineWidth, item);
 		const skeleton = flatten(item.path, precision);
-		const strokeRole = item.strokeRole ?? style.lineRole?.(item.fillRole) ?? "ink";
+		const bare =
+			style.outline === "unfilled" &&
+			item.fillRole &&
+			skeleton.contours.some((c) => c.closed);
+		const strokeRole = bare
+			? "none"
+			: (item.strokeRole ?? style.lineRole?.(item.fillRole) ?? "ink");
 
 		const outline = strokeRole === "none" ? [] : style.hand.strokes(skeleton, ctx);
 		const outlineEnd = lastTime(outline);

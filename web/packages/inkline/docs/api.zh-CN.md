@@ -3,13 +3,13 @@
 [English](./api.md) | 简体中文
 
 - [绘制](#绘制)：`draw`、`Scene`、`SceneItem`、`DrawOptions`、`Drawing`、`BudgetExceeded`
-- [几何](#几何)：`rect`、`circle`、`ellipse`、`line`、`polyline`、`polygon`、`curve`、`arc`、`pathFromSvg`、`PathBuilder`
-- [风格](#风格)：`Style`、`styles`、`lineWashStyle`
-- [手法](#手法)：`hands`、`fillHands`、`createHand`
-- [笔](#笔)：`fineliner`、`inkpen`、`gpen`、`marker` 及其工厂函数、`createRibbonPen`
+- [几何](#几何)：`rect`、`circle`、`ellipse`、`line`、`polyline`、`polygon`、`curve`、`arc`、`pathFromSvg`、`roundCorners`、`PathBuilder`
+- [风格](#风格)：`Style`、`styles`、`lineWashStyle`、`rippleStyle`
+- [手法](#手法)：`hands`、`fillHands`、`createHand`、`createRippleHand`
+- [笔](#笔)：`fineliner`、`inkpen`、`gpen`、`marker` 及其工厂函数、`createRibbonPen`、`ripplePen`
 - [填充](#填充)：`fills`、`createPatternFill`、`createWashFill`
 - [渲染](#渲染)：`renderSvg`、`mountSvg`、`seekSvg`、`updateSvgPalette`、`pathData`、`drawCanvas`
-- [现有 SVG](#现有-svg)：`inkSvg`
+- [现有 SVG](#现有-svg)：`inkSvg`、`createFlow`
 - [动画](#动画)：`createSchedule`、`itemProgress`、`createPlayer`
 - [导出](#导出)：`exportGif`、`exportWebm`、`canExportWebm`
 - [扩展接口](#扩展接口)：`Hand`、`Pen`、`Fill`、`DrawContext`、`BatchBuilder` 与辅助函数
@@ -51,6 +51,8 @@ const drawing = draw(
 | `strokeRole` | `string` | `"ink"` | 描边使用的调色板角色；`"none"` 表示不描边。 |
 | `lineWidth` | `number` | `options.width` | 该图元的名义线宽。 |
 | `pinEnds` | `boolean` | `false` | 开放路径的两端保持原位，用于连线与箭头锚点。 |
+| `arrow` | `"start" \| "end" \| "both"` | 无 | 开放路径带箭头的一端。只有会画箭头的手法（如水纹手法）使用它。 |
+| `dashed` | `boolean` | `false` | 画成断续的短笔。只有会画断续线的手法（如水纹手法）使用它。 |
 | `transform` | `[a, b, c, d, e, f]` | 无 | 渲染时应用的仿射矩阵，顺序同 SVG 的 `matrix()`。 |
 | `label` | `{ text, x, y, size? }` | 无 | 以 `(x, y)` 为中心的文字，使用图元自身坐标；`size` 默认 14。不做排版与换行。 |
 
@@ -95,6 +97,7 @@ const drawing = draw(
 | `curve(points)` | 经过各点的平滑开放曲线（向心 Catmull-Rom）。 |
 | `arc(cx, cy, rx, ry, start, end, closed = "none")` | 起止角（弧度）之间的椭圆弧；`closed` 取 `"none"`、`"chord"` 或 `"pie"`。 |
 | `pathFromSvg(d, fillRule = "nonzero")` | 解析 SVG path 数据，支持相对命令与圆弧。 |
+| `roundCorners(path, radius)` | 把直线段相接处抹成圆角。边不够长时半径自动收小，给 `Infinity` 得到尽量圆的形状。 |
 | `transformPath(path, [a, b, c, d, e, f])` | 应用仿射矩阵。 |
 | `mergePaths(paths, fillRule)` | 把多条路径的子路径合成一条。 |
 | `createPath(verbs, coords, fillRule = "nonzero")` | 由原始数组构造路径。动词：`MOVE` 0、`LINE` 1、`CUBIC` 2、`CLOSE` 3。 |
@@ -116,6 +119,7 @@ const drawing = draw(
 | `fillPen` | `Pen` | `pen` | 给图案线条上墨。 |
 | `fillWeight` | `number` | `0.5` | 图案线宽相对图元线宽的倍率。 |
 | `lineRole` | `(fillRole) => string` | `"ink"` | 图元没有 `strokeRole` 时，由填充角色推导描边角色。 |
+| `outline` | `"all" \| "unfilled"` | `"all"` | `"unfilled"` 让填了色的闭合图形不描边，只画连线与空心图形。 |
 
 风格是普通对象，用展开语法扩展即可：`{ ...styles.natural, pen: gpen, fill: fills.dots }`。
 
@@ -125,8 +129,9 @@ const drawing = draw(
 | `styles.natural` | 自然手法、签字笔、实色填充。 |
 | `styles.draft` | 草稿手法（每笔画两遍）、签字笔、实色填充。 |
 | `lineWashStyle` | 勾线手法、G 笔与淡彩填充，图案线宽为 0.55 倍。 |
+| `rippleStyle` | 水纹手法、`ripplePen` 与实色填充，填了色的图形不描边。适合流程图一类以连线为主的图。 |
 
-`lineWashStyle` 单独导出而不放进 `styles`，这样没用到它的打包结果不会带上 G 笔与淡彩填充。
+`lineWashStyle` 与 `rippleStyle` 单独导出而不放进 `styles`，这样没用到它们的打包结果不会带上相应的手法、笔与填充。
 
 ## 手法
 
@@ -159,6 +164,21 @@ const drawing = draw(
 | `natural` | 无 |
 | `draft` | `roughness: 1.8, bowing: 1.6, breakChance: 0.6, overshoot: 1.5, passes: 2` |
 | `inking` | `roughness: 0.4, bowing: 0.5, breakChance: 0.8, overshoot: 2.2, overshootLimit: 6, overlap: [-0.04, 0.03], segment: [45, 160], gap: [-1, 3.5], taper: 9, taperShare: 0.22, tip: 0, pressureNoise: 0.16` |
+
+### `createRippleHand(options?, id = "ripple"): Hand`
+
+创建 `rippleStyle` 所用的手法。一条线一笔到底，粗细缓缓起伏，折角绕成弯；箭头与线是同一笔，在末端压下去再提起来。断续线画成一串两头尖的短笔。两端始终落在原位置上，不受 `pinEnds` 影响。箭头处的压力会超过 1，要配 `ripplePen` 或其他响应压感的笔。
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `sway` | `0.9` | 线条左右荡开的幅度，场景单位；短线会收小。 |
+| `swell` | `0.3` | 粗细起伏的幅度，0 到 1，不含 1。 |
+| `bend` | `9` | 折角抹圆的范围，场景单位。 |
+| `taper` | `9` | 没有箭头的一端收细的长度，以线宽计。 |
+| `tip` | `0.35` | 这一端收到的粗细，相对线宽的比例。 |
+| `head` | `4.4` | 箭头最宽处，以线宽计；粗线会自动收敛。 |
+
+`createRippleHand({ sway: 0, swell: 0 })` 的线笔直均匀，适合靠长短和位置读数的图。
 
 ## 笔
 
@@ -281,15 +301,41 @@ inkSvg(host.querySelector("svg") as SVGSVGElement, { style: { ...styles.draft, p
 | --- | --- | --- |
 | `style` | `styles.natural` | 描绘图形用的风格。 |
 | `seed` | `1` | 同一张 SVG、同一 seed 总是得到相同笔触，重新渲染或切换主题时线条不会跳。 |
-| `minWidth` | `1.6` | SVG 中更细的描边按这个名义线宽绘制。 |
+| `minWidth` | `1.6` | SVG 中更细的描边按这个名义线宽绘制；也可以传 `(shape) => number`。 |
 | `thickPen` | `style.pen` | 名义线宽 4 及以上的粗线（如 git 分支、思维导图连线）使用的笔。收尖明显的笔会把短粗线画成梭形，换成低压感的笔（如 `createGPen({ pressure: 0.25 })`）可保持实线。 |
+| `corner` | 无 | 把直角抹圆：给出半径，或用 `(shape) => number \| undefined` 逐个决定。矩形原有的圆角只会变大，不会变小。 |
+| `lineGap` | 无 | 连线两端与所接图形之间的间距，SVG 单位；连线会贴着图形的边缘（含抹圆后的）重新收尾。 |
+| `precision` | `0.25` | 轮廓精度，SVG 单位；图会被放大查看时取小一些。 |
+| `flow` | `false` | 留下 [`createFlow`](#createflowsvg-options-flow) 需要的标记。 |
 
 - 颜色、不透明度、填充规则、变换、滤镜与裁剪都取自 SVG 的计算样式，暗色主题无需改动。
-- 虚线改用签字笔绘制，`stroke-dasharray` 才能继续生效；变宽笔的轮廓是填充出来的，套不上虚线。
+- 虚线改用签字笔绘制，`stroke-dasharray` 才能继续生效；变宽笔的轮廓是填充出来的，套不上虚线。手法自己会画断续线时（如水纹手法）由它来画。
 - 只有填充的图形以填充色补描边；紧贴文字标签的背景矩形保留填充、不加框。
-- 箭头标记与 `textPath` 引用改挂到原路径的一份不可见副本上，箭头和沿路径排列的文字位置保持精确。
+- 箭头标记与 `textPath` 引用改挂到原路径的一份不可见副本上，箭头和沿路径排列的文字位置保持精确。用水纹手法时，普通箭头并入线条，空心、菱形与鸦爪标记照旧保留。
 - Mermaid classic 外观下由其内置 Rough.js 画成「填充轮廓加双画描边」的节点，会合成一个闭合图形。
 - 已转换的图形带有 `data-inkline` 标记；对同一张 SVG 再次调用 `inkSvg` 会跳过它们，不会画出第二层。
+
+### `createFlow(svg, options?): Flow`
+
+从 `@violetjs/inkline/dom` 导入。让一道光顺着连线流过，SVG 要先由 `inkSvg` 以 `flow: true` 画好。它只添加和移动这道光，不改动图本身。
+
+```ts
+import { createPlayer, rippleStyle } from "@violetjs/inkline";
+import { createFlow, inkSvg } from "@violetjs/inkline/dom";
+
+inkSvg(svg, { style: rippleStyle, lineGap: 4, flow: true });
+const flow = createFlow(svg, { color: "#0b6e8e" });
+createPlayer({ duration: flow.duration, onFrame: flow.seek }).play();
+```
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `speed` | `320` | 光的速度，SVG 单位每秒。 |
+| `length` | `84` | 光的长度，SVG 单位。 |
+| `color` | `"currentColor"` | 光的颜色。 |
+| `order` | `"graph"` | `"graph"`：从没有来路的图形出发，顺着连接走；`"document"`：按连线在文档中的先后一条接一条，适合时序图。 |
+
+`Flow` 包含以秒计的 `duration`（没有带箭头的连线时为 0）与 `seek(time)`。时间小于 0 或到达 `duration` 后，`seek` 会移除这道光。`createFlow` 不检查 `prefers-reduced-motion`，播放前请自行判断。
 
 ## 动画
 
@@ -374,6 +420,7 @@ inkSvg(host.querySelector("svg") as SVGSVGElement, { style: { ...styles.draft, p
 ```ts
 interface Hand {
   id: string;
+  draws?: { arrow?: boolean; dash?: boolean }; // 手法自己会画的线端与断续
   strokes(skeleton: Skeleton, ctx: DrawContext): readonly Stroke[];
 }
 
@@ -395,7 +442,7 @@ interface Fill {
 
 - `Skeleton` 是展平后的路径：`contours`（每条含 `points`、累计弧长 `arc`、`corners`、`closed` 与 `length`）与 `fillRule`。
 - `Stroke` 的 `points` 为 `[x, y, pressure, time] × n`；`curve` 为 true 时这些点是 Catmull-Rom 控制点；另有 `closed` 与 `pass`（0 为第一遍，大于 0 为草稿复画）。
-- `DrawContext` 提供 `width`、`precision`、`pixelScale`、`pinEnds`、`fillRole`、`flatten(path)`，以及随机源 `random(channel, index)`（0 到 1）和 `noise(channel, x)`（约 −1 到 1）。
+- `DrawContext` 提供 `width`、`precision`、`pixelScale`、`pinEnds`、`fillRole`、`arrow`、`dashed`、`flatten(path)`，以及随机源 `random(channel, index)`（0 到 1）和 `noise(channel, x)`（约 −1 到 1）。
 - 通道编号用 `channel("my-pen:width")` 创建一次。所有随机数都从 `ctx.random` 与 `ctx.noise` 取，输出才能保持确定。
 - `new BatchBuilder({ mode, role, width?, opacity?, fillRule? })` 用 `stroke(stroke)`、`ribbon(ribbon, t0, t1)` 与 `path(path, t0, t1)` 把几何收集为 `InkBatch`；检查 `empty` 后调用 `build()`。`Pen.ink` 要返回新建的批次，生成器会接管它们并归一化其中的时间。
 - 工厂签名为 `(options?: { pressure?: number }) => Pen`（即 `PenFactory`）的笔，可以像内置笔一样调节压感。

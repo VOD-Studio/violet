@@ -1,5 +1,15 @@
-import { createPath, ellipse, line, pathFromSvg, polygon, polyline, rect } from "../core/path.ts";
 import {
+	createPath,
+	ellipse,
+	line,
+	pathFromSvg,
+	polygon,
+	polyline,
+	rect,
+	roundCorners,
+} from "../core/path.ts";
+import {
+	type ArrowEnds,
 	CLOSE,
 	type InkBatch,
 	MOVE,
@@ -12,6 +22,8 @@ import { draw } from "../draw.ts";
 import { fineliner } from "../pen/fineliner.ts";
 import { styles } from "../presets.ts";
 import { pathData } from "../render/svg.ts";
+import { arrowTip } from "./arrow.ts";
+import { type End, type Pond, pondOf, settleEnds } from "./ends.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
@@ -69,9 +81,17 @@ export interface InkSvgOptions {
 	/** 随机种子；同一 SVG、同一 seed 得到相同笔触。 @default 1 */
 	seed?: number;
 	/** 名义线宽下限，SVG 中更细的描边按它绘制。 @default 1.6 */
-	minWidth?: number;
+	minWidth?: number | ((shape: SVGGraphicsElement) => number);
 	/** 名义线宽 4 及以上的粗线使用的笔；缺省沿用 style.pen。收尖明显的笔画短粗线会显得像梭形，可换成低压感的笔。 */
 	thickPen?: Pen;
+	/** 把直角抹圆：给出半径，或按图形逐个决定；返回 undefined 的图形不动。矩形原有的圆角只会变大，不会变小。 */
+	corner?: number | ((shape: SVGGraphicsElement) => number | undefined);
+	/** 连线两端与图形边缘的间距，SVG 单位；给出后连线会贴着图形（含抹圆后的边缘）重新收尾，缺省不动。 */
+	lineGap?: number;
+	/** 轮廓精度，SVG 单位；图会被放大查看时取小一些。 @default 0.25 */
+	precision?: number;
+	/** 在笔迹上留下 {@link import("./flow.ts").createFlow} 需要的标记。 @default false */
+	flow?: boolean;
 }
 
 type Shape = SVGGraphicsElement;
@@ -224,6 +244,17 @@ function geometry(shape: Shape, style: Snapshot): Path {
 	}
 }
 
+function roundRect(shape: Shape, style: Snapshot, radius: number): Path {
+	const value = (name: string) => length(shape, style, name) || 0;
+	return rect(
+		value("x"),
+		value("y"),
+		value("width"),
+		value("height"),
+		Math.max(radius, value("rx"), value("ry")),
+	);
+}
+
 /** 给每个子路径补上闭合：SVG 会隐式闭合开放子路径来填色，绘图库只填闭合轮廓。 */
 function closeSubpaths(path: Path, fillRule: Path["fillRule"]): Path {
 	const verbs: number[] = [];
@@ -244,9 +275,10 @@ interface Paint {
 	strokeDetail: string;
 }
 
-function inkPath(doc: Document, batch: InkBatch, paint: Paint): SVGPathElement {
+function inkPath(doc: Document, batch: InkBatch, paint: Paint, flow: boolean): SVGPathElement {
 	const path = doc.createElementNS(SVG_NS, "path");
 	path.setAttribute("d", pathData(batch.verbs, batch.coords));
+	if (flow && batch.ribbons) path.setAttribute("data-ink-ribbon", batch.ribbons.join(" "));
 	const area = batch.role === "fill";
 	// 草稿复线的不透明度并入颜色透明度，元素 opacity 只由所在分组承担。
 	const alpha = (area ? paint.fillOpacity : paint.outlineOpacity) * (batch.opacity ?? 1);
@@ -266,9 +298,15 @@ function preserveCarrier(
 	style: Snapshot,
 	textPaths: SVGTextPathElement[],
 	index: number,
+	drawn: ArrowEnds | undefined,
 ): void {
+	// 已经画进笔画里的箭头不再保留标记
+	const markerOf = (property: string) =>
+		(drawn === "both" && property !== "marker-mid") || property === `marker-${drawn}`
+			? "none"
+			: style.getPropertyValue(property);
 	const hasMarker = MARKER_PROPERTIES.some((property) => {
-		const marker = style.getPropertyValue(property);
+		const marker = markerOf(property);
 		return marker && marker !== "none";
 	});
 	if (!hasMarker && !textPaths.length) return;
@@ -289,7 +327,7 @@ function preserveCarrier(
 	pin(carrier, "clip-path", "none");
 	pin(carrier, "mask", "none");
 	for (const property of MARKER_PROPERTIES) {
-		pin(carrier, property, style.getPropertyValue(property) || "none");
+		pin(carrier, property, markerOf(property) || "none");
 	}
 	carrier.setAttribute("aria-hidden", "true");
 	if (textPaths.length) {
@@ -327,6 +365,9 @@ interface Sketched {
 	index: number;
 	paint: Paint;
 	items: SceneItem[];
+	arrow?: ArrowEnds;
+	/** 连线两端各自碰到的图形序号，供流动动画按先后编排。 */
+	link?: readonly [number, number];
 }
 
 /**
@@ -346,10 +387,20 @@ interface Sketched {
  * ```
  */
 export function inkSvg(svg: SVGSVGElement, options: InkSvgOptions = {}): void {
-	const baseStyle = options.style ?? styles.natural;
-	const minWidth = options.minWidth ?? 1.6;
+	const baseStyle: Style = options.style ?? styles.natural;
+	const { minWidth = 1.6 } = options;
+	const minWidthOf = typeof minWidth === "function" ? minWidth : () => minWidth;
 	// G 笔等变宽笔的条带轮廓是填充，套不上 stroke-dasharray，虚线改由签字笔原生描边承载
 	const dashedStyle: Style = { ...baseStyle, pen: fineliner, fillPen: fineliner };
+	// 手法自己会画箭头和断续线、笔又响应压感时，由笔画承担；否则沿用 SVG 的标记与虚线
+	const responsive = (baseStyle.pen.pressure ?? 0) > 0;
+	const drawsArrow = responsive && !!baseStyle.hand.draws?.arrow;
+	const drawsDash = responsive && !!baseStyle.hand.draws?.dash;
+	const { corner, lineGap } = options;
+	const cornerOf = typeof corner === "function" ? corner : () => corner;
+	const ponds: Pond[] = [];
+	// 连线常画在图形之前，等所有图形的边缘都算好再收尾
+	const unsettled: (() => void)[] = [];
 	const thickStyle: Style | undefined = options.thickPen && {
 		...baseStyle,
 		pen: options.thickPen,
@@ -408,30 +459,73 @@ export function inkSvg(svg: SVGSVGElement, options: InkSvgOptions = {}): void {
 			Number(style.getPropertyValue("opacity") || 1) === 0
 		)
 			continue;
-		const syntheticStroke = !strokeVisible && fillVisible && !isBackingRect(shape, svg);
+		const bare = fillVisible && baseStyle.outline === "unfilled";
+		const syntheticStroke =
+			!bare && !strokeVisible && fillVisible && !isBackingRect(shape, svg);
 		const fillRule = style.getPropertyValue("fill-rule") === "evenodd" ? "evenodd" : "nonzero";
-		const source = geometry(shape, style);
+		const radius = cornerOf(shape);
+		let source = geometry(shape, style);
+		if (radius !== undefined)
+			source =
+				shape.localName === "rect"
+					? roundRect(shape, style, radius)
+					: roundCorners(
+							outlines.has(shape) ? closeSubpaths(source, fillRule) : source,
+							radius,
+						);
 		const closed = closeSubpaths(source, fillRule);
 		const id = String(index);
 		const items: SceneItem[] = [];
 		if (fillVisible)
 			items.push({ id: `${id}:fill`, path: closed, fillRole: "fill", strokeRole: "none" });
-		if (strokeVisible || syntheticStroke) {
+		let arrow: ArrowEnds | undefined;
+		if (fillVisible && lineGap !== undefined && !isBackingRect(shape, svg))
+			ponds.push(...pondOf(shape, closed, index));
+		if ((strokeVisible && !bare) || syntheticStroke) {
 			const dash = strokeStyle.getPropertyValue("stroke-dasharray");
 			const dashed = dash.split(/[\s,]+/).some((part) => Number.parseFloat(part) > 0);
+			const path = outlines.has(shape) ? closed : source;
+			if (!fillVisible && !path.verbs.includes(CLOSE)) {
+				const mark = (property: string): End => {
+					const value = strokeStyle.getPropertyValue(property);
+					if (!value || value === "none") return { kind: "plain", reach: 0 };
+					const reach = drawsArrow
+						? arrowTip(svg, value, property === "marker-start", strokeWidth, view)
+						: undefined;
+					return reach === undefined
+						? { kind: "marked", reach: 0 }
+						: { kind: "arrow", reach };
+				};
+				const start = mark("marker-start");
+				const end = mark("marker-end");
+				if (start.kind === "arrow") arrow = end.kind === "arrow" ? "both" : "start";
+				else if (end.kind === "arrow") arrow = "end";
+				const at = items.length;
+				const entry = sketched.length;
+				unsettled.push(() => {
+					const settled = settleEnds(shape, path, start, end, ponds, lineGap);
+					items[at].path = settled.path;
+					sketched[entry].link = settled.link;
+				});
+			}
 			items.push({
 				id,
+				arrow,
+				dashed: dashed && drawsDash ? true : undefined,
 				// 合并后的 Rough.js 节点以闭合的填充轮廓为描边
-				path: outlines.has(shape) ? closed : source,
+				path,
 				strokeRole: "ink",
-				lineWidth: syntheticStroke ? OUTLINE_WIDTH : Math.max(minWidth, strokeWidth),
+				lineWidth: syntheticStroke
+					? OUTLINE_WIDTH
+					: Math.max(minWidthOf(shape), strokeWidth),
 				// 连线锚定在节点边缘，端点不能被手法扰动
 				pinEnds: true,
-				style: dashed
-					? dashedStyle
-					: strokeWidth >= THICK_WIDTH && !syntheticStroke
-						? thickStyle
-						: undefined,
+				style:
+					dashed && !drawsDash
+						? dashedStyle
+						: strokeWidth >= THICK_WIDTH && !syntheticStroke
+							? thickStyle
+							: undefined,
 			});
 		}
 		const fillOpacity = Number(style.getPropertyValue("fill-opacity") || 1);
@@ -440,6 +534,7 @@ export function inkSvg(svg: SVGSVGElement, options: InkSvgOptions = {}): void {
 			style,
 			index,
 			items,
+			arrow,
 			paint: {
 				fill: localUrl(fill),
 				fillOpacity,
@@ -455,25 +550,29 @@ export function inkSvg(svg: SVGSVGElement, options: InkSvgOptions = {}): void {
 		});
 	}
 
+	for (const settle of unsettled) settle();
+
 	// 场景尺寸只是元数据，几何都在各图形自身的坐标系中
 	const drawing = draw(
 		{ width: 0, height: 0, items: sketched.flatMap((entry) => entry.items) },
-		{ style: baseStyle, seed: options.seed },
+		{ style: baseStyle, seed: options.seed, precision: options.precision },
 	);
 	const drawn = new Map(drawing.items.map((item) => [item.id, item]));
 
 	for (const duplicate of duplicates) duplicate.remove();
-	for (const { shape, style, index, items, paint } of sketched) {
+	for (const { shape, style, index, items, paint, arrow, link } of sketched) {
 		const group = svg.ownerDocument.createElementNS(SVG_NS, "g");
 		for (const item of items)
 			for (const batch of drawn.get(item.id)?.batches ?? [])
-				group.appendChild(inkPath(svg.ownerDocument, batch, paint));
+				group.appendChild(inkPath(svg.ownerDocument, batch, paint, !!options.flow));
 		for (const attribute of Array.from(shape.attributes)) {
 			if (!GEOMETRY_ATTRIBUTES[attribute.name]) {
 				group.setAttributeNS(attribute.namespaceURI, attribute.name, attribute.value);
 			}
 		}
 		group.setAttribute(MARK, "");
+		if (options.flow && link && (arrow === "end" || arrow === "both"))
+			group.setAttribute("data-ink-link", link.join(" "));
 		for (const property of GROUP_PROPERTIES)
 			pin(group, property, style.getPropertyValue(property));
 		for (const property of MARKER_PROPERTIES) pin(group, property, "none");
@@ -484,7 +583,7 @@ export function inkSvg(svg: SVGSVGElement, options: InkSvgOptions = {}): void {
 							textPath.getAttributeNS(XLINK_NS, "href")) === `#${shape.id}`,
 				)
 			: [];
-		preserveCarrier(shape, group, style, references, index);
+		preserveCarrier(shape, group, style, references, index, arrow);
 		while (shape.firstChild) group.appendChild(shape.firstChild);
 		shape.replaceWith(group);
 	}

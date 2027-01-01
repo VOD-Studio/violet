@@ -263,7 +263,7 @@ inkSvg(host.querySelector("svg") as SVGSVGElement, { style: { ...styles.draft, p
 
 <!-- /example -->
 
-`@violetjs/inkline/dom` 中的 `inkSvg` 把页面上已经渲染好的 SVG（比如 Mermaid、Graphviz 或 D3 的输出）原地重画：图形换成 inkline 的笔触，布局、文字、箭头标记和颜色都保留。虚线保留虚线样式，紧贴文字的背景不加框，对同一张 SVG 重复调用不会画出两层。它要读取实际样式和尺寸，所以需要浏览器 DOM。参数见 [`inkSvg`](https://github.com/VOD-Studio/violet/blob/release/2.0/web/packages/inkline/docs/api.zh-CN.md#inksvgsvg-options)。
+`@violetjs/inkline/dom` 中的 `inkSvg` 把页面上已经渲染好的 SVG（比如 Mermaid、Graphviz 或 D3 的输出）原地重画：图形换成 inkline 的笔触，布局、文字、箭头标记和颜色都保留。虚线保留虚线样式，紧贴文字的背景不加框，对同一张 SVG 重复调用不会画出两层。它要读取实际样式和尺寸，所以需要浏览器 DOM。换成 `rippleStyle` 后，填了色的图形不再描边，每条连线是一笔到底、末端自带箭头的水纹；`createFlow` 还能让一道光顺着连线流过。参数见 [`inkSvg`](https://github.com/VOD-Studio/violet/blob/release/2.0/web/packages/inkline/docs/api.zh-CN.md#inksvgsvg-options)。
 
 ### 勾画矢量画稿
 

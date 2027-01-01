@@ -98,13 +98,22 @@ export interface DrawContext extends RandomSource {
 	readonly pinEnds: boolean;
 	/** 当前图元的填充颜色角色；风格据此推导阴影、高光等派生角色。 */
 	readonly fillRole?: string;
+	/** 开放路径哪一端带箭头；由 {@link Hand.draws} 声明支持的手法画进笔画本身，其余手法忽略。 */
+	readonly arrow?: ArrowEnds;
+	/** 是否断续；由 {@link Hand.draws} 声明支持的手法拆成短笔，其余手法忽略。 */
+	readonly dashed?: boolean;
 	/** 按当前 precision 展平任意路径，命中共享缓存。 */
 	flatten(path: Path): Skeleton;
 }
 
+/** 开放路径带箭头的一端或两端。 */
+export type ArrowEnds = "start" | "end" | "both";
+
 /** 手法：把骨架变成笔画。不得修改输入，随机只能来自 ctx。 */
 export interface Hand {
 	readonly id: string;
+	/** 手法自己会画的线端与断续；{@link import("../dom/ink-svg.ts").inkSvg} 据此决定是否接管箭头标记与虚线。 */
+	readonly draws?: { readonly arrow?: boolean; readonly dash?: boolean };
 	strokes(skeleton: Skeleton, ctx: DrawContext): readonly Stroke[];
 }
 
@@ -167,6 +176,8 @@ export interface Style {
 	readonly fillPen?: Pen;
 	/** 填充笔相对名义线宽的倍率。 @default 0.5 */
 	readonly fillWeight?: number;
+	/** all：所有图形都描边；unfilled：填了色的闭合图形不描边，只画连线与空心图形。 @default "all" */
+	readonly outline?: "all" | "unfilled";
 	/** 图元未指定 strokeRole 时，由填充角色推导描边角色；缺省为 ink。 */
 	readonly lineRole?: (fillRole: string | undefined) => string;
 }
@@ -197,6 +208,10 @@ export interface SceneItem {
 	pinEnds?: boolean;
 	/** 该图元的名义线宽，场景单位；缺省取 draw 选项的 width。 */
 	lineWidth?: number;
+	/** 开放路径带箭头的一端；仅会画箭头的手法生效，如水纹。 */
+	arrow?: ArrowEnds;
+	/** 画成断续的短笔；仅会画断续线的手法生效，如水纹。 */
+	dashed?: boolean;
 	transform?: Matrix;
 	label?: Label;
 }

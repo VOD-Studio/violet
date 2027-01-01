@@ -286,6 +286,98 @@ export function transformPath(
 	return createPath(path.verbs, coords, path.fillRule);
 }
 
+/**
+ * 把直线段相接处抹成圆角；曲线段相接处不动。
+ *
+ * @param radius - 圆角半径；边不够长时自动收小，给 Infinity 得到尽量圆的形状
+ */
+export function roundCorners(path: Path, radius: number): Path {
+	const builder = new PathBuilder();
+	const { verbs, coords } = path;
+	type Node = { x: number; y: number; cubic?: ArrayLike<number> };
+	const flush = (nodes: Node[], closed: boolean) => {
+		if (!nodes.length) return;
+		const first = nodes[0];
+		const last = nodes[nodes.length - 1];
+		// 回到起点的末段与 Z 重复时，去掉重复的末点
+		if (closed && nodes.length > 2 && !last.cubic)
+			if (Math.hypot(last.x - first.x, last.y - first.y) < 1e-6) nodes.pop();
+		const n = nodes.length;
+		const at = (i: number) => nodes[(i + n) % n];
+		// 顶点 i 的圆角切掉的长度；两侧都是直线才有圆角
+		const cut = (i: number): number => {
+			if (!closed && (i === 0 || i === n - 1)) return 0;
+			if (at(i).cubic || at(i + 1).cubic) return 0;
+			const a = at(i - 1);
+			const b = at(i);
+			const c = at(i + 1);
+			const la = Math.hypot(a.x - b.x, a.y - b.y);
+			const lc = Math.hypot(c.x - b.x, c.y - b.y);
+			if (!la || !lc) return 0;
+			const cos = ((a.x - b.x) * (c.x - b.x) + (a.y - b.y) * (c.y - b.y)) / (la * lc);
+			const half = Math.acos(Math.max(-1, Math.min(1, cos))) / 2;
+			return Math.min(radius / Math.max(1e-6, Math.tan(half)), la / 2, lc / 2);
+		};
+		const corner = (i: number, started: boolean) => {
+			const b = at(i);
+			const t = cut(i);
+			if (!t) {
+				if (started) builder.lineTo(b.x, b.y);
+				else builder.moveTo(b.x, b.y);
+				return;
+			}
+			const a = at(i - 1);
+			const c = at(i + 1);
+			const la = Math.hypot(a.x - b.x, a.y - b.y);
+			const lc = Math.hypot(c.x - b.x, c.y - b.y);
+			const ax = ((a.x - b.x) / la) * t;
+			const ay = ((a.y - b.y) / la) * t;
+			const cx = ((c.x - b.x) / lc) * t;
+			const cy = ((c.y - b.y) / lc) * t;
+			if (started) builder.lineTo(b.x + ax, b.y + ay);
+			else builder.moveTo(b.x + ax, b.y + ay);
+			const k = 1 - KAPPA;
+			builder.cubicTo(
+				b.x + ax * k,
+				b.y + ay * k,
+				b.x + cx * k,
+				b.y + cy * k,
+				b.x + cx,
+				b.y + cy,
+			);
+		};
+		for (let i = 0; i < n; i++) {
+			const cubic = nodes[i].cubic;
+			if (i && cubic)
+				builder.cubicTo(cubic[0], cubic[1], cubic[2], cubic[3], cubic[4], cubic[5]);
+			else corner(i, i > 0);
+		}
+		if (closed) builder.close();
+	};
+	let nodes: Node[] = [];
+	let c = 0;
+	for (const verb of verbs) {
+		if (verb === CLOSE) {
+			flush(nodes, true);
+			nodes = [];
+			continue;
+		}
+		if (verb === MOVE) {
+			flush(nodes, false);
+			nodes = [];
+		}
+		if (verb === CUBIC) {
+			nodes.push({ x: coords[c + 4], y: coords[c + 5], cubic: coords.subarray(c, c + 6) });
+			c += 6;
+		} else {
+			nodes.push({ x: coords[c], y: coords[c + 1] });
+			c += 2;
+		}
+	}
+	flush(nodes, false);
+	return builder.build(path.fillRule);
+}
+
 /** 把多条路径的子路径合并为一条，使用给定的填充规则。 */
 export function mergePaths(paths: readonly Path[], fillRule: Path["fillRule"]): Path {
 	let nv = 0;
