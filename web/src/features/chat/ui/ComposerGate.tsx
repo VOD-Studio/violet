@@ -5,7 +5,8 @@ import { formatSilenceUntil } from "./UserSiteBadges";
 
 /** 输入栏浮在消息上面的位置，不能发言时的说明也放在同一处；两边空出来的地方照样能滚动消息。 */
 export const COMPOSER_DOCK =
-	"pointer-events-none absolute right-(--chat-side,0px) bottom-0 left-0 z-8 *:pointer-events-auto px-2.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-(--chat-gutter) md:pb-5.5";
+	// 单独成层，合成顺序不受下面正在播的视频影响。用 opacity 不影响里面固定定位的浮层
+	"pointer-events-none absolute right-(--chat-side,0px) bottom-0 left-0 z-8 will-change-[opacity] *:pointer-events-auto px-2.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-(--chat-gutter) md:pb-5.5";
 
 /** 不能发言时，输入栏的位置结成一条冰，写明原因。 */
 export function ComposerGate({

@@ -9,6 +9,8 @@ import {
 } from "date-fns";
 import { zhCN } from "date-fns/locale";
 
+export { SITE_TIME_ZONE } from "./site-time-zone";
+
 type DateDisplayStyle =
 	| "iso-date"
 	| "dotted-date"
@@ -68,6 +70,66 @@ function formatPattern(value: DateInput, pattern: string, fallback: string): str
 }
 
 /**
+ * 钟面上的日期时间，本地取值方法读的是建它时写进 UTC 的那几个数。
+ *
+ * @remarks 本机的夏令时会让某些钟面时间不存在，所以不能把它们当本地时间交给 date-fns。
+ */
+class WallClock extends Date {
+	override getFullYear() {
+		return this.getUTCFullYear();
+	}
+	override getMonth() {
+		return this.getUTCMonth();
+	}
+	override getDate() {
+		return this.getUTCDate();
+	}
+	override getDay() {
+		return this.getUTCDay();
+	}
+	override getHours() {
+		return this.getUTCHours();
+	}
+	override getMinutes() {
+		return this.getUTCMinutes();
+	}
+	override getSeconds() {
+		return this.getUTCSeconds();
+	}
+}
+
+/** 把时刻换成 `timeZone` 里钟面上的日期时间；无效时刻原样返回。 */
+function inTimeZone(value: DateInput, timeZone: string | undefined): DateInput {
+	// 纯日期没有时刻，换时区会差一天
+	if (!timeZone || value == null) return value;
+	if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+	const date = typeof value === "string" ? parseISO(value) : toDate(value);
+	if (!isValid(date)) return value;
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone,
+		year: "numeric",
+		month: "numeric",
+		day: "numeric",
+		hour: "numeric",
+		minute: "numeric",
+		second: "numeric",
+		hourCycle: "h23",
+	}).formatToParts(date);
+	const part = (type: Intl.DateTimeFormatPartTypes) =>
+		Number(parts.find((entry) => entry.type === type)?.value);
+	return new WallClock(
+		Date.UTC(
+			part("year"),
+			part("month") - 1,
+			part("day"),
+			part("hour"),
+			part("minute"),
+			part("second"),
+		),
+	);
+}
+
+/**
  * 按站点约定格式化绝对日期。
  *
  * @param value - Date、时间戳、ISO 8601 字符串或空值。
@@ -82,25 +144,7 @@ export function formatDate(
 	fallback = typeof value === "string" ? value : "—",
 	timeZone?: string,
 ): string {
-	if (!timeZone || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value))) {
-		return formatPattern(value, DATE_FORMATS[style], fallback);
-	}
-	if (value == null) return fallback;
-	const date = typeof value === "string" ? parseISO(value) : toDate(value);
-	if (!isValid(date)) return fallback;
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).formatToParts(date);
-	const part = (type: Intl.DateTimeFormatPartTypes) =>
-		parts.find((entry) => entry.type === type)?.value;
-	return formatPattern(
-		`${part("year")}-${part("month")}-${part("day")}`,
-		DATE_FORMATS[style],
-		fallback,
-	);
+	return formatPattern(inTimeZone(value, timeZone), DATE_FORMATS[style], fallback);
 }
 
 /**
@@ -109,14 +153,16 @@ export function formatDate(
  * @param value - Date、时间戳、ISO 8601 字符串或空值。
  * @param style - 分钟、秒、短日期或中文完整日期时间。
  * @param fallback - 无效输入的返回值；默认保留字符串输入，否则显示破折号。
- * @returns 格式化后的本地日期时间，或无效输入的兜底值。
+ * @param timeZone - 显式 IANA 时区，省略时按本地时区；SSR 与浏览器应传相同值。
+ * @returns 格式化后的日期时间，或无效输入的兜底值。
  */
 export function formatDateTime(
 	value: DateInput,
 	style: DateTimeDisplayStyle = "minute",
 	fallback = typeof value === "string" ? value : "—",
+	timeZone?: string,
 ): string {
-	return formatPattern(value, DATE_TIME_FORMATS[style], fallback);
+	return formatPattern(inTimeZone(value, timeZone), DATE_TIME_FORMATS[style], fallback);
 }
 
 /**

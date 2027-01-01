@@ -3,6 +3,7 @@ import { useSharedResume, useVerifySharedResumePasscode } from "@entities/resume
 import { resumeErrorMessage } from "@entities/resume/model/helpers";
 import { type ResumePaginationInfo, ResumePaper } from "@entities/resume/ui/ResumeDocumentView";
 import { ApiError } from "@shared/api/error";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { Avatar, Button, Input, InputOTP, Skeleton } from "@violet/ui";
 import { Download, Loader2, Lock } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -370,17 +371,9 @@ function TornPaperIllustration() {
 }
 
 function formatMonthDayDot(iso: string): string {
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return "";
-	return `${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+	return formatFullDateDot(iso).slice(5);
 }
 
 function formatFullDateDot(iso?: string | null): string {
-	if (!iso) return "";
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return "";
-	const y = d.getFullYear();
-	const m = String(d.getMonth() + 1).padStart(2, "0");
-	const day = String(d.getDate()).padStart(2, "0");
-	return `${y}.${m}.${day}`;
+	return formatDate(iso, "dotted-date", "", SITE_TIME_ZONE);
 }

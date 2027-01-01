@@ -131,7 +131,8 @@ export function QuoteCard({
 					{authorName && <span className="v-quote-card__name">{authorName}</span>}
 				</span>
 				{time && (
-					<time className="v-quote-card__time" title={timeTitle}>
+					// 相对时间随渲染的时刻变，服务端和浏览器可以不同
+					<time className="v-quote-card__time" title={timeTitle} suppressHydrationWarning>
 						{time}
 					</time>
 				)}

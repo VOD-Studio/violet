@@ -1,5 +1,5 @@
 import type { QuotedTweet } from "@entities/tweet/model/types";
-import { formatDateTime, formatRelativeTime } from "@shared/lib/date";
+import { formatDateTime, formatRelativeTime, SITE_TIME_ZONE } from "@shared/lib/date";
 import { avatarUrl, contentImageUrl } from "@shared/lib/image-url";
 import { TWEET_MESSAGES } from "@shared/lib/tweet-messages";
 import { Link } from "@tanstack/react-router";
@@ -15,7 +15,7 @@ export function QuotedTweetCard({ tweet }: { tweet: QuotedTweet }) {
 			authorName={tweet.author.username}
 			authorAvatar={avatarUrl(tweet.author.avatar_url, tweet.author.username)}
 			time={formatRelativeTime(new Date(tweet.created_at))}
-			timeTitle={formatDateTime(tweet.created_at, "long")}
+			timeTitle={formatDateTime(tweet.created_at, "long", "", SITE_TIME_ZONE)}
 			content={tweet.content}
 			imageSrc={thumbnail ? contentImageUrl(thumbnail.url, { width: 128 }) : undefined}
 			nested={tweet.quote_of || tweet.external_tweet ? TWEET_MESSAGES.quoteNested : undefined}

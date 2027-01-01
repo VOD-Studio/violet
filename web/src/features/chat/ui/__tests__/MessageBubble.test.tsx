@@ -23,6 +23,7 @@ import { MessageBubble, type MessageBubbleProps } from "../MessageBubble";
 import { MessageReadersProvider } from "../MessageReaders";
 
 vi.mock("@tanstack/react-router", () => ({
+	useHydrated: () => true,
 	Link: ({
 		to,
 		params,
