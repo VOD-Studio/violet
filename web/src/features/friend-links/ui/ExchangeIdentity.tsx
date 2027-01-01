@@ -1,10 +1,11 @@
 import type { SiteSettings } from "@features/settings/model/types";
 import { copyText } from "@shared/lib/clipboard";
-import { Button, Card } from "@violet/ui";
+import { iconProps, WaterButton } from "@violet/ui";
 import { Copy } from "lucide-react";
 import { useState } from "react";
+import styles from "./Friends.module.css";
 
-/** 只复制服务端公开设置；未配置的值不生成示例或猜测地址。 */
+/** 只复制服务端公开设置；没填的值不生成示例或猜测地址。 */
 export function ExchangeIdentity({
 	settings,
 }: {
@@ -23,40 +24,35 @@ export function ExchangeIdentity({
 		["头像", avatar],
 		["简介", settings.bio],
 	];
+
+	const copy = async (label: string, value: string, button: HTMLButtonElement) => {
+		const copied = await copyText(value);
+		setFeedback(copied ? `已复制${label}` : `复制${label}失败，请选中文字复制`);
+		// 剪贴板不可用时的退路会借用一个临时输入框，焦点要还回来
+		if (document.activeElement === document.body) button.focus();
+	};
+
 	return (
 		<>
-			<Card className="mt-7">
-				<dl className="divide-y divide-border">
-					{fields.map(([label, value]) => (
-						<div
-							key={label}
-							className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 py-3 text-sm"
-						>
-							<dt className="text-muted-foreground">{label}</dt>
-							<dd className="min-w-0 break-all">{value || "尚未配置"}</dd>
-							<Button
+			<dl className={styles.identity}>
+				{fields.map(([label, value]) => (
+					<div key={label}>
+						<dt>{label}</dt>
+						<dd data-empty={!value || undefined}>{value || "还没有填"}</dd>
+						{value && (
+							<WaterButton
 								variant="ghost"
 								iconOnly
 								aria-label={`复制${label}`}
-								disabled={!value}
-								onClick={async (event) => {
-									const button = event.currentTarget;
-									const copied = await copyText(value);
-									setFeedback(
-										copied
-											? `已复制${label}`
-											: `复制${label}失败，请选中文字复制`,
-									);
-									if (document.activeElement === document.body) button.focus();
-								}}
+								onClick={(event) => void copy(label, value, event.currentTarget)}
 							>
-								<Copy className="size-4" aria-hidden="true" />
-							</Button>
-						</div>
-					))}
-				</dl>
-			</Card>
-			<p role="status" className="mt-2 min-h-5 text-xs text-muted-foreground">
+								<Copy {...iconProps(20)} aria-hidden="true" />
+							</WaterButton>
+						)}
+					</div>
+				))}
+			</dl>
+			<p role="status" className={styles.feedback}>
 				{feedback}
 			</p>
 		</>

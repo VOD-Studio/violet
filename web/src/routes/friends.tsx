@@ -2,125 +2,86 @@ import { useMe } from "@features/auth/api/queries";
 import { fetchFriendLinkPage } from "@features/friend-links/api/client";
 import { friendLinkPublicKeys } from "@features/friend-links/api/keys";
 import { useFriendLinkPage } from "@features/friend-links/api/queries";
-import { ApplyForm } from "@features/friend-links/ui/ApplyForm";
-import { ExchangeIdentity } from "@features/friend-links/ui/ExchangeIdentity";
+import { ExchangeSection } from "@features/friend-links/ui/ExchangeSection";
 import { FriendGrid } from "@features/friend-links/ui/FriendGrid";
 import { FriendsSkeleton } from "@features/friend-links/ui/FriendsSkeleton";
 import { settingsKeys } from "@features/settings/api/keys";
 import { fetchSettings, useSettings } from "@features/settings/api/queries";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Button, Empty, PageShell, Pagination } from "@violet/ui";
-import { Plus } from "lucide-react";
+import { LakeHead, LakeNotice, LakePage, LakeRetry } from "@shared/ui/lake-page";
+import { createFileRoute } from "@tanstack/react-router";
+import { Pagination, WaterButton } from "@violet/ui";
+
+const PAGE_SIZE = 9;
 
 function FriendsPage() {
 	const { page, sort } = Route.useSearch();
 	const navigate = Route.useNavigate();
-	const query = { page, sort, limit: 9 };
-	const { data, isLoading, error, refetch } = useFriendLinkPage(query);
+	const { data, isLoading, isFetching, error, refetch } = useFriendLinkPage({
+		page,
+		sort,
+		limit: PAGE_SIZE,
+	});
 	const { data: settings, error: settingsError } = useSettings();
 	const { data: user } = useMe({ enabled: true });
 	const links = data?.data ?? [];
-	const total = data?.pagination.total;
-	const totalPages = data?.pagination.total_pages ?? 0;
+	const total = data?.pagination.total ?? 0;
+	const order = sort === "manual" ? "按我排的先后" : "刚写了新东西的在前面";
+
+	let list = <FriendGrid links={links} few={total < 3} />;
+	if (isLoading) list = <FriendsSkeleton />;
+	else if (error)
+		list = (
+			<LakeRetry
+				title="朋友们没加载出来"
+				retrying={isFetching}
+				onRetry={() => void refetch()}
+			/>
+		);
+	else if (links.length === 0)
+		list = total ? (
+			<LakeNotice
+				title="这一页没有朋友"
+				action={
+					<WaterButton onClick={() => void navigate({ search: { page: 1, sort } })}>
+						回第一页
+					</WaterButton>
+				}
+			/>
+		) : (
+			<LakeNotice title="这里还没有朋友" description="第一个位置留着。" />
+		);
+
 	return (
-		<PageShell className="max-w-292 lg:pt-16.5">
-			<header className="flex flex-wrap items-end justify-between gap-4">
-				<div>
-					<h1 className="font-serif text-4xl leading-[1.15] font-semibold md:text-[3.25rem]">
-						友链
-					</h1>
-					<p className="mt-3 text-[0.9375rem] text-muted-foreground">
-						{total === undefined ? (
-							"认识一些写字与做事的朋友"
-						) : (
-							<>
-								<span className="font-mono tabular-nums">{total}</span> 位朋友，
-								{sort === "manual" ? "按站长编排排序" : "按最近更新排序"}
-							</>
-						)}
-					</p>
-				</div>
-				<Button variant="primary" asChild>
-					<a href="#apply">
-						<Plus className="size-4" aria-hidden="true" />
-						申请友链
-					</a>
-				</Button>
-			</header>
-			<section aria-label="公开友链" className="mt-10">
-				{isLoading ? (
-					<FriendsSkeleton />
-				) : error ? (
-					<Empty
-						title="友链加载失败"
-						description={error.message}
-						action={<Button onClick={() => void refetch()}>重新加载</Button>}
-					/>
-				) : links.length === 0 ? (
-					<Empty
-						title={total ? "这一页没有友链" : "还没有公开友链"}
-						description={
-							total
-								? "回到第一页，继续认识这里的朋友。"
-								: "申请交换友链，审核通过后会出现在这里。"
-						}
-						action={
-							total ? (
-								<Button
-									onClick={() => void navigate({ search: { page: 1, sort } })}
-								>
-									回到第一页
-								</Button>
-							) : undefined
-						}
-					/>
-				) : (
-					<FriendGrid links={links} />
-				)}
-				{totalPages > 1 ? (
-					<div className="mt-8 flex flex-col items-center gap-5">
-						{page === 1 ? (
-							<Button asChild>
-								<Link to="/friends" search={{ page: 2, sort }}>
-									看全部 {total} 位朋友
-								</Link>
-							</Button>
-						) : null}
-						<Pagination
-							aria-label="友链分页"
-							page={page}
-							totalPages={totalPages}
-							onPageChange={(next) => void navigate({ search: { page: next, sort } })}
-						/>
-					</div>
-				) : null}
-			</section>
-			<section
-				id="apply"
-				tabIndex={-1}
-				aria-labelledby="exchange-title"
-				className="mt-24 grid scroll-mt-24 gap-10 border-t border-border pt-14 lg:grid-cols-2 lg:gap-14"
+		<LakePage>
+			<LakeHead
+				inline
+				title="友链"
+				detail={total ? `${total} 位朋友${total > 1 ? `，${order}` : ""}` : ""}
 			>
-				<div>
-					<h2 id="exchange-title" className="font-serif text-[1.625rem] font-semibold">
-						交换友链
-					</h2>
-					<p className="mt-3 text-sm leading-8 text-muted-foreground">
-						先把本站加到你的友链里，再填写申请。留下 RSS，你的最新文章会显示在卡片上。
-					</p>
-					{settings ? (
-						<ExchangeIdentity settings={settings} />
-					) : (
-						<p role="status" className="mt-7 text-sm text-muted-foreground">
-							{settingsError
-								? "本站信息暂时无法加载，请稍后刷新。"
-								: "正在加载本站信息…"}
-						</p>
-					)}
-				</div>
-				<ApplyForm isLoggedIn={!!user} username={user?.username} />
+				<WaterButton asChild>
+					<a href="#apply">申请友链</a>
+				</WaterButton>
+			</LakeHead>
+			<section aria-label="公开友链">
+				{list}
+				<Pagination
+					className="mt-10"
+					aria-label="友链分页"
+					page={page}
+					totalPages={data?.pagination.total_pages ?? 0}
+					onPageChange={(next) => void navigate({ search: { page: next, sort } })}
+				/>
 			</section>
-		</PageShell>
+			<ExchangeSection
+				settings={settings}
+				settingsFailed={!!settingsError}
+				applicant={
+					user
+						? { username: user.username, avatar: user.avatar_url || undefined }
+						: undefined
+				}
+			/>
+		</LakePage>
 	);
 }
 
@@ -134,7 +95,7 @@ export const Route = createFileRoute("/friends")({
 	},
 	loaderDeps: ({ search }) => ({ page: search.page, sort: search.sort }),
 	loader: async ({ context, deps }) => {
-		const query = { ...deps, limit: 9 };
+		const query = { ...deps, limit: PAGE_SIZE };
 		await Promise.allSettled([
 			context.queryClient.ensureQueryData({
 				queryKey: friendLinkPublicKeys.list(query),
