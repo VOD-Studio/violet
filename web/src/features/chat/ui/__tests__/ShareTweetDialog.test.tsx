@@ -13,6 +13,7 @@ import { chatKeys } from "../../api/keys";
 import { ShareTweetDialog } from "../ShareTweetDialog";
 
 vi.mock("@tanstack/react-router", () => ({
+	useHydrated: () => true,
 	useLocation: () => "/tweets?sort=hot#timeline",
 	Link: ({
 		to,

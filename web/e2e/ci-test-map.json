@@ -10,6 +10,7 @@
 		"e2e/hover-stability.spec.ts",
 		"e2e/navbar-overflow.spec.ts",
 		"e2e/sortable.spec.ts",
+		"e2e/ssr-hydration-mismatch.spec.ts",
 		"e2e/ssr-hydration.spec.ts",
 		"e2e/theme-contract.spec.ts",
 		"e2e/theme-migration.spec.ts",

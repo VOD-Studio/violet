@@ -11,6 +11,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { useHydrated } from "@tanstack/react-router";
 import type { CsrfTokenResponse, InvitePreview } from "../model/types";
 import { authKeys } from "./keys";
 
@@ -105,6 +106,9 @@ export const fetchMe = (): Promise<UserDTO> =>
  * 没有会话时不请求：游客的身份已由 SSR 探明，再问只会得到 401。
  * 缓存 key 为 auth.me，写操作成功后通过 invalidate 触发刷新。
  *
+ * 接管服务端页面期间一律当作还不知道是谁：服务端不查用户，而页头可能已经先取到，
+ * 晚一步接管的部分直接用它就会和服务端的内容对不上。
+ *
  * staleTime 设为 Infinity：用户资料只在显式 invalidate 时刷新，避免登出后
  * 窗口聚焦或组件重挂时再次请求 /auth/me 导致 401。
  *
@@ -112,10 +116,11 @@ export const fetchMe = (): Promise<UserDTO> =>
  */
 export const useMe = (options: { enabled?: boolean } = {}): UseQueryResult<UserDTO | null> => {
 	const sessionActive = useSessionStore((state) => state.sessionActive);
+	const hydrated = useHydrated();
 	return useQuery<UserDTO | null>({
-		queryKey: authKeys.me(),
+		queryKey: hydrated ? authKeys.me() : [...authKeys.me(), "hydrating"],
 		queryFn: fetchMe,
-		enabled: sessionActive && (options.enabled ?? true),
+		enabled: hydrated && sessionActive && (options.enabled ?? true),
 		staleTime: Infinity,
 	});
 };
