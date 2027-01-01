@@ -1,10 +1,10 @@
 import type { Project, ProjectReleaseSummary } from "@entities/project/model/types";
+import { formatRecentDate } from "@shared/lib/date";
 import { WaterNeck } from "@shared/ui/water-neck";
 import { Link } from "@tanstack/react-router";
 import { iconProps, Tooltip, TooltipContent, TooltipTrigger, WaterButton } from "@violet/ui";
 import { ArrowUpRight, BookOpen, GitBranch, type LucideIcon } from "lucide-react";
 import { projectLinks, releaseHref } from "../lib/project-links";
-import { releaseDate } from "../lib/release-date";
 import { ProjectStatusPill } from "./ProjectStatusPill";
 import styles from "./Projects.module.css";
 
@@ -46,7 +46,7 @@ export function ProjectRow({ project, first }: { project: Project; first: boolea
 
 function Release({ release }: { release: ProjectReleaseSummary }) {
 	const href = releaseHref(release);
-	const date = releaseDate(release.published_at);
+	const date = formatRecentDate(release.published_at);
 	return (
 		<>
 			{href ? (

@@ -9,7 +9,9 @@ import {
 } from "date-fns";
 import { zhCN } from "date-fns/locale";
 
-export { SITE_TIME_ZONE } from "./site-time-zone";
+import { SITE_TIME_ZONE } from "./site-time-zone";
+
+export { SITE_TIME_ZONE };
 
 type DateDisplayStyle =
 	| "iso-date"
@@ -163,6 +165,13 @@ export function formatDateTime(
 	timeZone?: string,
 ): string {
 	return formatPattern(inTimeZone(value, timeZone), DATE_TIME_FORMATS[style], fallback);
+}
+
+/** 站点时区的「12 月 31 日」式日期，不是今年的才写年份。 */
+export function formatRecentDate(value: DateInput, now: DateInput = Date.now()): string {
+	const year = (date: DateInput) => formatDate(date, "year", "", SITE_TIME_ZONE);
+	const style = year(value) === year(now) ? "long-month-day" : "long-date";
+	return formatDate(value, style, "", SITE_TIME_ZONE);
 }
 
 /**
