@@ -83,7 +83,6 @@ test.describe("项目列表", () => {
 		await page.goto("/projects?status=active");
 
 		const filters = page.getByRole("radiogroup", { name: "筛选项目状态" });
-		const all = filters.getByRole("radio", { name: /全部\s*4/ });
 		const active = filters.getByRole("radio", { name: "进行中" });
 		const archived = filters.getByRole("radio", { name: "已归档" });
 		const titles = page.getByRole("main").getByRole("heading", { level: 2 });
@@ -98,7 +97,8 @@ test.describe("项目列表", () => {
 		await expect(titles).toHaveText(["Zeta 工具", "空路线图项目"]);
 		await row(page, "Zeta 工具").getByRole("link", { name: "Zeta 工具" }).hover();
 
-		await all.click();
+		await expect(filters.getByRole("radio", { name: /全部\s*4/ })).not.toBeChecked();
+		await filters.getByText("全部").click();
 		await expect(page).toHaveURL(/\/projects$/);
 		await expect(titles).toHaveText(TITLES);
 		await page.goBack();
