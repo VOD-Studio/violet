@@ -10,10 +10,12 @@ import {
 
 const DIAGRAM_SOURCE = "flowchart LR\n  A[开始阅读] --> B[完整图表]";
 
-test("中文图表的字体元数据与字形只向本站请求", async ({ page, context }) => {
+test("图表用正文字体排版，字体只向本站请求", async ({ page, context }) => {
 	await loadClient(context);
-	const requests: string[] = [];
-	page.on("request", (request) => requests.push(request.url()));
+	const fonts: string[] = [];
+	page.on("request", (request) => {
+		if (request.resourceType() === "font") fonts.push(request.url());
+	});
 	await page.goto("/blog/contract-rich-diagram");
 	await page
 		.locator("[data-article-content] [data-content-preparation]")
@@ -21,20 +23,26 @@ test("中文图表的字体元数据与字形只向本站请求", async ({ page,
 		.scrollIntoViewIfNeeded();
 	const svg = page.locator('[data-type="diagram-block"] [role="img"] > svg');
 	await expect(svg).toContainText("开始阅读");
-	// 图表字体：中文分片规则、中文字形与 Excalifont 都从本站 /assets 取
-	expect(requests.some((url) => /\/assets\/result-[^/]+\.css$/.test(url))).toBe(true);
-	expect(
-		requests.some(
-			(url) => url.startsWith("http://127.0.0.1:4173/assets/") && url.endsWith(".woff2"),
-		),
-	).toBe(true);
-	expect(
-		requests.filter(
-			(url) =>
-				/cn-font|@excalidraw|Excalifont|xiaolai/i.test(url) &&
-				!url.startsWith("http://127.0.0.1:4173/"),
-		),
-	).toEqual([]);
+	await expect(svg.locator("text").first()).toHaveCSS("font-family", /^"Figtree Variable"/);
+	expect(fonts).toContainEqual(expect.stringMatching(/\/assets\/figtree-latin-wght-normal/));
+	expect(fonts.filter((url) => !url.startsWith("http://127.0.0.1:4173/"))).toEqual([]);
+});
+
+test("手机上横向流程图改成竖着排，字不缩小也不用横着拖", async ({ page, context }) => {
+	await loadClient(context);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/blog/contract-rich-diagram");
+	await page
+		.locator("[data-article-content] [data-content-preparation]")
+		.first()
+		.scrollIntoViewIfNeeded();
+	const svg = page.locator('[data-type="diagram-block"] [role="img"] > svg');
+	const [first, second] = [svg.getByText("开始阅读"), svg.getByText("完整图表")];
+	await expect(second).toBeVisible();
+	const [above, below] = [await first.boundingBox(), await second.boundingBox()];
+	expect(below?.y).toBeGreaterThan((above?.y ?? 0) + (above?.height ?? 0));
+	const scroller = page.getByRole("application", { name: "图表缩放区" });
+	expect(await scroller.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
 });
 
 for (const chunk of ["DiagramBlock", "mermaid.core"]) {

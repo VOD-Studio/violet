@@ -8,15 +8,21 @@ const { initialize, render, loadFonts } = vi.hoisted(() => ({
 	loadFonts: vi.fn(),
 }));
 
-vi.mock("mermaid", () => ({ default: { initialize, render } }));
-vi.mock("../sketch-fonts", () => ({
-	DIAGRAM_FONT_FAMILY: "sans-serif",
-	loadDiagramFonts: loadFonts,
+vi.mock("mermaid", () => ({
+	default: {
+		initialize,
+		render: (...args: unknown[]) => {
+			const rendered: Promise<{ svg: string }> = render(...args);
+			return rendered.then((result) => ({ diagramType: "flowchart-v2", ...result }));
+		},
+	},
 }));
+vi.mock("../diagram-fonts", () => ({ loadDiagramFonts: loadFonts }));
 // jsdom 无 SVG 几何 API；标记最终笔触阶段，确保不提前交付普通 SVG。
-vi.mock("@violetjs/inkline/dom", () => ({
-	inkSvg: (svg: SVGSVGElement) => svg.setAttribute("data-ink-complete", "true"),
+vi.mock("../ripple/ink-ripple", () => ({
+	inkRipple: (svg: SVGSVGElement) => svg.setAttribute("data-ink-complete", "true"),
 }));
+Object.assign(SVGElement.prototype, { getBBox: () => new DOMRect(0, 0, 100, 40) });
 
 function visibleHost() {
 	const element = document.createElement("div");
@@ -84,8 +90,8 @@ describe("Mermaid 与可见增强的调度隔离", () => {
 	it("并发明暗图表的异步 render 不串源码或全局主题", async () => {
 		const firstRender = Promise.withResolvers<void>();
 		let activeTheme = "";
-		initialize.mockImplementation((config: { theme: string }) => {
-			activeTheme = config.theme;
+		initialize.mockImplementation((config: { themeVariables: { darkMode: boolean } }) => {
+			activeTheme = config.themeVariables.darkMode ? "dark" : "light";
 		});
 		render.mockImplementation(async (_id: string, source: string) => {
 			if (source === "first") await firstRender.promise;
@@ -95,12 +101,12 @@ describe("Mermaid 与可见增强的调度隔离", () => {
 		const second = renderMermaid("second", "dark");
 		try {
 			await vi.runAllTimersAsync();
-			expect(activeTheme).toBe("base");
+			expect(activeTheme).toBe("light");
 		} finally {
 			firstRender.resolve();
 			await vi.runAllTimersAsync();
 		}
-		expect(svgText(await first)).toBe("first:base");
+		expect(svgText(await first)).toBe("first:light");
 		expect(svgText(await second)).toBe("second:dark");
 	});
 
@@ -170,9 +176,7 @@ describe("Mermaid 与可见增强的调度隔离", () => {
 	it("字体准备期间取消立即返回，准备好的另一图表不等待该字体", async () => {
 		const fonts = Promise.withResolvers<void>();
 		const controller = new AbortController();
-		loadFonts.mockImplementation((source: string) =>
-			source === "waiting" ? fonts.promise : Promise.resolve(),
-		);
+		loadFonts.mockReturnValueOnce(fonts.promise);
 		render.mockImplementation(async (_id: string, source: string) => ({
 			svg: `<svg><text>${source}</text></svg>`,
 		}));

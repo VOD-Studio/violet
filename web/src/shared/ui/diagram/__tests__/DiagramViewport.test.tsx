@@ -18,7 +18,7 @@ describe("DiagramViewport 键盘 a11y", () => {
 			</DiagramViewport>,
 		);
 		// 内容容器是外层 relative div 的第一个子 div
-		const viewport = container.querySelector(".relative > div");
+		const viewport = container.querySelector('[role="application"]');
 		expect(viewport?.getAttribute("tabindex")).toBe("0");
 	});
 
@@ -46,7 +46,7 @@ describe("DiagramViewport 键盘 a11y", () => {
 				<div data-testid="content" />
 			</DiagramViewport>,
 		);
-		const viewport = container.querySelector(".relative > div") as HTMLElement;
+		const viewport = container.querySelector('[role="application"]') as HTMLElement;
 
 		// 先解锁
 		fireEvent.click(screen.getByLabelText("解锁缩放"));
@@ -67,7 +67,7 @@ describe("DiagramViewport 键盘 a11y", () => {
 				<div data-testid="content" />
 			</DiagramViewport>,
 		);
-		const viewport = container.querySelector(".relative > div") as HTMLElement;
+		const viewport = container.querySelector('[role="application"]') as HTMLElement;
 		const transformDiv = viewport.querySelector("div[style]") as HTMLElement;
 		const transformBefore = transformDiv.style.transform;
 
@@ -83,7 +83,7 @@ describe("DiagramViewport 键盘 a11y", () => {
 				<div data-testid="content" />
 			</DiagramViewport>,
 		);
-		const viewport = container.querySelector(".relative > div") as HTMLElement;
+		const viewport = container.querySelector('[role="application"]') as HTMLElement;
 
 		fireEvent.click(screen.getByLabelText("解锁缩放"));
 

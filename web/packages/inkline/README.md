@@ -263,7 +263,7 @@ inkSvg(host.querySelector("svg") as SVGSVGElement, { style: { ...styles.draft, p
 
 <!-- /example -->
 
-`inkSvg` from `@violetjs/inkline/dom` redraws an SVG that is already on the page, such as Mermaid, Graphviz or D3 output: shapes get inkline strokes while layout, text, arrow markers and colors stay as they are. Dashed lines keep their dash pattern, tight label backgrounds stay unframed, and calling it again on the same SVG does nothing. It needs a browser DOM because it reads computed styles and sizes. See [`inkSvg`](https://github.com/VOD-Studio/violet/blob/release/2.0/web/packages/inkline/docs/api.md#inksvgsvg-options) for its options.
+`inkSvg` from `@violetjs/inkline/dom` redraws an SVG that is already on the page, such as Mermaid, Graphviz or D3 output: shapes get inkline strokes while layout, text, arrow markers and colors stay as they are. Dashed lines keep their dash pattern, tight label backgrounds stay unframed, and calling it again on the same SVG does nothing. It needs a browser DOM because it reads computed styles and sizes. With `rippleStyle`, filled shapes lose their outlines and each connector becomes one flowing stroke that ends in its own arrowhead; `createFlow` can then run a light along the connectors. See [`inkSvg`](https://github.com/VOD-Studio/violet/blob/release/2.0/web/packages/inkline/docs/api.md#inksvgsvg-options) for its options.
 
 ### Ink vector artwork
 

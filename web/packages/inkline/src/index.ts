@@ -18,12 +18,14 @@ export {
 	polygon,
 	polyline,
 	rect,
+	roundCorners,
 	transformPath,
 } from "./core/path.ts";
 export type { RandomSource } from "./core/rng.ts";
 export { channel, createRandom, hashString } from "./core/rng.ts";
 export type {
 	Area,
+	ArrowEnds,
 	Bounds,
 	Budget,
 	Contour,
@@ -56,6 +58,8 @@ export { createWashFill } from "./fill/wash.ts";
 export { minimumJerk } from "./hand/gesture.ts";
 export type { HandOptions } from "./hand/presets.ts";
 export { createHand, fillHands, hands } from "./hand/presets.ts";
+export type { RippleOptions } from "./hand/ripple.ts";
+export { createRippleHand } from "./hand/ripple.ts";
 export { lineWashStyle } from "./line-wash.ts";
 export type { GPenOptions, InkPenOptions, MarkerOptions } from "./pen/brushes.ts";
 export { createGPen, createInkPen, createMarker, gpen, inkpen, marker } from "./pen/brushes.ts";
@@ -68,3 +72,4 @@ export type { RibbonPenOptions } from "./pen/ribbon-pen.ts";
 export { createRibbonPen } from "./pen/ribbon-pen.ts";
 export { styles } from "./presets.ts";
 export type { Palette, RenderOptions } from "./render/palette.ts";
+export { ripplePen, rippleStyle } from "./ripple.ts";

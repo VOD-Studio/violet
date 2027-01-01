@@ -139,7 +139,6 @@
 	"devDependencies": {
 		"@babel/parser": "^7.29.9",
 		"@biomejs/biome": "2.5.2",
-		"@chinese-fonts/xiaolai": "3.0.0",
 		"@playwright/test": "^1.63.0",
 		"@tailwindcss/typography": "^0.5.16",
 		"@tailwindcss/vite": "^4.1.18",

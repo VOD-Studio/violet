@@ -4,14 +4,22 @@ import { EnhancementFailure } from "@shared/ui/deferred-content/DeferredContent"
 import { CodeBlock } from "@violet/ui";
 import { cn } from "cn";
 import { AnimatePresence } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { subscribeAppearanceRerender } from "@/shared/lib/appearance-rerender";
 import { DiagramFullscreen } from "./DiagramFullscreen";
 import { DiagramPlaceholder } from "./DiagramPlaceholder";
 import { DiagramViewport } from "./DiagramViewport";
 import { extractDiagramLabel } from "./label";
-import type { DiagramTheme, RenderMermaidResult } from "./render-mermaid";
-import { renderMermaid } from "./render-mermaid";
+import type { DiagramTheme } from "./lake-theme";
+import { type RenderMermaidResult, renderMermaid } from "./render-mermaid";
+import { useDiagramFlow } from "./useDiagramFlow";
 
 /**
  * 阅读端图块的原始内容。
@@ -29,6 +37,30 @@ export interface DiagramBlockProps {
 function readCurrentAppearance(): DiagramTheme {
 	if (typeof document === "undefined") return "light";
 	return document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
+const NARROW = "(max-width: 639px)";
+
+function subscribeNarrow(notify: () => void): () => void {
+	const query = window.matchMedia?.(NARROW);
+	query?.addEventListener("change", notify);
+	return () => query?.removeEventListener("change", notify);
+}
+
+/** 手机上横着的流程图改成竖着排，否则只能横着拖；只改画出来的图，复制的仍是作者的源码。 */
+function fitOrientation(source: string, narrow: boolean): string {
+	if (!narrow) return source;
+	return source.replace(/^(\s*(?:flowchart|graph)\s+)(?:LR|RL)\b/m, "$1TD");
+}
+
+/** 放得下就按原大小居中；放不下先缩到七成多，再窄就横着滚，字不会小到看不清。 */
+function fitWidth(svg: SVGSVGElement): void {
+	const width = Number(svg.getAttribute("width"));
+	if (!width) return;
+	const least = Math.min(width, Math.max(width * 0.74, 300));
+	svg.style.width = `min(${width}px, 100%)`;
+	svg.style.minWidth = `${Math.round(least)}px`;
+	svg.style.height = "auto";
 }
 
 interface DiagramErrorProps extends DiagramBlockProps {
@@ -51,7 +83,7 @@ function DiagramError({ format, source, cause, onRetry }: DiagramErrorProps) {
 }
 
 /**
- * 展示完整手绘图表，并在局部失败时提供源码与恢复入口。
+ * 展示完整图表，并在局部失败时提供源码与恢复入口。
  *
  * @remarks 调用方在近视口后加载本组件；主题重绘保留上一帧，离开视口不卸载结果。
  * 新渲染或卸载取消旧任务的等待，过期结果不会覆盖当前图表。
@@ -59,6 +91,12 @@ function DiagramError({ format, source, cause, onRetry }: DiagramErrorProps) {
 export function DiagramBlock({ format, source }: DiagramBlockProps) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const hostRef = useRef<HTMLDivElement>(null);
+	const narrow = useSyncExternalStore(
+		subscribeNarrow,
+		() => window.matchMedia?.(NARROW).matches ?? false,
+		() => false,
+	);
+	const drawn = fitOrientation(source, narrow);
 	const pendingRender = useRef<AbortController | null>(null);
 	/** 全屏打开前保存焦点元素，关闭后回归（PRD 焦点管理） */
 	const fullscreenTriggerRef = useRef<HTMLElement | null>(null);
@@ -88,7 +126,7 @@ export function DiagramBlock({ format, source }: DiagramBlockProps) {
 			const seq = ++renderSeqRef.current;
 			setResult(null);
 			try {
-				const r = await renderMermaid(source, t, {
+				const r = await renderMermaid(drawn, t, {
 					element: hostRef.current,
 					signal: controller.signal,
 				});
@@ -106,14 +144,17 @@ export function DiagramBlock({ format, source }: DiagramBlockProps) {
 				}
 			}
 		},
-		[source],
+		[drawn],
 	);
 	// 失败态会卸载画布；重试后等待画布重新挂载，再提交已完成且净化过的 SVG，不在此计算图表。
 	useLayoutEffect(() => {
 		if (result && "svg" in result && containerRef.current) {
 			containerRef.current.innerHTML = result.svg;
+			const svg = containerRef.current.querySelector("svg");
+			if (svg) fitWidth(svg);
 		}
 	}, [result]);
+	useDiagramFlow(containerRef, result && "svg" in result ? result.svg : undefined);
 
 	// 首渲染与 source 变化（用当前主题）
 	useEffect(() => {
@@ -171,7 +212,7 @@ export function DiagramBlock({ format, source }: DiagramBlockProps) {
 						<div
 							ref={containerRef}
 							className={cn(
-								"flex min-h-64 w-full min-w-max select-none justify-center",
+								"flex min-h-64 w-full select-none flex-col justify-center [&>svg]:mx-auto",
 								hasRendered && "motion-safe:animate-diagram-enter",
 							)}
 							role="img"

@@ -3,13 +3,13 @@
 English | [简体中文](./api.zh-CN.md)
 
 - [Drawing](#drawing): `draw`, `Scene`, `SceneItem`, `DrawOptions`, `Drawing`, `BudgetExceeded`
-- [Geometry](#geometry): `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `curve`, `arc`, `pathFromSvg`, `PathBuilder`
-- [Styles](#styles): `Style`, `styles`, `lineWashStyle`
-- [Hands](#hands): `hands`, `fillHands`, `createHand`
-- [Pens](#pens): `fineliner`, `inkpen`, `gpen`, `marker`, their factories, `createRibbonPen`
+- [Geometry](#geometry): `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `curve`, `arc`, `pathFromSvg`, `roundCorners`, `PathBuilder`
+- [Styles](#styles): `Style`, `styles`, `lineWashStyle`, `rippleStyle`
+- [Hands](#hands): `hands`, `fillHands`, `createHand`, `createRippleHand`
+- [Pens](#pens): `fineliner`, `inkpen`, `gpen`, `marker`, their factories, `createRibbonPen`, `ripplePen`
 - [Fills](#fills): `fills`, `createPatternFill`, `createWashFill`
 - [Rendering](#rendering): `renderSvg`, `mountSvg`, `seekSvg`, `updateSvgPalette`, `pathData`, `drawCanvas`
-- [Existing SVG](#existing-svg): `inkSvg`
+- [Existing SVG](#existing-svg): `inkSvg`, `createFlow`
 - [Animation](#animation): `createSchedule`, `itemProgress`, `createPlayer`
 - [Export](#export): `exportGif`, `exportWebm`, `canExportWebm`
 - [Extension API](#extension-api): `Hand`, `Pen`, `Fill`, `DrawContext`, `BatchBuilder` and helpers
@@ -51,6 +51,8 @@ Randomness is derived from `seed`, the item `id` and an internal channel, so the
 | `strokeRole` | `string` | `"ink"` | Palette role for the outline. `"none"` draws no outline. |
 | `lineWidth` | `number` | `options.width` | Nominal line width for this item. |
 | `pinEnds` | `boolean` | `false` | Keeps both ends of open paths exactly in place, for connectors and arrow anchors. |
+| `arrow` | `"start" \| "end" \| "both"` | none | Ends of an open path that carry an arrowhead. Only hands that draw arrows, such as the ripple hand, use it. |
+| `dashed` | `boolean` | `false` | Draws the line as separate short strokes. Only hands that draw dashes, such as the ripple hand, use it. |
 | `transform` | `[a, b, c, d, e, f]` | none | Affine matrix applied when rendering, in SVG `matrix()` order. |
 | `label` | `{ text, x, y, size? }` | none | Text centered at `(x, y)`, in the item's coordinates. `size` defaults to 14. Labels are not laid out or wrapped. |
 
@@ -95,6 +97,7 @@ Every function returns an immutable `Path`: absolute `M`, `L`, `C` and `Z` comma
 | `curve(points)` | Smooth open curve through the points (centripetal Catmull-Rom). |
 | `arc(cx, cy, rx, ry, start, end, closed = "none")` | Elliptical arc between angles in radians. `closed` is `"none"`, `"chord"` or `"pie"`. |
 | `pathFromSvg(d, fillRule = "nonzero")` | Parses SVG path data, including relative commands and arcs. |
+| `roundCorners(path, radius)` | Rounds the corners where straight segments meet. The radius shrinks when an edge is too short; `Infinity` gives the roundest shape that fits. |
 | `transformPath(path, [a, b, c, d, e, f])` | Applies an affine matrix. |
 | `mergePaths(paths, fillRule)` | Combines the subpaths of several paths into one path. |
 | `createPath(verbs, coords, fillRule = "nonzero")` | Builds a path from raw arrays. Verbs: `MOVE` 0, `LINE` 1, `CUBIC` 2, `CLOSE` 3. |
@@ -116,6 +119,7 @@ A style combines a hand, a pen and a fill.
 | `fillPen` | `Pen` | `pen` | Inks pattern lines. |
 | `fillWeight` | `number` | `0.5` | Width of pattern lines relative to the item's width. |
 | `lineRole` | `(fillRole) => string` | `"ink"` | Picks the outline role from the fill role when an item has no `strokeRole`. |
+| `outline` | `"all" \| "unfilled"` | `"all"` | `"unfilled"` leaves filled closed shapes without an outline, so only connectors and hollow shapes are drawn with the pen. |
 
 Styles are plain objects, so extend them with spread syntax: `{ ...styles.natural, pen: gpen, fill: fills.dots }`.
 
@@ -125,8 +129,9 @@ Styles are plain objects, so extend them with spread syntax: `{ ...styles.natura
 | `styles.natural` | Natural hand, fineliner, solid fill. |
 | `styles.draft` | Draft hand (every stroke drawn twice), fineliner, solid fill. |
 | `lineWashStyle` | Inking hand, G pen and wash fill, with pattern lines at 0.55× width. |
+| `rippleStyle` | Ripple hand, `ripplePen` and solid fill, with no outline on filled shapes. Suits flowcharts and other diagrams made of connectors. |
 
-`lineWashStyle` is a separate export rather than part of `styles`, so that bundles which do not use it do not include the G pen and the wash fill.
+`lineWashStyle` and `rippleStyle` are separate exports rather than part of `styles`, so that bundles which do not use them do not include their hands, pens and fills.
 
 ## Hands
 
@@ -159,6 +164,21 @@ Creates a hand. Options not given take the values of `hands.natural`.
 | `natural` | none |
 | `draft` | `roughness: 1.8, bowing: 1.6, breakChance: 0.6, overshoot: 1.5, passes: 2` |
 | `inking` | `roughness: 0.4, bowing: 0.5, breakChance: 0.8, overshoot: 2.2, overshootLimit: 6, overlap: [-0.04, 0.03], segment: [45, 160], gap: [-1, 3.5], taper: 9, taperShare: 0.22, tip: 0, pressureNoise: 0.16` |
+
+### `createRippleHand(options?, id = "ripple"): Hand`
+
+Creates the hand behind `rippleStyle`. Each line is one stroke whose width swells and thins slowly, corners bend instead of breaking, and an arrowhead is the same stroke pressed down and lifted at its end. Dashes become short strokes pointed at both ends. Ends always stay in place, whatever `pinEnds` says. Pressure goes above 1 at arrowheads, so pair it with `ripplePen` or another pen that responds to pressure.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `sway` | `0.9` | How far a line drifts sideways, in scene units. Smaller on short lines. |
+| `swell` | `0.3` | How much the width varies along a line, from 0 up to but not including 1. |
+| `bend` | `9` | Distance over which corners are bent, in scene units. |
+| `taper` | `9` | Length over which the ends without an arrowhead thin out, in line widths. |
+| `tip` | `0.35` | Width at those ends, relative to the line width. |
+| `head` | `4.4` | Widest part of an arrowhead, in line widths. Limited on thick lines. |
+
+`createRippleHand({ sway: 0, swell: 0 })` keeps lines straight and even, for charts that are read by length or position.
 
 ## Pens
 
@@ -281,15 +301,41 @@ inkSvg(host.querySelector("svg") as SVGSVGElement, { style: { ...styles.draft, p
 | --- | --- | --- |
 | `style` | `styles.natural` | Style used to draw the shapes. |
 | `seed` | `1` | The same SVG and seed always give the same strokes, so re-rendering or switching themes does not make them jump. |
-| `minWidth` | `1.6` | Thinner strokes in the SVG are drawn at this nominal width. |
+| `minWidth` | `1.6` | Thinner strokes in the SVG are drawn at this nominal width. Also accepts `(shape) => number`. |
 | `thickPen` | `style.pen` | Pen for lines 4 units wide or more, such as git branches or mind-map edges. Pens that taper strongly turn short thick lines into spindles; a pen with low pressure, such as `createGPen({ pressure: 0.25 })`, keeps them solid. |
+| `corner` | none | Rounds corners: a radius, or `(shape) => number \| undefined` to decide per shape. Radii of rectangles only grow, never shrink. |
+| `lineGap` | none | Distance to keep between connector ends and the shapes they touch, in SVG units. Ends are fitted again to the edges, including rounded ones. |
+| `precision` | `0.25` | Outline tolerance, in SVG units. Use a smaller value if the diagram will be zoomed. |
+| `flow` | `false` | Leaves the marks that [`createFlow`](#createflowsvg-options-flow) needs. |
 
 - Colors, opacity, fill rules, transforms, filters and clip paths come from the SVG's computed styles, so dark themes work unchanged.
-- Dashed strokes are drawn with the fineliner so that `stroke-dasharray` still applies; variable-width pens are filled outlines and cannot be dashed.
+- Dashed strokes are drawn with the fineliner so that `stroke-dasharray` still applies; variable-width pens are filled outlines and cannot be dashed. With a hand that draws dashes itself, such as the ripple hand, it draws them instead.
 - Shapes with only a fill get an outline in their fill color. Rectangles that tightly back a text label keep their fill and get no outline.
-- Arrow markers and `textPath` references move to an invisible copy of the original path, so arrowheads and curved labels stay exact.
+- Arrow markers and `textPath` references move to an invisible copy of the original path, so arrowheads and curved labels stay exact. With the ripple hand, plain arrowheads become part of the line; hollow, diamond and crow's-foot markers are kept.
 - Mermaid's classic-look node shapes that its built-in Rough.js draws as a fill plus a doubled outline are merged into one closed shape.
 - Converted shapes are marked with `data-inkline`; calling `inkSvg` again on the same SVG skips them instead of drawing a second layer.
+
+### `createFlow(svg, options?): Flow`
+
+From `@violetjs/inkline/dom`. Runs a light along the connectors of an SVG drawn by `inkSvg` with `flow: true`. It only adds and moves the light; the drawing itself does not change.
+
+```ts
+import { createPlayer, rippleStyle } from "@violetjs/inkline";
+import { createFlow, inkSvg } from "@violetjs/inkline/dom";
+
+inkSvg(svg, { style: rippleStyle, lineGap: 4, flow: true });
+const flow = createFlow(svg, { color: "#0b6e8e" });
+createPlayer({ duration: flow.duration, onFrame: flow.seek }).play();
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `speed` | `320` | Speed of the light, in SVG units per second. |
+| `length` | `84` | Length of the light, in SVG units. |
+| `color` | `"currentColor"` | Color of the light. |
+| `order` | `"graph"` | `"graph"`: starts at shapes without incoming connectors and follows the connections. `"document"`: one connector after another in document order, for sequence diagrams. |
+
+A `Flow` has `duration` in seconds, 0 when there are no connectors with arrowheads, and `seek(time)`. Before 0, and from `duration` on, `seek` removes the light. `createFlow` does not check `prefers-reduced-motion`; do that before playing.
 
 ## Animation
 
@@ -374,6 +420,7 @@ Hands, pens and fills are plain objects. Put your own in a style; there is nothi
 ```ts
 interface Hand {
   id: string;
+  draws?: { arrow?: boolean; dash?: boolean }; // ends and dashes the hand draws itself
   strokes(skeleton: Skeleton, ctx: DrawContext): readonly Stroke[];
 }
 
@@ -395,7 +442,7 @@ interface Fill {
 
 - A `Skeleton` is a flattened path: `contours` (each with `points`, cumulative `arc` length, `corners`, `closed` and `length`) and `fillRule`.
 - A `Stroke` has `points` as `[x, y, pressure, time] × n`, `curve` (points are Catmull-Rom control points when true), `closed` and `pass` (0 for the first pass, more for draft retraces).
-- `DrawContext` provides `width`, `precision`, `pixelScale`, `pinEnds`, `fillRole`, `flatten(path)`, and the random source `random(channel, index)` (0 to 1) and `noise(channel, x)` (about −1 to 1).
+- `DrawContext` provides `width`, `precision`, `pixelScale`, `pinEnds`, `fillRole`, `arrow`, `dashed`, `flatten(path)`, and the random source `random(channel, index)` (0 to 1) and `noise(channel, x)` (about −1 to 1).
 - Create channel ids once with `channel("my-pen:width")`. Take all randomness from `ctx.random` and `ctx.noise` to keep output deterministic.
 - `new BatchBuilder({ mode, role, width?, opacity?, fillRule? })` collects geometry into an `InkBatch` with `stroke(stroke)`, `ribbon(ribbon, t0, t1)` and `path(path, t0, t1)`; check `empty`, then call `build()`. Return new batches from `Pen.ink`; the generator takes ownership and normalizes their timing.
 - Pens that keep a factory signature of `(options?: { pressure?: number }) => Pen` (`PenFactory`) can be adjusted like the built-in pens.

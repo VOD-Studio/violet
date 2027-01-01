@@ -162,6 +162,41 @@
 	--lake-sheet: #0f2a35;
 }
 
+/* 文章里的图表，由 shared/ui/diagram/lake-theme.ts 读出来画进 SVG */
+.site-lake {
+	--diagram-line: #4f9fb8;
+	--diagram-ask: #c3e2ed;
+	--diagram-group: #d9e9f0;
+	--diagram-glint: var(--lake-deep);
+	--diagram-kind-1: #67b4cb;
+	--diagram-on-kind-1: #06242e;
+	--diagram-kind-2: #3f8a62;
+	--diagram-on-kind-2: #fff;
+	--diagram-kind-3: #e9b44c;
+	--diagram-on-kind-3: #2b1d00;
+	--diagram-kind-4: #de7357;
+	--diagram-on-kind-4: #2b0903;
+	--diagram-kind-5: #8fa9b4;
+	--diagram-on-kind-5: #0c2530;
+}
+
+.dark .site-lake {
+	--diagram-line: #5fafc8;
+	--diagram-ask: #24657b;
+	--diagram-group: #22495a;
+	--diagram-glint: #d5f3fc;
+	--diagram-kind-1: #2b7f99;
+	--diagram-on-kind-1: #fff;
+	--diagram-kind-2: #7cc596;
+	--diagram-on-kind-2: #06260f;
+	--diagram-kind-3: #ebc46b;
+	--diagram-on-kind-3: #2b1d00;
+	--diagram-kind-4: #f08a6e;
+	--diagram-on-kind-4: #2b0903;
+	--diagram-kind-5: #6f8d99;
+	--diagram-on-kind-5: #04161d;
+}
+
 /* 正文的重点、提示和代码 */
 .site-lake {
 	--prose-soft: #e9f3f7;

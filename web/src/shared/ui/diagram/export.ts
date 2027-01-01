@@ -1,9 +1,9 @@
 /**
  * 图块导出纯函数（PRD-0012 §导出 SVG / PNG）
  *
- * SVG 与 PNG 导出均内嵌实际标签所需的手写字体，不依赖站点样式或远端字体。
+ * SVG 与 PNG 导出均内嵌正文字体和底色，不依赖站点样式或远端字体。
  */
-import { embedDiagramFonts } from "./sketch-fonts";
+import { makeStandalone } from "./diagram-fonts";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>';
@@ -52,7 +52,7 @@ export function parseViewBoxSize(svg: string): { width: number; height: number }
  */
 export async function svgToPngBlob(svg: string): Promise<Blob> {
 	const { width, height } = parseViewBoxSize(svg);
-	const svgString = await embedDiagramFonts(serializeSvg(svg));
+	const svgString = await makeStandalone(serializeSvg(svg));
 	const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
 	const url = URL.createObjectURL(svgBlob);
 
@@ -102,7 +102,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
 
 /** 导出 SVG 文件 */
 export async function exportSvg(svg: string, filename = "diagram.svg"): Promise<void> {
-	const serialized = await embedDiagramFonts(serializeSvg(svg));
+	const serialized = await makeStandalone(serializeSvg(svg));
 	const blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
 	downloadBlob(blob, filename);
 }

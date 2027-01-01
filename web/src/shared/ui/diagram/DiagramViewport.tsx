@@ -99,7 +99,7 @@ export function DiagramViewport({
 	}, [exportMenuOpen]);
 
 	return (
-		<div ref={containerRef} className={`relative w-full ${className ?? ""}`}>
+		<div ref={containerRef} className={`flex w-full flex-col-reverse gap-2 ${className ?? ""}`}>
 			{/* 锁定态横向滚动（PRD-0005 决策），解锁态裁剪给 transform；
 			    overscroll-contain 阻断滚轮滚动链传播到页面（配合 hook 原生 passive:false 监听）。
 			键盘缩放平移契约见 onKeyDown（T4 a11y）。 */}
@@ -133,9 +133,9 @@ export function DiagramViewport({
 					{children}
 				</div>
 			</div>
-			{/* 工具条：锁定态仅锁 + 复制；解锁态追加缩放控制（renderToolbar=false 时整条隐藏） */}
+			{/* 工具条单独占一行，不压在图上：锁定态仅锁 + 复制；解锁态追加缩放控制（renderToolbar=false 时整条隐藏） */}
 			{renderToolbar ? (
-				<div className="absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-md border border-edge-hairline bg-background/80 p-0.5 shadow-sm backdrop-blur">
+				<div className="-mt-2 -mr-2 flex items-center self-end text-muted-foreground">
 					{!state.locked ? (
 						<>
 							<Button

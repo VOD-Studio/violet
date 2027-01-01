@@ -7,10 +7,6 @@
  */
 
 export { DiagramBlock, type DiagramBlockProps } from "./DiagramBlock";
-export { type DiagramTheme, type RenderMermaidResult, renderMermaid } from "./render-mermaid";
+export type { DiagramTheme } from "./lake-theme";
+export { type RenderMermaidResult, renderMermaid } from "./render-mermaid";
 export { type DiagramRenderer, diagramRenderers } from "./renderers";
-export {
-	cssColorToHex,
-	getThemeVariables,
-	type MermaidThemeVariables,
-} from "./theme-variables";

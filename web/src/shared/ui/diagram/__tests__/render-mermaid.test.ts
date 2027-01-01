@@ -21,7 +21,7 @@ vi.mock("mermaid", () => ({
 	},
 }));
 // jsdom 不提供 SVG 布局测量；此处只验证真实净化与错误边界。
-vi.mock("@violetjs/inkline/dom", () => ({ inkSvg: vi.fn() }));
+Object.assign(SVGElement.prototype, { getBBox: () => new DOMRect(0, 0, 100, 40) });
 
 import { renderMermaid } from "../render-mermaid";
 
