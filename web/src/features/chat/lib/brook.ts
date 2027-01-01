@@ -5,7 +5,9 @@ import {
 	springStop,
 	springTo,
 } from "@shared/lib/spring";
+import { clamp, round, type Streak, taper } from "@shared/lib/water-line";
 import type { BrookKind } from "./bot-process";
+import { pictureHue } from "./picture-hue";
 
 /** 怎样结束：做完一道光扫到底，没做成水面断开，停下水当场定住，过期退回头像脚下，没了来源整条落下去。 */
 export type BrookEnd = "done" | "fail" | "stop" | "late" | "dry";
@@ -32,8 +34,6 @@ export interface BrookOptions {
 	kind: BrookKind;
 }
 
-/** 一条细光：沿途的点和每一点的半宽。 */
-type Streak = [x: number, y: number, width: number][];
 type Weights = Record<BrookKind, number> & { paint: () => void };
 type Glow = readonly [x: number, y: number, rx: number, ry: number, opacity: number];
 
@@ -61,7 +61,6 @@ const STILL: Record<BrookKind, number> = {
 };
 const KINDS = Object.keys(STILL) as BrookKind[];
 
-const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value));
 const smooth = (value: number) => {
 	const t = clamp(value);
 	return t * t * (3 - 2 * t);
@@ -70,26 +69,6 @@ const mix = (from: number, to: number, part: number) => from + (to - from) * par
 /** 先起后落的一段。 */
 const hump = (part: number, rise = 0.25, fall = 0.4) =>
 	smooth(part / rise) * smooth((1 - part) / fall);
-const round = (value: number) => Math.round(value * 100) / 100;
-
-/** 沿着一串点按宽度往两边撑开，两头收尖。 */
-function taper(points: Streak, scale: number): string {
-	if (points.length < 2) return "";
-	let there = "";
-	let back = "";
-	points.forEach(([x, y, width], index) => {
-		const before = points[Math.max(0, index - 1)];
-		const after = points[Math.min(points.length - 1, index + 1)];
-		const dx = after[0] - before[0];
-		const dy = after[1] - before[1];
-		const length = Math.hypot(dx, dy) || 1;
-		const nx = (-dy / length) * width * scale;
-		const ny = (dx / length) * width * scale;
-		there += `${index ? "L" : "M"}${round(x + nx)} ${round(y + ny)}`;
-		back = `L${round(x - nx)} ${round(y - ny)}${back}`;
-	});
-	return `${there}${back}Z`;
-}
 
 function streak(x: number, y: number, length: number, width: number): Streak {
 	const count = Math.max(4, Math.ceil(length / 2.6));
@@ -108,39 +87,6 @@ function bezier(a: Point, b: Point, c: Point, d: Point, part: number): [number, 
 		3 * rest * part * part * c[i] +
 		part ** 3 * d[i];
 	return [at(0), at(1)];
-}
-
-/** 头像里最显眼的暖色的色相；没有图、图在别的站点、颜色偏冷偏灰时为 null。 */
-function warmHue(image: Element | null): number | null {
-	if (!(image instanceof HTMLImageElement) || !image.complete || !image.naturalWidth) return null;
-	try {
-		const canvas = document.createElement("canvas");
-		canvas.width = 12;
-		canvas.height = 12;
-		const context = canvas.getContext("2d");
-		if (!context) return null;
-		context.drawImage(image, 0, 0, 12, 12);
-		const { data } = context.getImageData(0, 0, 12, 12);
-		let [red, green, blue, total] = [0, 0, 0, 0];
-		for (let i = 0; i < data.length; i += 4) {
-			const high = Math.max(data[i], data[i + 1], data[i + 2]);
-			const low = Math.min(data[i], data[i + 1], data[i + 2]);
-			const weight = ((high - low) * data[i + 3]) / 255;
-			red += data[i] * weight;
-			green += data[i + 1] * weight;
-			blue += data[i + 2] * weight;
-			total += weight;
-		}
-		if (total < 144 * 20 || red <= blue) return null;
-		const high = Math.max(red, green, blue);
-		const range = high - Math.min(red, green, blue);
-		if (range / total < 12) return null;
-		const sector = high === red ? (green - blue) / range : 2 + (blue - red) / range;
-		return Math.round((sector * 60 + 360) % 360);
-	} catch {
-		// 图在别的站点上，读不到颜色
-		return null;
-	}
 }
 
 let sequence = 0;
@@ -262,7 +208,7 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		SLICE,
 	);
 	host.append(mirror.element, svg);
-	const hue = warmHue(avatar.querySelector("[data-chat-avatar-image]"));
+	const hue = pictureHue(avatar.querySelector("[data-chat-avatar-image]"));
 	if (hue !== null) host.style.setProperty("--brook-hue", String(hue));
 	host.toggleAttribute("data-tinted", hue !== null);
 
@@ -353,7 +299,8 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 			thumb.mirror.element.style.cssText = `left:${round(thumb.x)}px;width:${round(box.width)}px`;
 			if (!thumb.mirror.element.isConnected) host.append(thumb.mirror.element);
 		}
-		const word = weights.read > 0.03 || weights.wait > 0.03 || kind === "read" || kind === "wait";
+		const word =
+			weights.read > 0.03 || weights.wait > 0.03 || kind === "read" || kind === "wait";
 		const shown = word ? (words[1] ?? words[0]) : undefined;
 		const text = shown?.element.textContent ?? "";
 		const width = clamp(shown?.width ?? 0, 20, 300);
@@ -639,7 +586,10 @@ export function createBrook({ host, avatar, line, bubble, kind: initial }: Brook
 		}
 		const top = surface.map(([x, y]) => `${round(x)} ${round(y)}`);
 		const bottom = surface
-			.map(([x, , width]) => `${round(x)} ${round(SURFACE + state.sunk * SINK + 15 * clamp(width * 1.1))}`)
+			.map(
+				([x, , width]) =>
+					`${round(x)} ${round(SURFACE + state.sunk * SINK + 15 * clamp(width * 1.1))}`,
+			)
 			.reverse();
 		body.setAttribute("d", `M${[...top, ...bottom].join("L")}Z`);
 		body.setAttribute("opacity", String(round(clamp(state.alpha) * 0.9)));
