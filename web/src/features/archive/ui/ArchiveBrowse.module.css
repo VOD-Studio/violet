@@ -51,10 +51,17 @@
 }
 
 /* 和真的一行一样高，换上来时下面的不动 */
+/* 没加载的月份按篇数留好高度，月份水珠才指得准 */
+.reserved {
+	--row: 60px;
+
+	height: calc(var(--count) * var(--row));
+}
+
 .waiting {
 	display: flex;
 	align-items: center;
-	height: 60px;
+	height: var(--row);
 }
 
 .failed {
@@ -95,7 +102,7 @@
 		line-height: 1.5;
 	}
 
-	.waiting {
-		height: 49px;
+	.reserved {
+		--row: 49px;
 	}
 }

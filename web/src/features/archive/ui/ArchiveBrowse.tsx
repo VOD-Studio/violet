@@ -4,7 +4,7 @@ import { LakeNotice, LakeRetry, Shimmer } from "@shared/ui/lake-page";
 import { Shore, ShoreRow } from "@shared/ui/shore";
 import { Link } from "@tanstack/react-router";
 import { Skeleton, WaterButton } from "@violet/ui";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useArchiveYear, useArchiveYears } from "../api/queries";
 import type { ArchiveItem, ArchiveMonthCount } from "../model/types";
 import styles from "./ArchiveBrowse.module.css";
@@ -13,6 +13,8 @@ import { MonthBuoys, monthId } from "./MonthBuoys";
 /** 离视口还有这么远就开始取那一年。 */
 const AHEAD = "200px";
 /** 一行右边最多写几个标签。 */
+/** 没加载的月份最多画几行占位，其余只留出高度。 */
+const MAX_WAITING = 4;
 const MAX_TAGS = 2;
 
 /** 月份和篇数都按 UTC 分，和后端给的各月篇数一致。 */
@@ -87,12 +89,19 @@ function ArchiveYearSection({ year, months, filter, initiallyActive }: ArchiveYe
 									))}
 							</ul>
 						) : (
-							<div aria-hidden="true">
-								{Array.from({ length: month.count }, (_, index) => (
-									<div key={index} className={styles.waiting}>
-										<Skeleton className="h-5 w-3/5" />
-									</div>
-								))}
+							<div
+								aria-hidden="true"
+								className={styles.reserved}
+								style={{ "--count": month.count } as CSSProperties}
+							>
+								{Array.from(
+									{ length: Math.min(month.count, MAX_WAITING) },
+									(_, index) => (
+										<div key={index} className={styles.waiting}>
+											<Skeleton className="h-5 w-3/5" />
+										</div>
+									),
+								)}
 							</div>
 						)}
 					</div>
