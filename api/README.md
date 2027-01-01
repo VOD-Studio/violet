@@ -223,8 +223,8 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 | --- | --- |
 | `/posts` | `page/limit/tag/source/sort`；未软删除的已发布文章，默认精选（置顶）优先，再按持久化 `sort_order ASC,published_at DESC,id DESC`；`sort=latest` 只按 `published_at DESC,id DESC`，其他非空值返回 400。列表项透出可选 `canonical_url`，缺省/空串为原创 |
 | `/posts/filters/tags` | 仅按 `source` 聚合，忽略当前 `tag`；`data` 为 `{slug,name,count}[]`，按 `count DESC,slug ASC` 排序，零计数不返回 |
-| `/posts/archive` | `tag/source`；返回 `{years: number[]}`，仅含匹配公开文章的年份，倒序 |
-| `/posts/archive/{year}` | `tag/source`；返回原 `{year,count,items}`，仅含匹配公开文章，按 `published_at DESC,id DESC` |
+| `/posts/archive` | `tag/source`；返回 `{years: number[], months: {year,month,count}[]}`，仅含匹配公开文章的年份和各月篇数，倒序；年月一律按 UTC 算 |
+| `/posts/archive/{year}` | `tag/source`；返回原 `{year,count,items}`，仅含匹配公开文章，年份按 UTC 算，按 `published_at DESC,id DESC` |
 | `/series` | `page/limit/tag/source/sort`；`sort=latest` 最近有新章节的在前，没有公开章节的在最后，其他非空值返回 400；有筛选时须含至少一篇同时匹配的已发布、未软删除章节，系列自身也必须已发布；`chapter_count` 仍是整书公开章节数，无筛选保留空书 |
 
 `source` 可为 `all/original/repost`，省略或空串等同 `all`；其他非空值返回 400。原创对应 `canonical_url IS NULL` 或空串，转载对应非空值。标签聚合以去重后的文章计数，不泄露草稿、归档或软删除文章的标签；筛选和计数均在数据库完整集合上执行，再分页。资源 API `/series` 与 `/posts/{slug}` 不随页面路径迁移。
