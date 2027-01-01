@@ -1,0 +1,80 @@
+.page {
+	container-type: inline-size;
+}
+
+/* 正文底下是安静的白纸，不放会动的水。纸上的组件把它当作页面底色 */
+.paper {
+	--background: var(--lake-sheet);
+
+	position: relative;
+	margin: 0 24px;
+	padding: 72px 0 40px;
+	border-radius: 44px;
+	background: var(--lake-sheet);
+}
+
+/* 右边留给批注的头像；没有目录时正文仍在正中 */
+.columns {
+	display: grid;
+	grid-template-columns: minmax(0, 720px);
+	justify-content: center;
+	padding: 0 32px;
+}
+
+.reading {
+	min-width: 0;
+}
+
+.toc {
+	display: none;
+}
+
+.toc > nav {
+	position: sticky;
+	top: 104px;
+}
+
+.comments {
+	padding-top: 76px;
+}
+
+@media (min-width: 1081px) {
+	.columns[data-toc] {
+		grid-template-columns: 180px minmax(0, 720px) 64px;
+		gap: 36px;
+	}
+
+	.toc {
+		display: block;
+	}
+}
+
+@media (min-width: 1261px) {
+	.columns[data-toc] {
+		grid-template-columns: 200px minmax(0, 720px) 200px;
+		gap: 56px;
+	}
+}
+
+@media (max-width: 899px) {
+	.paper {
+		margin: 0;
+		padding: 38px 0 28px;
+		border-radius: 32px;
+	}
+
+	.columns {
+		padding: 0 20px;
+	}
+
+	.comments {
+		padding-top: 56px;
+	}
+}
+
+/* 批注头像立在右边页边的那一段宽度，正文让出来 */
+@media (min-width: 768px) and (max-width: 899px) {
+	.columns {
+		padding-right: 72px;
+	}
+}

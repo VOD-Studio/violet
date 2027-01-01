@@ -1,0 +1,118 @@
+.next {
+	--columns: min(1040px, 100cqw - 56px);
+	--margin: calc((100cqw - var(--columns)) / 2);
+
+	position: relative;
+	height: 590px;
+	overflow: clip;
+}
+
+.row {
+	height: 440px;
+}
+
+/* 整张都能点：标题压在封面上方，链接从标题一直铺到水线 */
+.read {
+	position: absolute;
+	bottom: 0;
+	left: var(--x);
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+	width: var(--w);
+	padding-bottom: calc(var(--h) + 16px);
+	border-radius: 20px 20px 3px 3px;
+	pointer-events: auto;
+}
+
+.read:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 4px;
+}
+
+.read[data-slot="0"],
+.cover[data-slot="0"] {
+	--x: var(--margin);
+	--w: calc(var(--columns) * 0.34);
+	--h: calc(var(--w) * 0.62);
+}
+
+.read[data-slot="1"],
+.cover[data-slot="1"] {
+	--x: calc(var(--margin) + var(--columns) * 0.5);
+	--w: calc(var(--columns) * 0.5);
+	--h: calc(var(--w) * 0.56);
+}
+
+.cover {
+	pointer-events: none;
+}
+
+@media (hover: hover) {
+	.row:has(.read[data-slot="0"]:hover) .cover[data-slot="0"] img,
+	.row:has(.read[data-slot="1"]:hover) .cover[data-slot="1"] img {
+		scale: 1.035;
+	}
+}
+
+.caption small {
+	display: block;
+	color: var(--primary);
+	font-weight: 600;
+	font-size: 15px;
+}
+
+.caption b {
+	display: -webkit-box;
+	overflow: hidden;
+	font-weight: 600;
+	font-size: 22px;
+	line-height: 1.45;
+	text-wrap: pretty;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+/* 手机上只立后一篇的封面，前一篇留标题 */
+@media (max-width: 899px) {
+	.next {
+		height: auto;
+		min-height: 400px;
+		padding: 44px 0 150px;
+	}
+
+	.row {
+		display: flex;
+		flex-direction: column;
+		gap: 26px;
+		height: auto;
+	}
+
+	.read[data-slot] {
+		--w: min(100cqw - 40px, 420px);
+		--h: calc(var(--w) * 0.5);
+
+		position: relative;
+		left: 20px;
+		width: calc(100cqw - 40px);
+	}
+
+	.read[data-slot="0"]:not(:only-of-type) {
+		padding-bottom: 0;
+	}
+
+	.cover[data-slot] {
+		--x: 20px;
+		--w: min(100cqw - 40px, 420px);
+		--h: calc(var(--w) * 0.5);
+	}
+
+	.cover[data-slot="0"]:has(~ .cover) {
+		display: none;
+	}
+
+	.caption b {
+		font-size: 18px;
+	}
+}

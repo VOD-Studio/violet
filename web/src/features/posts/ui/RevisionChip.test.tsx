@@ -15,6 +15,7 @@ function mockPost(overrides: Partial<PostDetail> = {}): PostDetail {
 		status: "published",
 		author_id: "u-1",
 		view_count: 42,
+		reading_minutes: 6,
 		is_featured: false,
 		show_signature: false,
 		allow_comments: true,
