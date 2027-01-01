@@ -332,15 +332,18 @@ it("早先回复的思考照样能看，没做成的写出原因", () => {
 	expect(screen.getByText("（连接超时）")).toBeTruthy();
 });
 
-it("刚到达的回复逐步写出，写的时候带光标", async () => {
+it("刚到达的回复逐步写出，写的时候带光标", () => {
+	vi.useFakeTimers();
+	const answer = "虎尾兰喜欢散射光，冬天少浇水。";
 	markMessageArrived("reply-1");
-	const { container } = render(
-		view(botMessage({ tool_calls: [search] }, "虎尾兰喜欢散射光，冬天少浇水。")),
-	);
-	expect(screen.queryByText("虎尾兰喜欢散射光，冬天少浇水。")).toBeNull();
-	await vi.waitFor(() => expect(container.querySelector(".chat-caret")).toBeTruthy());
-	await screen.findByText("虎尾兰喜欢散射光，冬天少浇水。", {}, { timeout: 3000 });
-	await vi.waitFor(() => expect(container.querySelector(".chat-caret")).toBeNull());
+	const { container } = render(view(botMessage({ tool_calls: [search] }, answer)));
+	expect(screen.queryByText(answer)).toBeNull();
+	act(() => vi.advanceTimersByTime(160));
+	expect(container.querySelector(".chat-caret")).toBeTruthy();
+	act(() => vi.advanceTimersByTime(3000));
+	expect(screen.getByText(answer)).toBeTruthy();
+	expect(container.querySelector(".chat-caret")).toBeNull();
+	vi.useRealTimers();
 });
 
 it("流式回复代码块时，代码块上方的文字不会被渐变扫光", () => {
