@@ -194,9 +194,9 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	};
 	for (const [id, status, content, steps, summary] of [
 		["", "thinking", "", [{ ...thinking, status: "running" }], "正在想"],
-		["", "thinking", "", [thinking, searching], "联网检索"],
+		["", "thinking", "", [thinking, searching], "虎尾兰 养护"],
 		["", "streaming", "第一段", [thinking, searched], "正在写"],
-		["1", "completed", "完整回复", [thinking, searched], "想了 8 秒，看了 2 处"],
+		["1", "completed", "完整回复", [thinking, searched], "看了 2 处"],
 	] as [string, string, string, MockStep[], string][]) {
 		savedStatus = status;
 		savedContent = content;
@@ -213,32 +213,34 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 			},
 		});
 		if (status === "completed") {
-			await expect(line).toHaveText(summary);
+			await expect(line).toContainText(summary);
 			await expect(line).toHaveAttribute("aria-expanded", "false");
 			await expect(bubble).toContainText(content);
-			await expect(bubble.locator("[data-running]")).toHaveCount(0);
+			await expect(bubble.locator(".chat-brook svg")).toHaveCount(0);
 		} else {
 			await expect(bubble).toContainText(content);
 			await expect(bubble.getByText(summary)).toBeVisible();
-			await expect(bubble.locator("[data-running]")).toHaveCount(1);
-			expect(await jumps(), "图标在动时气泡不跟着变高").toBe(1);
+			await expect(bubble.locator(".chat-brook svg")).toHaveCount(1);
+			expect(await jumps(), "水在动时消息不跟着变高").toBe(1);
 		}
 		await expect(bubble.getByRole("status")).toHaveText(
-			status === "completed" ? "" : "正在回复",
+			status === "completed" ? [] : ["正在回复"],
 		);
 	}
 	const bodyBounds = () => bubble.getByText("完整回复").boundingBox();
 	const collapsed = await bodyBounds();
 	await line.click();
-	await bubble.getByRole("button", { name: /想了想/ }).click();
 	await expect(bubble.getByText("先看看有没有新资料")).toBeVisible();
+	await page.waitForTimeout(700);
+	const expanded = await bodyBounds();
+	expect(expanded?.x, "展开过程不改变正文的左边缘").toBe(collapsed?.x);
+	await expect(line, "下面放不下时整列往上让，点的那一行仍看得到").toBeInViewport();
+	await expect(bubble.getByText("虎尾兰 养护")).toBeInViewport();
 	await bubble.getByRole("button", { name: /联网检索/ }).click();
-	await expect(bubble.getByRole("link", { name: /虎尾兰怎么养/ }).first()).toHaveAttribute(
+	await expect(page.getByRole("link", { name: /虎尾兰怎么养/ }).first()).toHaveAttribute(
 		"href",
 		"https://www.example.com/care",
 	);
-	const expanded = await bodyBounds();
-	expect(expanded?.x, "展开过程不改变正文的左边缘").toBe(collapsed?.x);
 	expect(messageReads).toBe(initialReads);
 	savedContent = "断线后的最终正文";
 	await emitChat(page, {
@@ -260,7 +262,9 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 			"重新进入会话时，历史小结和图标不重播入场动画",
 		).toEqual([]);
 	};
-	await page.getByRole("link", { name: "博客", exact: true }).click();
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "站点菜单" }).click();
+	await page.getByRole("link", { name: "文章", exact: true }).click();
 	await expect(bubble).toHaveCount(0);
 	await page.goBack();
 	await expectHistory();
@@ -273,12 +277,9 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 		.evaluate((node) => node.clientWidth);
 	expect(replyWidth, "短回复随内容收缩，不占满消息列").toBeLessThan(messageWidth * 0.75);
 	await page.setViewportSize({ width: 375, height: 812 });
-	await reloaded.getByRole("button", { name: /看了 2 处/ }).click();
-	await reloaded.getByRole("button", { name: /联网检索/ }).click();
-	await expect(reloaded.getByText("多久浇一次水").first()).toBeVisible();
-	await reloaded.getByRole("button", { name: "2 处出处", exact: true }).click();
-	await expect(reloaded.getByText("多久浇一次水").last()).toBeInViewport();
-	const bounds = await reloaded.boundingBox();
+	await line.click();
+	await expect(bubble.getByText("虎尾兰 养护")).toBeInViewport();
+	const bounds = await bubble.boundingBox();
 	expect(bounds).not.toBeNull();
 	expect(bounds?.x ?? -1).toBeGreaterThanOrEqual(0);
 	expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(375);

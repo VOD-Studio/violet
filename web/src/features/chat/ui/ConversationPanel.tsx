@@ -42,6 +42,7 @@ import { rememberRemoved } from "../model/removed-messages";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { BlockedComposer } from "./BlockedComposer";
+import { BotReader } from "./BotReader";
 import { BotWorkPanel } from "./BotWorkPanel";
 import { ChatMediaLightboxes, type ChatMediaLightboxesHandle } from "./ChatMediaLightboxes";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
@@ -239,8 +240,15 @@ export function ConversationPanel({
 		messages,
 		scroll.unreadDividerAfterID,
 	]);
-	const { messageRefs, highlightedID, jumpTo, scrollToBottom, animateInIds, holdMessage } =
-		scroll;
+	const {
+		messageRefs,
+		highlightedID,
+		jumpTo,
+		scrollToBottom,
+		animateInIds,
+		holdMessage,
+		makeRoom,
+	} = scroll;
 
 	const currentMember = useMemo(
 		() => members.find((member) => member.user.id === currentUserID),
@@ -363,7 +371,12 @@ export function ConversationPanel({
 		canPin: canManageMessages,
 		fly: flyToBar,
 	});
-	const [work, setWork] = useState<{ messageID: string; at?: BotWorkPlace } | null>(null);
+	const [work, setWork] = useState<{
+		messageID: string;
+		at?: BotWorkPlace;
+		/** 接着读正文，不是看过程。 */
+		reading?: boolean;
+	} | null>(null);
 	const workMessage = work && messages.find(({ id }) => id === work.messageID);
 	const sendAnswer = useSendAnswer(conversation.id, currentMember?.user);
 	const answer = block ? undefined : sendAnswer;
@@ -394,7 +407,9 @@ export function ConversationPanel({
 						),
 			canStopAny: canManageMessages && conversation.kind !== "direct",
 			openWork: (message, at) => setWork({ messageID: message.id, at }),
+			openReader: (message) => setWork({ messageID: message.id, reading: true }),
 			hold: holdMessage,
+			makeRoom,
 		}),
 		[
 			saved,
@@ -408,6 +423,7 @@ export function ConversationPanel({
 			report,
 			keepers,
 			holdMessage,
+			makeRoom,
 		],
 	);
 	const appendDraft = useAppendDraft(conversation.id);
@@ -467,6 +483,7 @@ export function ConversationPanel({
 			showSender: place.first,
 			lastInGroup: place.last,
 			startsBlock: place.startsBlock,
+			answersAbove: place.answersAbove,
 			showSenderName: isGroupKind(conversation.kind),
 			senderRole:
 				conversation.kind === "room" ? memberRoleByID.get(message.sender.id) : undefined,
@@ -630,7 +647,17 @@ export function ConversationPanel({
 							)}
 						</AnimatePresence>
 						<AnimatePresence>
-							{work && workMessage && (
+							{work?.reading && workMessage && (
+								<BotReader
+									key={`read:${work.messageID}`}
+									message={workMessage}
+									viewerID={currentUserID}
+									emoteMap={emoteMap}
+									onImage={handleImage}
+									onClose={() => setWork(null)}
+								/>
+							)}
+							{work && !work.reading && workMessage && (
 								<BotWorkPanel
 									key={work.messageID}
 									message={workMessage}

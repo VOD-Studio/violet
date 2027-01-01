@@ -31,11 +31,6 @@ const MOVES: Record<string, string> = {
 	voice: "ag-bob",
 	agent: "ag-bob",
 };
-const SIZES = {
-	sm: "size-6.5 rounded-[9px]",
-	md: "size-7.5 rounded-[11px]",
-	lg: "size-8.5 rounded-xl",
-};
 
 /** 四种分类色里的一种，放进 `--tone`。 */
 export function agentTone(index: number): CSSProperties {
@@ -45,7 +40,6 @@ export function agentTone(index: number): CSSProperties {
 export interface AgentTileProps {
 	/** 步骤的图标名，或 `think`。 */
 	name?: string;
-	size?: keyof typeof SIZES;
 	/** 没有做成，换成警示色。 */
 	failed?: boolean;
 	/** 正在做，图标会动。 */
@@ -54,7 +48,7 @@ export interface AgentTileProps {
 }
 
 /** 一件事的图标，衬着同色的浅底方块。 */
-export function AgentTile({ name = "", size = "md", failed, running, className }: AgentTileProps) {
+export function AgentTile({ name = "", failed, running, className }: AgentTileProps) {
 	const tone = Object.hasOwn(TONES, name) ? TONES[name] : 0;
 	return (
 		<span
@@ -62,14 +56,13 @@ export function AgentTile({ name = "", size = "md", failed, running, className }
 			data-running={running || undefined}
 			style={failed ? ({ "--tone": "var(--destructive)" } as CSSProperties) : agentTone(tone)}
 			className={cn(
-				"grid shrink-0 place-items-center bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)",
-				SIZES[size],
+				"grid size-7.5 shrink-0 place-items-center rounded-[11px] bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)",
 				className,
 			)}
 		>
 			<AgentIcon
 				name={name}
-				size={size === "lg" ? 20 : size === "md" ? 16 : 14}
+				size={16}
 				className={cn(running && (Object.hasOwn(MOVES, name) ? MOVES[name] : "ag-look"))}
 			/>
 		</span>

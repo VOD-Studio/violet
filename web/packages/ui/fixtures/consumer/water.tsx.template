@@ -11,6 +11,7 @@ import {
 	WaterMenuContent,
 	WaterMenuItem,
 	WaterMenuTrigger,
+	WaterOption,
 	WaterSearch,
 	WaterSegments,
 	WaterSwitch,
@@ -50,6 +51,7 @@ export function WaterConsumer() {
 				<WaterContextMenuTrigger>在这里点右键</WaterContextMenuTrigger>
 				<WaterContextMenuContent><WaterContextMenuItem>复制</WaterContextMenuItem></WaterContextMenuContent>
 			</WaterContextMenu>
+			<WaterOption emphasis>同意</WaterOption>
 			<WaterSwitch aria-label="免打扰" checked={muted} onCheckedChange={setMuted} />
 		</section>
 		<WaterDialog open={open} onOpenChange={setOpen} title="退出房间" description="退出后要重新邀请才能回来。" footer={<WaterButton onClick={() => setOpen(false)}>知道了</WaterButton>} />

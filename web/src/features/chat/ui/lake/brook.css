@@ -1,0 +1,103 @@
+/* 灵伴做事时头像脚下的水，由 lib/brook.ts 画。颜色对比靠里外两层线，深浅背景上都看得清。 */
+/* 光用头像里的暖色，深浅色下各取一个亮度。 */
+.chat-brook[data-tinted] {
+	--brook-light: hsl(var(--brook-hue) 92% 57%);
+}
+
+.dark .chat-brook[data-tinted] {
+	--brook-light: hsl(var(--brook-hue) 92% 70%);
+}
+
+.chat-brook[data-broken] {
+	--brook-surface: var(--lake-coral);
+}
+
+.chat-brook-water {
+	position: absolute;
+	top: -20px;
+	left: -24px;
+	width: 500px;
+	height: 80px;
+	overflow: visible;
+}
+
+.chat-brook-surface {
+	fill: var(--brook-surface);
+}
+
+path.chat-brook-light {
+	fill: var(--brook-light);
+}
+
+path.chat-brook-core {
+	fill: var(--brook-core);
+}
+
+.chat-brook-light stop {
+	stop-color: var(--brook-light);
+}
+
+.chat-brook-core stop {
+	stop-color: var(--brook-core);
+}
+
+.chat-brook-deep stop {
+	stop-color: var(--brook-deep);
+}
+
+.chat-brook-edge {
+	fill: var(--lake-bubble);
+}
+
+.chat-brook-mirror {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 36px;
+	height: 14px;
+}
+
+.chat-brook-mirror > span {
+	position: absolute;
+	left: 0;
+	display: block;
+	width: 100%;
+	height: 2.25px;
+	overflow: hidden;
+}
+
+.chat-brook-mirror > span > * {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
+}
+
+/* 光走到的几个字变亮，位置由 lib/brook.ts 写。 */
+[data-brook-text][data-lit] {
+	color: transparent;
+	background-image: linear-gradient(
+		90deg,
+		var(--brook-ink) calc(var(--brook-at) - 34px),
+		var(--brook-lit) calc(var(--brook-at) - 4px),
+		var(--brook-lit) calc(var(--brook-at) + 4px),
+		var(--brook-ink) calc(var(--brook-at) + 34px)
+	);
+	background-clip: text;
+}
+
+/* 正在写的末尾，一小截竖着的光。 */
+.chat-caret {
+	display: inline-block;
+	width: 2.5px;
+	height: 1.15em;
+	margin-left: 3px;
+	border-radius: 50%;
+	background: linear-gradient(
+		transparent,
+		var(--lake-deep) 30%,
+		var(--lake-deep) 70%,
+		transparent
+	);
+	vertical-align: -0.2em;
+}

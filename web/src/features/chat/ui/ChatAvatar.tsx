@@ -43,12 +43,14 @@ export function ChatAvatar({ user, className, linked = true }: ChatAvatarProps) 
 	const initial = label.slice(0, 1).toUpperCase();
 	const avatar = user.avatar_url ? (
 		<img
+			data-chat-avatar-image=""
 			alt={`${label} 的头像`}
 			className={cn("rounded-full object-cover", className)}
 			src={user.avatar_url}
 		/>
 	) : (
 		<div
+			data-chat-avatar-image=""
 			aria-hidden="true"
 			className={cn(
 				"flex items-center justify-center rounded-full font-semibold text-white select-none",

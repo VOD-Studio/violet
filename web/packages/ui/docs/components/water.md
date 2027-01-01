@@ -1,6 +1,6 @@
 # 新外观组件
 
-`Water*` 是「湖面」新外观的一组通用控件：`WaterButton`、`WaterInput`、`WaterTextarea`、`WaterSearch`、`WaterSegments`、`WaterMenu`、`WaterContextMenu`、`WaterDialog`、`WaterSwitch`、`WaterRow`。它们与旧组件分开命名、同时存在，页面逐个换过来；同类旧组件没有消费方以后再删。新页面和正在按新设计改的页面用这一组，没有改版的页面仍用旧组件，同一个页面里不混用。
+`Water*` 是「湖面」新外观的一组通用控件：`WaterButton`、`WaterInput`、`WaterTextarea`、`WaterSearch`、`WaterSegments`、`WaterMenu`、`WaterContextMenu`、`WaterDialog`、`WaterSwitch`、`WaterRow`、`WaterOption`。它们与旧组件分开命名、同时存在，页面逐个换过来；同类旧组件没有消费方以后再删。新页面和正在按新设计改的页面用这一组，没有改版的页面仍用旧组件，同一个页面里不混用。
 
 颜色只取语义 token，没有写死湖面的色值。需要局部配色的页面在容器上重绑 token；菜单和弹窗挂到 `body`，要把同一个类名传给 `className`。
 
@@ -25,6 +25,7 @@ import { WaterButton, WaterDialog, WaterSwitch } from "@violet/ui";
 | `WaterMenu`、`WaterContextMenu` | Radix 菜单，键盘行为由 Radix 提供，汉字按拼音首字母跳转。`WaterMenuItem` 的图标直接写成第一个子元素，`danger` 用于收不回来的动作。自己定位的菜单可以直接用 `.v-water-menu` 和 `.v-water-menu__item`。 |
 | `WaterDialog` | 标题和底部固定，中间滚动。有字段时焦点落在弹窗本身，没有时落到最后一个底部按钮；关闭后回到打开它的按钮。不拦未保存的修改。 |
 | `WaterSwitch` | Radix Switch，表单属性原样保留。 |
+| `WaterOption` | 原生按钮，默认 `type="button"`。摆在人这一侧的现成答案，按下等于替人说出这句话；`emphasis` 标出推荐的一个，同一组最多一个。 |
 | `WaterRow` | 整行是一个原生按钮，行内不能再放按钮。当前项用 `aria-current`，多选用 `aria-pressed`；选中的底由列表画。 |
 
 减弱动态（系统设置或 `[data-motion="reduce"]`）时按钮、菜单、弹窗、开关直接切换；`WaterSegments` 只跟随系统设置。

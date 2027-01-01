@@ -38,6 +38,15 @@
 	--lake-name-1: #3c7038;
 	--lake-name-2: #ad461f;
 	--lake-name-3: #7e5a08;
+	/* 直接写在湖面上的字垫的一层淡底，和大一些的那块 */
+	--lake-calm: #ffffff57;
+	--lake-calm-deep: #ffffff2e;
+	/* 灵伴做事时脚下的水：靠里外两层线对比，深浅背景上都看得清 */
+	--brook-surface: #2b9cc2;
+	--brook-light: #f2a02a;
+	--brook-core: #fff;
+	--brook-deep: #fff;
+	--brook-lit: #0a7ca3;
 
 	--font-sans:
 		"Figtree Variable", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC",
@@ -112,6 +121,13 @@
 	--lake-name-1: #9bd08c;
 	--lake-name-2: #ffa583;
 	--lake-name-3: #ebc46b;
+	--lake-calm: #0b202973;
+	--lake-calm-deep: #0b202959;
+	--brook-surface: #5fb6d6;
+	--brook-light: #ffc96b;
+	--brook-core: #f2fbfe;
+	--brook-deep: #3e93ae;
+	--brook-lit: #fff;
 }
 
 /* 前台页面：垫底的湖从上到下两种水色，顶栏漫下来的一层水，页脚水面以上的天。 */

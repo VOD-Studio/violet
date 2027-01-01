@@ -28,26 +28,13 @@ function Helper({ index, running }: { index: number; running: boolean }) {
 /** 一步里分头去做事的几个帮手。 */
 export interface AgentCrewProps {
 	tasks: BotStepTask[];
-	/** 最多显示几行，放不下时先留正在做的，最后一行写还有几件。 */
-	limit?: number;
-	className?: string;
 }
 
 /** 分头去做的几件事：每件由一个帮手负责，显示它正在做什么、有没有做完。 */
-export function AgentCrew({ tasks, limit = tasks.length, className }: AgentCrewProps) {
-	const rows = tasks.map((task, index) => ({ task, index }));
-	const shown =
-		rows.length <= limit
-			? rows
-			: [
-					...rows.filter(({ task }) => task.status === "running"),
-					...rows.filter(({ task }) => task.status !== "running"),
-				]
-					.slice(0, limit - 1)
-					.sort((a, b) => a.index - b.index);
+export function AgentCrew({ tasks }: AgentCrewProps) {
 	return (
-		<ul className={cn("flex min-w-0 flex-col text-sm", className)}>
-			{shown.map(({ task, index }) => {
+		<ul className="flex min-w-0 flex-col text-sm">
+			{tasks.map((task, index) => {
 				const running = task.status === "running";
 				return (
 					<li
@@ -98,11 +85,6 @@ export function AgentCrew({ tasks, limit = tasks.length, className }: AgentCrewP
 					</li>
 				);
 			})}
-			{shown.length < rows.length && (
-				<li className="flex h-7 items-center ps-9 text-[13px] text-muted-foreground">
-					还有 {rows.length - shown.length} 件
-				</li>
-			)}
 		</ul>
 	);
 }

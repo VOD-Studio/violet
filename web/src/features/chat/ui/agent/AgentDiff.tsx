@@ -2,13 +2,9 @@ import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { FileText } from "lucide-react";
 import type { BotFileChange } from "../../model/types";
-import { MoreButton } from "./AgentTerminal";
-
-/** 收起时每个文件只看前几行。 */
-const HEAD = 4;
 
 /** 增删的行数。 */
-export function DiffCount({ added, removed }: Pick<BotFileChange, "added" | "removed">) {
+function DiffCount({ added, removed }: Pick<BotFileChange, "added" | "removed">) {
 	return (
 		<span className="flex shrink-0 gap-2 font-semibold tabular-nums">
 			<span className="text-(--lake-name-1)">
@@ -26,25 +22,22 @@ export function DiffCount({ added, removed }: Pick<BotFileChange, "added" | "rem
 }
 
 /** 路径拆成文件名和所在目录。 */
-export function splitPath(path: string) {
+function splitPath(path: string) {
 	const at = path.lastIndexOf("/");
 	return { name: path.slice(at + 1), folder: path.slice(0, Math.max(at, 0)) };
 }
 
 export interface AgentDiffProps {
 	files: BotFileChange[];
-	/** 给出时每个文件只看前几行，点按钮看全部。 */
-	onMore?: () => void;
 }
 
 /** 一步里改动的文件，增删的行衬不同底色。 */
-export function AgentDiff({ files, onMore }: AgentDiffProps) {
+export function AgentDiff({ files }: AgentDiffProps) {
 	return (
 		<div className="grid gap-2">
 			{files.map((file, index) => {
 				const { name, folder } = splitPath(file.path);
 				const lines = file.diff?.replace(/\n+$/, "").split("\n") ?? [];
-				const shown = onMore ? lines.slice(0, HEAD) : lines;
 				return (
 					<div
 						key={`${index}-${file.path}`}
@@ -61,7 +54,7 @@ export function AgentDiff({ files, onMore }: AgentDiffProps) {
 							</span>
 							<DiffCount {...file} />
 						</p>
-						{shown.map((line, at) => {
+						{lines.map((line, at) => {
 							const sign = line[0] === "+" || line[0] === "-" ? line[0] : "";
 							return (
 								<p
@@ -79,11 +72,6 @@ export function AgentDiff({ files, onMore }: AgentDiffProps) {
 								</p>
 							);
 						})}
-						{onMore && lines.length > shown.length && (
-							<div className="px-2.5 pb-1.5">
-								<MoreButton onClick={onMore}>看全部 {lines.length} 行</MoreButton>
-							</div>
-						)}
 					</div>
 				);
 			})}

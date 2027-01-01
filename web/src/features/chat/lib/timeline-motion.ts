@@ -22,7 +22,8 @@ const REPLY_AT = 58;
 /** 离屏幕这么远以内的消息才跟着动，像素。 */
 const NEARBY = 120;
 
-const MAKE_ROOM = { stiffness: 300, damping: 27 };
+/** 给新内容让位的弹簧；自己裁着露出来的内容要用同一个，边缘才对得上。 */
+export const MAKE_ROOM = { stiffness: 300, damping: 27 };
 const RESIZE = { stiffness: 520, damping: 38 };
 
 const BUD_RADIUS = 15.5;

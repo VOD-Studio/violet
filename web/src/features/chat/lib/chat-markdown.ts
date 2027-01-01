@@ -573,3 +573,30 @@ export function rehypeChatFade(fade: readonly number[]) {
 		walk(tree);
 	};
 }
+
+/** 末尾可以接着写字的元素。 */
+const WRITABLE = new Set(["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "blockquote"]);
+
+/** 在最后一个字后面放一个光标，代码块后面不放。 */
+export function rehypeChatCaret() {
+	return (tree: HastRoot) => {
+		let host: Element | undefined;
+		let parent: HastRoot | Element = tree;
+		for (;;) {
+			const elements: Element[] = parent.children.flatMap((child) =>
+				child.type === "element" ? [child] : [],
+			);
+			const last = elements.at(-1);
+			if (!last || last.tagName === "pre") break;
+			if (WRITABLE.has(last.tagName)) host = last;
+			else if (host) break;
+			parent = last;
+		}
+		host?.children.push({
+			type: "element",
+			tagName: "span",
+			properties: { className: ["chat-caret"], ariaHidden: "true" },
+			children: [],
+		});
+	};
+}

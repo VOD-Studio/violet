@@ -1,0 +1,78 @@
+/* 新外观的现成答案：圆角 21，靠说话人的一角收小，底部一层水。 */
+@layer components {
+	.v-water-option {
+		box-sizing: border-box;
+		position: relative;
+		overflow: hidden;
+		max-inline-size: 100%;
+		min-block-size: 2.625rem;
+		margin: 0;
+		padding: 0.5rem 1.0625rem 0.5625rem;
+		border: 0;
+		border-radius: 1.3125rem 1.3125rem 0.375rem;
+		background-color: color-mix(in srgb, var(--primary) 8%, var(--card));
+		color: var(--primary-text);
+		font: inherit;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		line-height: 1.5;
+		text-align: start;
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+
+	.v-water-option__label {
+		position: relative;
+		display: block;
+	}
+
+	.v-water-option__water {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		inline-size: 100%;
+		block-size: 130%;
+		fill: var(--primary);
+		pointer-events: none;
+		transform: translateY(61%);
+		transition: transform 280ms ease-out;
+	}
+
+	.v-water-option[data-emphasis] .v-water-option__water {
+		transform: translateY(55%);
+	}
+
+	.v-water-option:is(:hover, :focus-visible):not(:disabled) .v-water-option__water {
+		transform: translateY(48%);
+	}
+
+	.v-water-option:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+
+	.v-water-option:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	[data-motion="reduce"] .v-water-option__water {
+		transition: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.v-water-option__water {
+			transition: none;
+		}
+	}
+
+	@media (forced-colors: active) {
+		.v-water-option {
+			border: 1px solid ButtonText;
+		}
+
+		.v-water-option__water {
+			display: none;
+		}
+	}
+}

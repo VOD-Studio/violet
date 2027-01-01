@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { useEffect, useState } from "react";
 import { formatStepDuration } from "../../lib/bot-process";
 
@@ -20,11 +19,11 @@ export function useElapsedSeconds(): number {
 }
 
 /** 正在做的事已经用了多久，每秒走一下；读屏不逐秒播报。 */
-export function Elapsed({ className }: { className?: string }) {
+export function Elapsed() {
 	const seconds = useElapsedSeconds();
 	if (seconds < SHOWN_AFTER_S) return null;
 	return (
-		<span aria-hidden="true" className={cn("shrink-0 text-xs tabular-nums", className)}>
+		<span aria-hidden="true" className="shrink-0 text-xs tabular-nums">
 			{formatStepDuration(seconds * 1000)}
 		</span>
 	);

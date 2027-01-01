@@ -32,6 +32,8 @@ export interface MessagePlace {
 	last: boolean;
 	/** 与上一条同组但不相连。 */
 	startsBlock: boolean;
+	/** 上一条就是它在回的那条。 */
+	answersAbove: boolean;
 }
 
 const messageKey = (message: ChatMessage) => message.client_message_id ?? message.id;
@@ -161,6 +163,18 @@ export function ConversationTimeline({
 		return result;
 	}, [messages, unreadDividerAfterID]);
 
+	/** 紧跟在被回的那条后面的消息。 */
+	const following = useMemo(() => {
+		const ids = new Set<string>();
+		let above: string | undefined;
+		for (const message of messages) {
+			if (isSilentBotReply(message)) continue;
+			if (above !== undefined && message.reply_to?.id === above) ids.add(message.id);
+			above = message.id;
+		}
+		return ids;
+	}, [messages]);
+
 	const today = new Date().toDateString();
 	const yesterday = new Date();
 	yesterday.setDate(yesterday.getDate() - 1);
@@ -217,6 +231,7 @@ export function ConversationTimeline({
 						key={unit.key}
 						messages={unit.messages}
 						mine={unit.messages[0].sender.id === currentUserID}
+						following={following}
 						renderMessage={renderMessage}
 					/>
 				);
@@ -248,12 +263,14 @@ function useSplashOnRecolor(group: RefObject<HTMLElement | null>, themeID: strin
 	}, [group, themeID, mine, motion, drop]);
 }
 
+interface MessageGroupProps extends Pick<ConversationTimelineProps, "messages" | "renderMessage"> {
+	mine: boolean;
+	/** 上一条就是它在回的那条的消息。 */
+	following: ReadonlySet<string>;
+}
+
 /** 同一个人连着说的几条：相连的气泡之间有水颈，对方的头像停在最下面。 */
-function MessageGroup({
-	messages,
-	mine,
-	renderMessage,
-}: Pick<ConversationTimelineProps, "messages" | "renderMessage"> & { mine: boolean }) {
+function MessageGroup({ messages, mine, following, renderMessage }: MessageGroupProps) {
 	const ref = useRef<HTMLDivElement>(null);
 	const { bubble_theme_id: themeID } = useChatAppearance(messages[0].sender.id);
 	useSplashOnRecolor(ref, themeID, mine);
@@ -271,6 +288,7 @@ function MessageGroup({
 						first: index === 0,
 						last: index === messages.length - 1 || (index + 1) % BLOCK_SIZE === 0,
 						startsBlock: index > 0 && index % BLOCK_SIZE === 0,
+						answersAbove: following.has(message.id),
 					})}
 				</Fragment>
 			))}

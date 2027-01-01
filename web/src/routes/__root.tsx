@@ -219,15 +219,15 @@ function RootComponent() {
 						isFullscreenRoute
 							? "fixed inset-x-0 min-h-0 overflow-hidden"
 							: "min-h-screen",
-						// 窄屏聊天工作区全宽铺满 bg-card，外层同步底色避免顶栏背后出现独立色带；宽屏回退透明衬托圆角卡片
-						isChatRoute && "bg-card md:bg-transparent",
+						// 聊天没有全站页头，湖面铺到顶；站点入口和通知在会话列表的菜单里
+						isChatRoute && "site-lake bg-background",
 						// 独立层叠上下文让背景点缀的负 z-index 落在壳层画布之上
 						showBackdrop && "isolate",
 					)}
 				>
 					{showBackdrop && <SiteBackdrop />}
-					<AnnouncementBar />
-					<Header isAuthenticated={auth.isAuthenticated} />
+					<AnnouncementBar className={cn(isChatRoute && "top-17 md:top-22")} />
+					{!isChatRoute && <Header isAuthenticated={auth.isAuthenticated} />}
 					<main
 						className={cn(
 							"flex flex-1 flex-col",

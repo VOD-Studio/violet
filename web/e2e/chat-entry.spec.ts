@@ -6,7 +6,7 @@ const { defaultBrowserType: _browser, ...phone } = devices["Pixel 7"];
 test.describe("手机", () => {
 	test.use(phone);
 
-	test("有未读时从首页菜单进聊天，等脚本期间不会卡死，页头始终只有一份", async ({ page }) => {
+	test("有未读时从首页菜单进聊天，等脚本期间不会卡死，页头不会叠成两份", async ({ page }) => {
 		await prepareChat(page, { unread: 1 });
 		await page.goto("/");
 		await expect(page).toHaveTitle(/^\(1 条未读\) /);
@@ -34,7 +34,7 @@ test.describe("手机", () => {
 		const most = await page.evaluate(
 			() => (window as unknown as { headers: { most: number } }).headers.most,
 		);
-		expect(most).toBe(1);
+		expect(most).toBeLessThanOrEqual(1);
 	});
 });
 

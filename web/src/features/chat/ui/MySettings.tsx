@@ -4,7 +4,7 @@ import { SpringHeight } from "@shared/ui/spring-height";
 import { SwitchRow } from "@shared/ui/switch-row";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Popover, PopoverTrigger, WaterButton } from "@violet/ui";
-import { ArrowLeft, ChevronRight, Copy, Globe } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Globe } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -180,7 +180,7 @@ function AddressPage({ onBack }: { onBack: () => void }) {
 					aria-label="返回"
 					onClick={onBack}
 				>
-					<ArrowLeft />
+					<ChevronLeft className="size-6" />
 				</WaterButton>
 				<b className="font-semibold">我的跨站地址</b>
 			</div>
