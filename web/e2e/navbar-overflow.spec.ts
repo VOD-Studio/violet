@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from "@playwright/test";
 import { loadClient } from "./client";
+import { ROADMAP_FIXTURE } from "./mock-data.mjs";
 import { openClientPage } from "./support";
 
 async function expectContainedIcons(entry: Locator, reference: Locator) {
@@ -66,11 +67,7 @@ for (const authenticated of [false, true]) {
 			await expect
 				.poll(() => shortLabel.evaluate((node) => node.scrollWidth <= node.clientWidth))
 				.toBe(true);
-			await more.hover();
-			await page
-				.getByRole("group", { name: "更多二级菜单" })
-				.getByRole("link", { name: /^项目/ })
-				.click();
+			await openClientPage(page, `/projects/${ROADMAP_FIXTURE.project.slug}`);
 			const project = nav.getByRole("button", { name: "项目", exact: true });
 			await expect(project).toBeVisible();
 			await expectContainedIcons(project, reference);

@@ -11,7 +11,9 @@ const row = (page: Page, title: string) =>
 async function open(page: Page) {
 	await page.goto("/projects");
 	await expect(page.getByRole("heading", { level: 1, name: "项目" })).toBeVisible();
-	await expect(page.getByRole("heading", { level: 2 })).toHaveCount(TITLES.length);
+	await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveCount(
+		TITLES.length,
+	);
 }
 
 test.describe("项目列表", () => {
@@ -44,7 +46,7 @@ test.describe("项目列表", () => {
 		await loadClient(context);
 		await open(page);
 
-		await expect(page.getByRole("heading", { level: 2 })).toHaveText(TITLES);
+		await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(TITLES);
 		expect([...TITLES].sort()).not.toEqual(TITLES);
 	});
 
@@ -84,7 +86,7 @@ test.describe("项目列表", () => {
 		const all = filters.getByRole("radio", { name: /全部\s*4/ });
 		const active = filters.getByRole("radio", { name: "进行中" });
 		const archived = filters.getByRole("radio", { name: "已归档" });
-		const titles = page.getByRole("heading", { level: 2 });
+		const titles = page.getByRole("main").getByRole("heading", { level: 2 });
 		await expect(active).toBeChecked();
 		await expect(titles).toHaveText(["路线图契约项目", "Alpha 无摘要"]);
 
