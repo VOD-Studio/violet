@@ -47,7 +47,7 @@ export function CommentDrawer({ open, onClose, postId }: CommentDrawerProps) {
 				role="dialog"
 				aria-label="评论"
 				data-state={visible ? "open" : "closed"}
-				className="comment-drawer fixed top-20 right-4 bottom-4 z-50 flex w-120 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-surface-glass shadow-[0_4px_24px_rgb(0_0_0/0.05)] backdrop-blur-md dark:ring-1 dark:ring-white/10"
+				className="comment-drawer fixed top-20 right-4 bottom-4 z-50 flex w-120 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-surface-glass shadow-[0_4px_24px_rgb(0_0_0/0.05)] backdrop-blur-md"
 			>
 				<button
 					type="button"
