@@ -10,10 +10,10 @@
 	grid-template-columns: 2.25rem minmax(0, 1fr) auto;
 	gap: 0.7rem;
 	align-items: center;
-	border: 1px solid color-mix(in oklab, var(--foreground) 11%, transparent);
-	border-radius: 0.78rem;
+	border: 1px solid var(--embed-border, color-mix(in oklab, var(--foreground) 11%, transparent));
+	border-radius: var(--embed-radius, 0.78rem);
 	padding: 0.78rem;
-	background: color-mix(in oklab, var(--card) 96%, transparent);
+	background: var(--embed-surface, color-mix(in oklab, var(--card) 96%, transparent));
 	color: var(--foreground);
 	text-decoration: none;
 	transition:
@@ -22,7 +22,7 @@
 }
 
 .item:is(:hover, :focus-visible) {
-	background: var(--selected-hover);
+	background: var(--embed-hover, var(--selected-hover));
 	color: var(--selected-foreground);
 	transform: translateY(-0.1rem);
 }
@@ -41,7 +41,7 @@
 	width: 2.25rem;
 	height: 2.25rem;
 	place-items: center;
-	border-radius: 0.65rem;
+	border-radius: max(0.65rem, var(--embed-radius, 0px) - 10px);
 	background: var(--muted);
 	color: var(--foreground);
 	transition:

@@ -21,7 +21,6 @@ import type { ArticleContentContext } from "../../article-embeds/types";
 // DiagramBlock/renderMermaid，把 mermaid 依赖树拉进文章正文主 chunk；直连仅注册
 // 注册表 + lazy factory，mermaid 留在 DiagramBlock 的 lazy chunk（PRD 懒加载决策）。
 import { diagramRenderers } from "../../diagram/renderers";
-import { SketchFrame } from "../../sketch-frame/SketchFrame";
 import { nodeToText } from "../node-to-text";
 import { proseElements } from "./prose-elements";
 import { createRichCodeRenderer, createRichPreRenderer } from "./rich-code-renderer";
@@ -143,13 +142,11 @@ export const markdownComponents: Components = {
 	del: ({ children }) => <del className="text-muted-foreground line-through">{children}</del>,
 	hr: () => <hr className="article-rule" />,
 	table: ({ children }) => (
-		<SketchFrame className="my-8" radius={18}>
-			<div className="overflow-x-auto rounded-2xl bg-card/60 backdrop-blur-sm">
-				<table className="w-full border-collapse text-[0.9375em] leading-relaxed">
-					{children}
-				</table>
-			</div>
-		</SketchFrame>
+		<div className="article-table my-8 overflow-x-auto rounded-2xl bg-card/60">
+			<table className="w-full border-collapse text-[0.9375em] leading-relaxed">
+				{children}
+			</table>
+		</div>
 	),
 	thead: ({ children }) => <thead className="bg-primary/8">{children}</thead>,
 	// HTML 路径：行内公式（编辑器产出的语义化标记，浏览时渲染）

@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
-import { ArrowLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import type { MouseEventHandler, ReactNode } from "react";
 
 export interface HistoryBackProps {
@@ -29,7 +29,7 @@ export function HistoryBack({ fallbackTo, children, className, onClick }: Histor
 			onClick={handleClick}
 			className={cn("inline-flex items-center", className)}
 		>
-			<ArrowLeft className="size-4" />
+			<ChevronLeft className="size-4" />
 			{children}
 		</button>
 	);
