@@ -49,7 +49,19 @@ import appCss from "../styles.css?url";
 const defaultIconProps = iconProps();
 
 /** 已换上湖面、新顶栏和新页脚的页面；别的页面仍用全站页头。 */
-const LAKE_PAGES = ["/", "/blog/*", "/tweets/*", "/galleries/*", "/projects", "/friends"];
+const LAKE_PAGES = [
+	"/",
+	"/blog/*",
+	"/tweets/*",
+	"/galleries/*",
+	"/projects",
+	"/friends",
+	"/users/$username",
+	"/login",
+	"/register",
+	"/forgot-password",
+	"/link-account",
+];
 
 /** 缓存首次 getAuthSession 结果，客户端 SPA 导航复用避免网络阻塞 */
 let cachedClaims: ReturnType<typeof getAuthSession> extends Promise<infer T>
@@ -205,10 +217,6 @@ function RootComponent() {
 					</LakeShell>
 					<SiteMusicPlayer />
 				</div>
-			) : isAuthEntryRoute ? (
-				<main className="flex min-h-dvh flex-col">
-					<Outlet />
-				</main>
 			) : (
 				// 聊天工作区和手绘工作台锁定视口；公开角色页沿用普通页面。
 				<div

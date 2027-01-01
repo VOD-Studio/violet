@@ -8,9 +8,10 @@ import {
 	resetPasswordSchema,
 } from "@features/auth/model/schemas";
 import { AuthPageLayout } from "@features/auth/ui/AuthPageLayout";
+import { AuthExits, AuthFailure, AuthSubmit } from "@features/auth/ui/AuthParts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Button, Field, Input, InputOTP, ResendButton } from "@violet/ui";
+import { InputOTP, ResendButton, WaterField, WaterInput, WaterPassword } from "@violet/ui";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -139,114 +140,99 @@ function ForgotPasswordPage() {
 		if (value) clearResetErrors("code");
 	};
 
+	const exits = (
+		<Link to="/login" search={{ redirect, email: sentEmail ?? email }}>
+			回去登录
+		</Link>
+	);
+
+	if (!sentEmail) {
+		return (
+			<AuthPageLayout title="忘了密码" description="写注册时用的邮箱，发你 6 位数。">
+				<form onSubmit={onSubmitEmail} noValidate>
+					<WaterField label="注册邮箱" error={emailErrors.email?.message}>
+						<WaterInput
+							type="email"
+							controlSize="lg"
+							autoComplete="email"
+							{...registerEmail("email")}
+						/>
+					</WaterField>
+					<AuthFailure>{submitError}</AuthFailure>
+					<AuthSubmit disabled={!csrfToken} loading={forgotMutation.isPending}>
+						发给我
+					</AuthSubmit>
+				</form>
+				<AuthExits>{exits}</AuthExits>
+			</AuthPageLayout>
+		);
+	}
+
+	const busy = resetMutation.isPending || forgotMutation.isPending;
 	return (
 		<AuthPageLayout
-			title={sentEmail ? "重置密码" : "找回密码"}
-			description={
-				sentEmail ? (
-					<>
-						如果{" "}
-						<span className="break-all font-medium text-foreground">{sentEmail}</span>{" "}
-						已注册，你会收到一封重置邮件。
-					</>
-				) : (
-					"填写注册邮箱，我们会发送六位验证码。"
-				)
-			}
+			title="换个新密码"
+			description={`${sentEmail} 注册过的话，会收到一封带 6 位数的邮件。`}
 		>
-			{sentEmail ? (
-				<form onSubmit={onSubmitReset} className="space-y-4">
-					<Field label="邮箱重置码" error={resetErrors.code?.message}>
-						<InputOTP
-							name="code"
-							value={codeValue}
-							onChange={handleCodeChange}
-							invalid={invalidCode && !resetMutation.isPending}
-							valid={resetMutation.isSuccess}
-							required
-							disabled={resetMutation.isPending || forgotMutation.isPending}
-						/>
-					</Field>
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-						<ResendButton
-							onResend={handleResend}
-							resetKey={sentEmail}
-							disabled={resetMutation.isPending || !csrfToken}
-						/>
-						<Button
-							variant="ghost"
-							disabled={resetMutation.isPending || forgotMutation.isPending}
-							onClick={() => {
-								setSentEmail(null);
-								setInvalidCode(false);
-								setSubmitError("");
-								resetForm();
-							}}
-						>
-							更改邮箱
-						</Button>
-					</div>
-					<Field label="新密码" error={resetErrors.newPassword?.message}>
-						<Input
-							type="password"
-							passwordToggle
-							autoComplete="new-password"
-							{...registerReset("newPassword")}
-						/>
-					</Field>
-					<Field label="确认新密码" error={resetErrors.confirmPassword?.message}>
-						<Input
-							type="password"
-							passwordToggle
-							autoComplete="new-password"
-							{...registerReset("confirmPassword")}
-						/>
-					</Field>
-					{submitError ? (
-						<p role="alert" className="text-sm text-destructive">
-							{submitError}
-						</p>
-					) : null}
-					<Button
-						variant="primary"
-						size="lg"
-						type="submit"
-						className="w-full"
-						disabled={resetMutation.isPending || forgotMutation.isPending || !csrfToken}
-					>
-						{resetMutation.isPending ? "正在重置…" : "重置密码"}
-					</Button>
-				</form>
-			) : (
-				<form onSubmit={onSubmitEmail} className="space-y-4">
-					<Field label="注册邮箱" error={emailErrors.email?.message}>
-						<Input type="email" autoComplete="email" {...registerEmail("email")} />
-					</Field>
-					{submitError ? (
-						<p role="alert" className="text-sm text-destructive">
-							{submitError}
-						</p>
-					) : null}
-					<Button
-						variant="primary"
-						size="lg"
-						type="submit"
-						className="w-full"
-						disabled={forgotMutation.isPending || !csrfToken}
-					>
-						{forgotMutation.isPending ? "正在发送…" : "发送重置码"}
-					</Button>
-				</form>
-			)}
-			<p className="text-center text-sm text-muted-foreground">
-				<Link
-					to="/login"
-					search={{ redirect, email: sentEmail ?? email }}
-					className="font-semibold text-primary hover:underline"
+			<form onSubmit={onSubmitReset} noValidate>
+				<WaterField label="邮箱里的 6 位数" error={resetErrors.code?.message}>
+					<InputOTP
+						name="code"
+						value={codeValue}
+						onChange={handleCodeChange}
+						invalid={invalidCode && !resetMutation.isPending}
+						valid={resetMutation.isSuccess}
+						required
+						disabled={busy}
+					/>
+				</WaterField>
+				<WaterField
+					label="新密码"
+					hint="至少 8 位"
+					error={resetErrors.newPassword?.message}
 				>
-					返回登录
-				</Link>
-			</p>
+					<WaterPassword
+						controlSize="lg"
+						autoComplete="new-password"
+						{...registerReset("newPassword")}
+					/>
+				</WaterField>
+				<WaterField label="再写一遍新密码" error={resetErrors.confirmPassword?.message}>
+					<WaterPassword
+						controlSize="lg"
+						autoComplete="new-password"
+						{...registerReset("confirmPassword")}
+					/>
+				</WaterField>
+				<AuthFailure>{submitError}</AuthFailure>
+				<AuthSubmit
+					disabled={!csrfToken || forgotMutation.isPending}
+					loading={resetMutation.isPending}
+				>
+					换成新的
+				</AuthSubmit>
+			</form>
+			<AuthExits>
+				<button
+					type="button"
+					disabled={busy}
+					onClick={() => {
+						setSentEmail(null);
+						setInvalidCode(false);
+						setSubmitError("");
+						resetForm();
+					}}
+				>
+					换个邮箱
+				</button>
+				<ResendButton
+					label="再发一次"
+					onResend={handleResend}
+					resetKey={sentEmail}
+					disabled={resetMutation.isPending || !csrfToken}
+				/>
+				{exits}
+			</AuthExits>
 		</AuthPageLayout>
 	);
 }

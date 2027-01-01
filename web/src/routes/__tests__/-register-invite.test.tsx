@@ -74,8 +74,8 @@ function fillAndSubmit() {
 	fireEvent.change(screen.getByLabelText("邮箱"), { target: { value: "reader@example.com" } });
 	fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "reader" } });
 	fireEvent.change(screen.getByLabelText("密码"), { target: { value: "password-123" } });
-	fireEvent.change(screen.getByLabelText("确认密码"), { target: { value: "password-123" } });
-	fireEvent.click(screen.getByRole("button", { name: "注册" }));
+	fireEvent.change(screen.getByLabelText("再写一遍密码"), { target: { value: "password-123" } });
+	fireEvent.click(screen.getByRole("button", { name: "下一步" }));
 }
 
 describe("注册页邀请链接", () => {
@@ -85,7 +85,7 @@ describe("注册页邀请链接", () => {
 		vi.mocked(apiPost).mockResolvedValue({ registration_token: "r1" });
 		renderPage();
 
-		expect(screen.getByText("你正在通过邀请链接注册，验证邮箱后身份是作者")).toBeTruthy();
+		expect(screen.getByText("你是被邀请来的，验证邮箱后身份是作者。")).toBeTruthy();
 		expect(window.sessionStorage.getItem("violet:pending-invite")).toBe("TOKEN123");
 
 		fillAndSubmit();
@@ -105,7 +105,7 @@ describe("注册页邀请链接", () => {
 		window.sessionStorage.setItem("violet:pending-invite", "OLD");
 		renderPage();
 
-		expect(screen.getByText("邀请链接已过期，不能用它注册")).toBeTruthy();
+		expect(screen.getByText("邀请链接已过期，不能用它注册了。找站长要一个新的。")).toBeTruthy();
 		expect(screen.queryByLabelText("邮箱")).toBeNull();
 		expect(window.sessionStorage.getItem("violet:pending-invite")).toBeNull();
 	});
@@ -126,13 +126,13 @@ describe("注册页邀请链接", () => {
 	it("仅限邀请且没有邀请时提示用邀请链接", () => {
 		state.settings = { registration_invite_only: true };
 		renderPage();
-		expect(screen.getByText("本站目前仅限邀请注册")).toBeTruthy();
-		expect(screen.queryByRole("button", { name: "注册" })).toBeNull();
+		expect(screen.getByText("手上有邀请链接的话，从链接点进来就能注册。")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "下一步" })).toBeNull();
 	});
 
 	it("开放注册且没有邀请时照常显示表单，不加提示", () => {
 		renderPage();
-		expect(screen.getByRole("button", { name: "注册" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "下一步" })).toBeTruthy();
 		expect(screen.queryByRole("alert")).toBeNull();
 	});
 
@@ -144,7 +144,7 @@ describe("注册页邀请链接", () => {
 			"核对完成前就暂存，去登录页改用第三方登录也带着邀请",
 		).toBe("TOKEN123");
 		const button = screen.getByRole("button", {
-			name: "正在核对邀请链接…",
+			name: "正在核对邀请…",
 		}) as HTMLButtonElement;
 		expect(button.disabled).toBe(true);
 	});
@@ -156,8 +156,8 @@ describe("注册页邀请链接", () => {
 		vi.mocked(apiPost).mockResolvedValue({ registration_token: "r1" });
 		renderPage();
 
-		expect(screen.getByText("暂时没能核对这个邀请链接")).toBeTruthy();
-		fireEvent.click(screen.getByRole("button", { name: "重试" }));
+		expect(screen.getByText(/这个邀请暂时没能核对/)).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "再核对一次" }));
 		expect(state.refetch).toHaveBeenCalled();
 
 		fillAndSubmit();

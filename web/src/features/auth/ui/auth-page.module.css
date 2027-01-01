@@ -1,29 +1,209 @@
-.illustration {
-	position: absolute;
-	inset: 0 auto 0 0;
-	inline-size: 62.5%;
-	overflow: clip;
-	mask-image: radial-gradient(circle at 0% 0%, var(--foreground) 48%, transparent 86%);
-	pointer-events: none;
+/* biome-ignore-all lint/correctness/noUnknownPseudoClass: CSS Modules 的 :global */
+.page {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 440px;
+	gap: 90px;
+	align-items: center;
+	min-height: min(820px, 88vh);
 }
 
-.illustration > svg {
-	inset: 0 auto auto 0;
-	inline-size: 100%;
-	block-size: auto;
-	mask-image: none;
+.intro h1 {
+	font-weight: 700;
+	font-size: 72px;
+	line-height: 1.12;
+	letter-spacing: -0.03em;
 }
 
-.illustration[data-mirror] > svg {
-	transform: scaleX(-1);
+.intro > div {
+	max-width: 420px;
+	margin-top: 14px;
+	color: var(--muted-foreground);
+	font-size: 19px;
+	line-height: 1.7;
+	overflow-wrap: anywhere;
 }
 
-@media (width < 350px) {
-	.content [data-slot="input-otp-group"] {
-		gap: 0.25rem;
+.card {
+	min-width: 0;
+	padding: 38px 38px 32px;
+	border-radius: 48px;
+	background: var(--lake-sheet);
+}
+
+.card form {
+	display: grid;
+	gap: 10px;
+	min-width: 0;
+}
+
+.providers {
+	display: grid;
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	gap: 10px;
+}
+
+.providers > :global(.v-water-button) {
+	height: 52px;
+	padding-inline: 0;
+}
+
+.providerError {
+	margin-top: 10px;
+	text-align: center;
+}
+
+.or {
+	margin: 18px 0 12px;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	text-align: center;
+}
+
+.submit:global(.v-water-button) {
+	width: 100%;
+	height: 54px;
+	margin-top: 6px;
+	font-size: 16px;
+}
+
+.failure {
+	margin-left: 4px;
+	color: var(--destructive-text);
+	font-weight: 550;
+	font-size: 15px;
+}
+
+/* 表单下面的两三个出口 */
+.exits {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 20px;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 18px;
+	font-size: 15px;
+}
+
+.exits > :last-child:first-child {
+	margin-left: auto;
+}
+
+.exits :is(a, button) {
+	border-radius: 6px;
+	color: var(--lake-deep);
+	font-weight: 550;
+	font-size: 15px;
+}
+
+.exits :is(a, button):not(:disabled):hover {
+	color: var(--foreground);
+}
+
+.exits button:disabled {
+	color: var(--muted-foreground);
+	font-weight: 400;
+	opacity: 1;
+}
+
+.exits :global(.v-resend-button) {
+	height: auto;
+	padding: 0;
+	text-decoration: none;
+}
+
+/* 六个格子分完整行 */
+.card :global(.v-otp),
+.card :global(.v-otp__group) {
+	display: flex;
+	width: 100%;
+}
+
+.card :global(.v-otp__cell) {
+	flex: 1;
+	width: auto;
+	height: 60px;
+	border-radius: 20px;
+}
+
+.card :global(.v-otp__cell)[data-break] {
+	margin-inline-end: 0;
+}
+
+.card :global(.v-otp__input) {
+	font-family: inherit;
+	font-size: 24px;
+	font-weight: 650;
+}
+
+.closed {
+	padding: 14px 0 6px;
+	text-align: center;
+}
+
+.closed > svg {
+	margin: 0 auto 16px;
+	color: var(--lake-deep);
+}
+
+.closed p {
+	margin-bottom: 26px;
+	line-height: 1.7;
+}
+
+.note {
+	margin-bottom: 18px;
+	padding: 14px 18px;
+	border-radius: 22px;
+	background: var(--lake-soft);
+	font-size: 15px;
+	line-height: 1.6;
+}
+
+.note p {
+	color: var(--muted-foreground);
+}
+
+.note button {
+	margin-top: 10px;
+	background: var(--lake-sheet);
+}
+
+@media (max-width: 1080px) {
+	.page {
+		grid-template-columns: minmax(0, 1fr) 410px;
+		gap: 40px;
 	}
 
-	.content [data-slot="input-otp-group"] > [data-break] {
-		margin-inline-end: 0.25rem;
+	.intro h1 {
+		font-size: 52px;
+	}
+}
+
+@media (max-width: 899px) {
+	.page {
+		display: block;
+		min-height: 0;
+	}
+
+	.intro h1 {
+		font-size: 42px;
+	}
+
+	.intro > div {
+		margin-top: 6px;
+		font-size: 16.5px;
+	}
+
+	.card {
+		max-width: 480px;
+		margin: 26px -8px 0;
+		padding: 24px 20px;
+		border-radius: 36px;
+	}
+
+	.card :global(.v-otp__cell) {
+		height: 54px;
+		border-radius: 16px;
 	}
 }

@@ -58,9 +58,9 @@ async function startRegistration() {
 	fireEvent.change(screen.getByLabelText("邮箱"), { target: { value: "reader@example.com" } });
 	fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "reader" } });
 	fireEvent.change(screen.getByLabelText("密码"), { target: { value: "password-123" } });
-	fireEvent.change(screen.getByLabelText("确认密码"), { target: { value: "password-123" } });
-	fireEvent.click(screen.getByRole("button", { name: "注册" }));
-	return screen.findByRole("group", { name: "邮箱验证码" });
+	fireEvent.change(screen.getByLabelText("再写一遍密码"), { target: { value: "password-123" } });
+	fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+	return screen.findByRole("group", { name: "邮箱里的 6 位数" });
 }
 
 function enterCode(group: HTMLElement) {
@@ -134,7 +134,7 @@ describe("注册邮箱验证码", () => {
 		);
 		const group = await startRegistration();
 		enterCode(group);
-		const retry = await screen.findByRole("button", { name: "重新验证" });
+		const retry = await screen.findByRole("button", { name: "再验证一次" });
 		expect(readCode(group)).toBe("482951");
 		expect(group.getAttribute("aria-invalid")).toBe("false");
 		fireEvent.click(retry);
@@ -148,7 +148,7 @@ describe("注册邮箱验证码", () => {
 			target: { value: "4" },
 		});
 		vi.mocked(apiPost).mockRejectedValueOnce(ApiError.network()).mockResolvedValueOnce({});
-		const resend = screen.getByRole("button", { name: "重新发送" });
+		const resend = screen.getByRole("button", { name: "再发一次" });
 		fireEvent.click(resend);
 		await waitFor(() => expect((resend as HTMLButtonElement).disabled).toBe(false));
 		expect(readCode(group)).toBe("4");
@@ -175,15 +175,15 @@ describe("注册邮箱验证码", () => {
 				return Promise.resolve(null);
 			});
 		await startRegistration();
-		fireEvent.click(screen.getByRole("button", { name: "重新发送" }));
+		fireEvent.click(screen.getByRole("button", { name: "再发一次" }));
 		await screen.findByRole("button", { name: /秒后可重新发送/ });
-		fireEvent.click(screen.getByRole("button", { name: "更改邮箱" }));
+		fireEvent.click(screen.getByRole("button", { name: "换个邮箱" }));
 		expect(screen.getByLabelText("用户名")).toHaveProperty("value", "reader");
 		fireEvent.change(screen.getByLabelText("邮箱"), {
 			target: { value: "corrected@example.com" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "注册" }));
-		enterCode(await screen.findByRole("group", { name: "邮箱验证码" }));
+		fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+		enterCode(await screen.findByRole("group", { name: "邮箱里的 6 位数" }));
 		await waitFor(() =>
 			expect(router.navigate).toHaveBeenCalledWith({
 				to: "/login",
@@ -201,17 +201,17 @@ describe("忘记密码验证码", () => {
 		fireEvent.change(screen.getByLabelText("注册邮箱"), {
 			target: { value: "reader@example.com" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "发送重置码" }));
-		const group = await screen.findByRole("group", { name: "邮箱重置码" });
+		fireEvent.click(screen.getByRole("button", { name: "发给我" }));
+		const group = await screen.findByRole("group", { name: "邮箱里的 6 位数" });
 		enterCode(group);
 		expect(
 			vi.mocked(apiPost).mock.calls.filter(([path]) => path === "/auth/reset-password"),
 		).toHaveLength(0);
 		fireEvent.change(screen.getByLabelText("新密码"), { target: { value: "new-password" } });
-		fireEvent.change(screen.getByLabelText("确认新密码"), {
+		fireEvent.change(screen.getByLabelText("再写一遍新密码"), {
 			target: { value: "new-password" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "重置密码" }));
+		fireEvent.click(screen.getByRole("button", { name: "换成新的" }));
 		await waitFor(() =>
 			expect(apiPost).toHaveBeenCalledWith(
 				"/auth/reset-password",
