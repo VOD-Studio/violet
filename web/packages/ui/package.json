@@ -417,6 +417,11 @@
 			"import": "./src/components/water-menu/index.ts",
 			"default": "./src/components/water-menu/index.ts"
 		},
+		"./water-option": {
+			"types": "./src/components/water-option/index.ts",
+			"import": "./src/components/water-option/index.ts",
+			"default": "./src/components/water-option/index.ts"
+		},
 		"./water-row": {
 			"types": "./src/components/water-row/index.ts",
 			"import": "./src/components/water-row/index.ts",
@@ -530,6 +535,7 @@
 		"./components/water-dialog.css": "./src/components/water-dialog/water-dialog.css",
 		"./components/water-input.css": "./src/components/water-input/water-input.css",
 		"./components/water-menu.css": "./src/components/water-menu/water-menu.css",
+		"./components/water-option.css": "./src/components/water-option/water-option.css",
 		"./components/water-row.css": "./src/components/water-row/water-row.css",
 		"./components/water-search.css": "./src/components/water-search/water-search.css",
 		"./components/water-segments.css": "./src/components/water-segments/water-segments.css",
@@ -960,6 +966,11 @@
 				"import": "./dist/components/water-menu/index.js",
 				"default": "./dist/components/water-menu/index.js"
 			},
+			"./water-option": {
+				"types": "./dist/components/water-option/index.d.ts",
+				"import": "./dist/components/water-option/index.js",
+				"default": "./dist/components/water-option/index.js"
+			},
 			"./water-row": {
 				"types": "./dist/components/water-row/index.d.ts",
 				"import": "./dist/components/water-row/index.js",
@@ -1073,6 +1084,7 @@
 			"./components/water-dialog.css": "./dist/components/water-dialog.css",
 			"./components/water-input.css": "./dist/components/water-input.css",
 			"./components/water-menu.css": "./dist/components/water-menu.css",
+			"./components/water-option.css": "./dist/components/water-option.css",
 			"./components/water-row.css": "./dist/components/water-row.css",
 			"./components/water-search.css": "./dist/components/water-search.css",
 			"./components/water-segments.css": "./dist/components/water-segments.css",

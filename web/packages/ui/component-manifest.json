@@ -516,6 +516,13 @@
 			"documentation": "web/packages/ui/docs/components/water.md"
 		},
 		{
+			"name": "water-option",
+			"status": "foundation",
+			"entry": "src/components/water-option/index.ts",
+			"css": "src/components/water-option/water-option.css",
+			"documentation": "web/packages/ui/docs/components/water.md"
+		},
+		{
 			"name": "water-row",
 			"status": "foundation",
 			"entry": "src/components/water-row/index.ts",

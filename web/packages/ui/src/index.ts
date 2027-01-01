@@ -75,6 +75,7 @@ export * from "./components/water-button/index";
 export * from "./components/water-dialog/index";
 export * from "./components/water-input/index";
 export * from "./components/water-menu/index";
+export * from "./components/water-option/index";
 export * from "./components/water-row/index";
 export * from "./components/water-search/index";
 export * from "./components/water-segments/index";
