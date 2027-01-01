@@ -16,7 +16,7 @@ function ResumeEditRoute() {
  * /resumes/$id - 文档式简历编辑器（需登录与 resume:self 权限）。
  */
 export const Route = createFileRoute("/resumes/$id")({
-	ssr: false,
+	ssr: "data-only",
 	validateSearch: (search: Record<string, unknown>): ResumeEditSearch => ({
 		mode: search.mode === "share" ? "share" : undefined,
 	}),

@@ -85,3 +85,18 @@ it("标签页切到后台且有未读时交替闪烁提示（被提及显示「�
 	unmount();
 	expect(document.title).toBe("Violet");
 });
+
+it("同时挂着两份时由后一份接管，标题不会越加越长", async () => {
+	document.title = "Violet";
+	const first = renderHook(() => useChatUnreadTitle(1));
+	const second = renderHook(() => useChatUnreadTitle(2));
+	expect(document.title).toBe("(2 条未读) Violet");
+	act(() => {
+		document.title = "聊天";
+	});
+	await waitFor(() => expect(document.title).toBe("(2 条未读) 聊天"));
+	first.unmount();
+	expect(document.title).toBe("(2 条未读) 聊天");
+	second.unmount();
+	expect(document.title).toBe("聊天");
+});

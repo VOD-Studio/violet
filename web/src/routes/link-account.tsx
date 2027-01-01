@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 /** 机器人在其他聊天平台上发来的绑定页，未登录时先登录再回到这里。 */
 export const Route = createFileRoute("/link-account")({
-	ssr: false,
+	ssr: "data-only",
 	validateSearch: (search: Record<string, unknown>): { channel?: string } =>
 		typeof search.channel === "string" ? { channel: search.channel } : {},
 	beforeLoad: requireLogin,

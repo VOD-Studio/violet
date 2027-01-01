@@ -39,7 +39,7 @@ const ProfilePage = () => {
 
 /** 未登录时跳转登录页，并携带原页面作为回跳地址。 */
 export const Route = createFileRoute("/settings")({
-	ssr: false,
+	ssr: "data-only",
 	beforeLoad: requireLogin,
 	component: ProfilePage,
 });

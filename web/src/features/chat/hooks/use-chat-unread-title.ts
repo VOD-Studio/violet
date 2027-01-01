@@ -2,6 +2,9 @@ import { useEffect } from "react";
 
 const FLASH_INTERVAL_MS = 1000;
 
+/** 停掉正在管标题的那一份，同一时刻只能有一份。 */
+let releaseTitle: (() => void) | null = null;
+
 /**
  * 通过挂在 document.body 上的临时语义类探针解析计算后颜色，
  * 确保 light-dark(oklch(...)) 主题变量在独立 canvas 2D 上下文中也能按当前明暗模式正确绘制。
@@ -71,6 +74,9 @@ function applyFaviconUnreadDot(highlighted: boolean): () => void {
 /**
  * 在当前页面标题前显示聊天未读数；当标签页处于后台时交替闪烁提示（被提及优先显示「有人@你」）
  * 并在 favicon 上展示未读角标点，清零或卸载时恢复原标题与图标。
+ *
+ * @remarks 它既监听标题又改标题。两份同时跑会把对方加的前缀当成新标题，在微任务里无限互改，
+ * 页面就此卡死，所以后挂上的接管，先前那份立即停下。
  */
 export function useChatUnreadTitle(unreadCount: number, hasUnreadMention = false) {
 	const hasUnread = unreadCount > 0;
@@ -83,6 +89,7 @@ export function useChatUnreadTitle(unreadCount: number, hasUnreadMention = false
 
 	useEffect(() => {
 		if (unreadCount <= 0) return;
+		releaseTitle?.();
 		const countText = unreadCount > 99 ? "99+" : String(unreadCount);
 		const prefix = `(${countText} 条未读) `;
 		const flashPrefix = hasUnreadMention ? "【有人@你】" : "【新消息】";
@@ -135,11 +142,15 @@ export function useChatUnreadTitle(unreadCount: number, hasUnreadMention = false
 		syncFlashing();
 		document.addEventListener("visibilitychange", syncFlashing);
 
-		return () => {
+		const release = () => {
+			if (releaseTitle !== release) return;
+			releaseTitle = null;
 			stopFlashing();
 			document.removeEventListener("visibilitychange", syncFlashing);
 			observer.disconnect();
 			if (document.title === managedTitle) document.title = originalTitle;
 		};
+		releaseTitle = release;
+		return release;
 	}, [unreadCount, hasUnreadMention]);
 }
