@@ -51,8 +51,8 @@ export function useDock(
 			const travel = y - anchor;
 			if (wanted) raise(true);
 			else if (Math.abs(travel) > TRAVEL) raise(travel < 0);
-			// 掉头时从转弯处重新量
-			if (Math.abs(travel) > TRAVEL || travel > 0 !== !raised) anchor = y;
+			// 只攒会让它换样子的那个方向：浮着时往下，沉着时往上；往回走就从转弯处重新量
+			if (Math.abs(travel) > TRAVEL || travel > 0 !== raised) anchor = y;
 		};
 		const schedule = () => {
 			frame ||= requestAnimationFrame(update);
