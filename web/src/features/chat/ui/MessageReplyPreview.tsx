@@ -4,13 +4,8 @@ import { cn } from "cn";
 import { File, Film, Mic } from "lucide-react";
 import type { ChatMessageReference } from "../model/types";
 
-interface MessageReplyPreviewProps {
-	reference: ChatMessageReference;
-	onClick?: () => void;
-}
-
-/** 引用快照只展示预览文本，原消息删除后不再提供跳转。 */
-export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewProps) {
+/** 被引用的消息写成一行字。 */
+function previewText(reference: ChatMessageReference): string {
 	const fallback =
 		reference.type === "image"
 			? "图片消息"
@@ -25,11 +20,21 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 							: reference.type === "music_share"
 								? "分享了一首歌曲"
 								: "文本消息";
-	const content = reference.is_deleted
+	return reference.is_deleted
 		? reference.is_recalled
 			? "消息已撤回"
 			: "消息已删除"
 		: stripPlaceholdersForPreview(reference.content ?? "").trim() || fallback;
+}
+
+interface MessageReplyPreviewProps {
+	reference: ChatMessageReference;
+	onClick?: () => void;
+}
+
+/** 引用快照只展示预览文本，原消息删除后不再提供跳转。 */
+export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewProps) {
+	const content = previewText(reference);
 	const className =
 		"mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-[11px] bg-(--chat-quote,--alpha(var(--foreground)/5%)) px-2.75 py-1.5 text-left text-sm leading-normal text-foreground";
 	const body = (
@@ -80,6 +85,30 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 			type="button"
 		>
 			{body}
+		</button>
+	);
+}
+
+export interface BotQuoteProps extends MessageReplyPreviewProps {
+	viewerID: string;
+}
+
+/** 灵伴在回哪一句，一行小字。 */
+export function BotQuote({ reference, viewerID, onClick }: BotQuoteProps) {
+	const whom = reference.sender.id === viewerID ? "你" : ` ${reference.sender.display_name}`;
+	const label = `回${whom}「${previewText(reference)}」`;
+	const className = "min-w-0 max-w-75 truncate text-[13px] text-muted-foreground";
+	if (!onClick || reference.is_deleted) return <span className={className}>{label}</span>;
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			className={cn(
+				className,
+				"rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+			)}
+		>
+			{label}
 		</button>
 	);
 }

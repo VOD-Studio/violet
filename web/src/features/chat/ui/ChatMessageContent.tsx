@@ -2,7 +2,7 @@
  * ChatMessageContent - 聊天消息 Markdown 渲染
  *
  * 普通聊天气泡使用轻量 Markdown；Bot 卡片追加标题、表格与任务列表。
- * 两者都不启用公式、mermaid 与可运行代码块。
+ * Bot 卡片还会排版公式，KaTeX 用到才加载；两者都不启用 mermaid 与可运行代码块。
  *
  * 单换行走 remark-breaks 转成 <br>：保留旧版 whitespace-pre-wrap 的折行体验，
  * 否则 CommonMark 默认的段落合并规则会吃掉用户在 composer 里按 Shift+Enter
@@ -23,12 +23,22 @@ import { tierSizeClass } from "@shared/ui/emoji-text";
 import { Link } from "@tanstack/react-router";
 import { CodeBlock, InlineCode } from "@violet/ui";
 import { cn } from "cn";
-import { type ComponentProps, memo, type ReactElement, type ReactNode, useMemo } from "react";
-import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
+import {
+	type ComponentProps,
+	lazy,
+	memo,
+	type ReactElement,
+	type ReactNode,
+	Suspense,
+	useMemo,
+} from "react";
+import ReactMarkdown, { type Components, type ExtraProps, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import { parseChatLinks } from "../lib/chat-links";
 import {
+	rehypeChatCaret,
 	rehypeChatEmoji,
 	rehypeChatFade,
 	rehypeChatInlineImage,
@@ -36,13 +46,44 @@ import {
 	remarkChatInline,
 	remarkTrimChatAutolinks,
 } from "../lib/chat-markdown";
+import { normalizeChatMath } from "../lib/chat-math";
 import type { ChatMedia, ChatUser } from "../model/types";
 import { ChatEmojiImage } from "./ChatEmojiImage";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatLinkContextMenu } from "./ChatLinkContextMenu";
 
 const REMARK_PLUGINS = [remarkChatInline, remarkTrimChatAutolinks, remarkBreaks];
-const BOT_REMARK_PLUGINS = [remarkGfm, remarkTrimChatAutolinks, remarkBreaks];
+/** 单个 `$` 多半是价钱，行内公式只认 `$$…$$`，别的写法先由 `normalizeChatMath` 换过来。 */
+const BOT_REMARK_PLUGINS: NonNullable<Options["remarkPlugins"]> = [
+	remarkGfm,
+	[remarkMath, { singleDollarTextMath: false }],
+	remarkTrimChatAutolinks,
+	remarkBreaks,
+];
+
+const InlineMath = lazy(() =>
+	import("@shared/ui/katex").then((katex) => ({ default: katex.InlineMathFormula })),
+);
+const BlockMath = lazy(() =>
+	import("@shared/ui/katex").then((katex) => ({ default: katex.BlockMathFormula })),
+);
+
+/** 一条公式，排好之前显示原文。长公式在自己那一行里横着滚。 */
+function ChatMath({ latex, display }: { latex: string; display: boolean }) {
+	const Formula = display ? BlockMath : InlineMath;
+	return (
+		<span
+			className={cn(
+				"max-w-full overflow-x-auto overflow-y-hidden",
+				display ? "my-1.5 block" : "inline-block align-middle",
+			)}
+		>
+			<Suspense fallback={latex}>
+				<Formula latex={latex} />
+			</Suspense>
+		</span>
+	);
+}
 
 /** 把 react-markdown 传入的子节点递归拼成纯文本（围栏代码块取源码用） */
 function nodeToText(node: ReactNode): string {
@@ -160,6 +201,17 @@ function chatSpan({
 	);
 }
 
+/** 行内代码和代码块。 */
+function ChatCode({ className, children }: ComponentProps<"code">) {
+	const cls = className || "";
+	const code = nodeToText(children).replace(/\n$/, "");
+	const match = /language-(\S+)/.exec(cls);
+	const language = match?.[1] ?? "";
+	const isFenced = !!match || code.includes("\n");
+	if (!isFenced) return <InlineCode>{children}</InlineCode>;
+	return <CodeBlock code={code} language={language} className="my-1.5" />;
+}
+
 const chatMarkdownComponents: Components = {
 	p: ({ children }) => <p className="my-1 first:mt-0 last:mb-0">{children}</p>,
 	a: ChatMarkdownLink,
@@ -187,19 +239,20 @@ const chatMarkdownComponents: Components = {
 	// 提及占位符替换出的 span（带 data-mention 标记，见 chat-markdown.ts）渲染成用户主页链接。
 	span: chatSpan,
 	pre: ({ children }) => <>{children}</>,
-	code: ({ className, children }) => {
-		const cls = className || "";
-		const code = nodeToText(children).replace(/\n$/, "");
-		const match = /language-(\S+)/.exec(cls);
-		const language = match?.[1] ?? "";
-		const isFenced = !!match || code.includes("\n");
-		if (!isFenced) return <InlineCode>{children}</InlineCode>;
-		return <CodeBlock code={code} language={language} className="my-1.5" />;
-	},
+	code: ChatCode,
 };
 
 const botMarkdownComponents: Components = {
 	...chatMarkdownComponents,
+	code: (props) => {
+		if (!props.className?.includes("language-math")) return <ChatCode {...props} />;
+		return (
+			<ChatMath
+				latex={nodeToText(props.children).trim()}
+				display={props.className.includes("math-display")}
+			/>
+		);
+	},
 	h1: ({ children }) => <h3 className="my-2 text-base font-semibold">{children}</h3>,
 	h2: ({ children }) => <h4 className="my-2 text-sm font-semibold">{children}</h4>,
 	h3: ({ children }) => <h5 className="my-2 text-sm font-semibold">{children}</h5>,
@@ -240,6 +293,8 @@ export interface ChatMessageContentProps {
 	separateLinkCards?: ReturnType<typeof parseChatLinks>;
 	/** 末尾正在变实的字的不透明度，从最后一个字往前排。 */
 	fade?: readonly number[];
+	/** 还在写，末尾带光标。 */
+	caret?: boolean;
 }
 
 interface InlineImageProps {
@@ -293,6 +348,7 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 	variant = "chat",
 	separateLinkCards,
 	fade,
+	caret = false,
 }: ChatMessageContentProps) {
 	const { links, linkOnly, displayContent } = useMemo(
 		() => separateLinkCards ?? parseChatLinks(content, variant),
@@ -304,8 +360,9 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 			rehypeChatInlineImage(),
 			rehypeChatMention(mentions, viewerID),
 			...(fade?.length ? [rehypeChatFade(fade)] : []),
+			...(caret ? [rehypeChatCaret] : []),
 		],
-		[emote, mentions, viewerID, fade],
+		[emote, mentions, viewerID, fade, caret],
 	);
 	const components = useMemo<Components>(() => {
 		const base = variant === "bot" ? botMarkdownComponents : chatMarkdownComponents;
@@ -358,7 +415,7 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 					rehypePlugins={rehypePlugins}
 					components={components}
 				>
-					{displayContent}
+					{variant === "bot" ? normalizeChatMath(displayContent) : displayContent}
 				</ReactMarkdown>
 			)}
 			{!separateLinkCards && <ChatLinkCards links={links} inBubble={!linkOnly} />}

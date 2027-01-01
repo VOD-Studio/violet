@@ -147,7 +147,7 @@ export function allBotSources(steps: BotStep[]): BotSource[] {
 }
 
 /** 正在做的一步，没有时为 undefined。 */
-export function runningBotStep(steps: BotStep[]): BotStep | undefined {
+function runningBotStep(steps: BotStep[]): BotStep | undefined {
 	return steps.filter((step) => step.state === "running").at(-1);
 }
 
@@ -156,45 +156,11 @@ export function botStepIcon(step: BotStep): string {
 	return step.kind === "think" ? "think" : (step.icon ?? "");
 }
 
-/** 小结前面的图标：做过哪几类事，每类一个，最多四个。 */
-export function botStepIcons(steps: BotStep[]): string[] {
-	return [...new Set(steps.map(botStepIcon))].slice(0, 4);
-}
-
-/** 进行中那一格显示哪一步：正在做的，没有内容可看时留着上一步的。 */
-export function focusedBotStep(steps: BotStep[]): BotStep | undefined {
-	return steps
-		.filter(
-			(step) =>
-				step.text ||
-				step.detail ||
-				step.sources.length ||
-				step.tasks.length ||
-				step.plan.length ||
-				step.files.length,
-		)
-		.at(-1);
-}
-
-/** 改过的全部文件，同一个文件改了几次只算一个，行数相加。 */
-export function changedFiles(steps: BotStep[]): BotFileChange[] {
-	const files = new Map<string, BotFileChange>();
-	for (const { path, added, removed } of steps.flatMap((step) => step.files)) {
-		const last = files.get(path);
-		files.set(path, {
-			path,
-			added: added + (last?.added ?? 0),
-			removed: removed + (last?.removed ?? 0),
-		});
-	}
-	return [...files.values()];
-}
-
-/** 用了多少，例如「某模型，1 分 20 秒，用了 1.8 万 token」；什么都没有时为空。 */
+/** 用了多少，例如「某模型，一共 1 分 20 秒，用了 1.8 万 token」；什么都没有时为空。 */
 export function botUsage({ model, duration_ms, tokens }: BotReply): string {
 	return [
 		model,
-		duration_ms && formatStepDuration(duration_ms),
+		duration_ms && `一共 ${formatStepDuration(duration_ms)}`,
 		tokens &&
 			`用了 ${tokens < 10_000 ? tokens : `${Number((tokens / 10_000).toFixed(1))} 万`} token`,
 	]
@@ -202,39 +168,109 @@ export function botUsage({ model, duration_ms, tokens }: BotReply): string {
 		.join("，");
 }
 
-/** 做完以后的一行小结：想了多久、看了几处、跑了什么、改了什么，最多说三项。 */
-export function summarizeBotSteps(steps: BotStep[]): string {
-	const thought = steps.reduce((sum, step) => sum + (step.kind === "think" ? step.ms : 0), 0);
-	const found = allBotSources(steps).length;
-	const helpers = steps.find((step) => step.tasks.length > 0)?.tasks.length ?? 0;
-	const runs = steps.filter((step) => step.output).length;
-	const changed = changedFiles(steps).length;
-	const used = [
-		...new Set(
-			steps
-				.filter(
-					(step) =>
-						step.kind === "tool" &&
-						!step.output &&
-						step.sources.length + step.tasks.length + step.files.length === 0,
-				)
-				.map((step) => step.title),
-		),
-	];
-	const parts: string[] = [];
-	if (thought >= 1000) parts.push(`想了 ${formatStepDuration(thought)}`);
-	else if (steps.some((step) => step.kind === "think")) parts.push("想了一下");
-	if (found > 0) parts.push(`看了 ${found} 处`);
-	if (helpers > 0) parts.push(`${helpers} 个帮手分头做`);
-	if (runs > 0) parts.push(`运行 ${runs} 次`);
-	if (changed > 0) parts.push(`改了 ${changed} 个文件`);
-	if (used.length > 0) {
-		parts.push(
-			used.length > 2
-				? `${used.slice(0, 2).join("、")}等 ${used.length} 项`
-				: used.join("、"),
-		);
+/** 水的几种动法：想、找、看、干活、写、等人点头。 */
+export type BrookKind = "think" | "find" | "read" | "work" | "write" | "wait";
+
+/** 步骤图标对应的说法和水的动法。 */
+const DOING: Record<string, { label: string; kind: BrookKind }> = {
+	search: { label: "正在找", kind: "find" },
+	web: { label: "正在看", kind: "read" },
+	read: { label: "正在看", kind: "read" },
+	file: { label: "正在读", kind: "read" },
+	memory: { label: "正在回忆", kind: "find" },
+	chat: { label: "正在翻", kind: "find" },
+	image: { label: "正在画", kind: "work" },
+	run: { label: "正在运行", kind: "work" },
+	edit: { label: "正在改", kind: "work" },
+	plan: { label: "正在列计划", kind: "work" },
+	agent: { label: "分头在做", kind: "find" },
+};
+
+/** 眼下在做的事。 */
+export interface BotDoing {
+	kind: BrookKind;
+	label: string;
+	/** 做的对象：检索词、命令、正想到的那句、帮手的名字。 */
+	text: string;
+	/** 对象是命令，用等宽字。 */
+	code: boolean;
+}
+
+/** 想到的最后一句，去掉 Markdown 标记。 */
+function lastThought(text: string): string {
+	const line = text.trimEnd().split("\n").at(-1) ?? "";
+	return (
+		line
+			.replace(/^\s*(?:[#>*-]+|\d+\.)\s+/, "")
+			.replace(/[*`]/g, "")
+			.split(/(?<=[。！？!?])/)
+			.at(-1)
+			?.trim() ?? ""
+	);
+}
+
+/** 这一步的对象写成一句。 */
+function stepObject(step: BotStep): string {
+	if (step.tasks.length > 0) {
+		const running = step.tasks.filter(({ status }) => status === "running");
+		return (running.length > 0 ? running : step.tasks).map(({ title }) => title).join("、");
 	}
-	if (parts.length > 3 && helpers > 0) parts.splice(parts.indexOf(`${helpers} 个帮手分头做`), 1);
-	return parts.slice(0, 3).join("，") || "想了一下";
+	if (step.plan.length > 0) {
+		return (step.plan.find(({ status }) => status === "running") ?? step.plan[0]).title;
+	}
+	return step.files.at(-1)?.path ?? step.detail ?? "";
+}
+
+/**
+ * 眼下在做什么。
+ *
+ * @param writing - 正文已经开始写
+ */
+export function botDoing(steps: BotStep[], writing: boolean): BotDoing {
+	const step = runningBotStep(steps);
+	if (step?.kind === "tool") {
+		const known = Object.hasOwn(DOING, step.icon ?? "") ? DOING[step.icon ?? ""] : undefined;
+		return {
+			kind: known?.kind ?? "find",
+			label: known?.label ?? `正在${step.title}`,
+			text: stepObject(step),
+			code: step.output !== undefined,
+		};
+	}
+	if (writing) return { kind: "write", label: "正在写", text: "", code: false };
+	return { kind: "think", label: "正在想", text: lastThought(step?.text ?? ""), code: false };
+}
+
+/** 只想过时，想得比这久才留下一行，毫秒。 */
+const LONG_THOUGHT_MS = 8000;
+
+/** 做完以后的一行：看了几处、改了什么、用了多久；只想了一会儿的为空。 */
+export function summarizeBotSteps(steps: BotStep[], reply: BotReply): string {
+	if (steps.every((step) => step.kind === "think")) {
+		const thought = steps.reduce((sum, step) => sum + step.ms, 0);
+		const open = reply.thinking_default_expanded && steps.some((step) => step.text);
+		if (!open && thought < LONG_THOUGHT_MS) return "";
+		return thought < 1000 ? "想了一下" : `想了 ${formatStepDuration(thought)}`;
+	}
+	const parts: string[] = [];
+	const found = allBotSources(steps).length;
+	const changed = new Set(steps.flatMap((step) => step.files.map(({ path }) => path))).size;
+	const runs = steps.filter((step) => step.output).length;
+	if (found > 0) parts.push(`看了 ${found} 处`);
+	if (changed > 0) parts.push(`改了 ${changed} 个文件`);
+	else if (runs > 0) parts.push(`运行了 ${runs} 次`);
+	if (parts.length === 0) {
+		const only = steps.find((step) => step.kind === "tool");
+		parts.push(only?.title ?? "", ...(only?.problem ? [only.problem] : []));
+	}
+	if (reply.duration_ms) parts.push(`用了 ${formatStepDuration(reply.duration_ms)}`);
+	return parts.join("，");
+}
+
+/** 气泡下面有没有那一行：还在做、没做完，或者做完后有值得一提的过程。 */
+export function hasBotFoot(reply: BotReply | undefined): reply is BotReply {
+	if (!reply) return false;
+	if (reply.status !== "completed") return true;
+	const steps = botSteps(reply, false);
+	return steps.length > 0 && summarizeBotSteps(steps, reply) !== "";
 }

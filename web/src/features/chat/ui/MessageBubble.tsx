@@ -14,9 +14,11 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { BotReplyProvider } from "../hooks/use-bot-reply";
 import { useChatMotion } from "../hooks/use-chat-motion";
 import { useMessageGestures } from "../hooks/use-message-gestures";
 import { useChatAppearance } from "../hooks/useChatAppearance";
+import { hasBotFoot } from "../lib/bot-process";
 import { bubbleTint } from "../lib/bubble-tint";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
@@ -32,6 +34,7 @@ import type {
 	MemberRole,
 } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
+import { BotBelow, BotFoot } from "./BotFoot";
 import { BotReplyMessage } from "./BotReplyMessage";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
@@ -44,7 +47,7 @@ import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
 import { MessageEditComposer } from "./MessageEditComposer";
 import { MessageMenu } from "./MessageMenu";
 import { MessageReaderMarks } from "./MessageReaders";
-import { MessageReplyPreview } from "./MessageReplyPreview";
+import { BotQuote, MessageReplyPreview } from "./MessageReplyPreview";
 import { MessageToolbar } from "./MessageToolbar";
 import { MusicShareCard } from "./MusicShareCard";
 import { PollCard } from "./PollCard";
@@ -72,6 +75,8 @@ export interface MessageBubbleProps {
 	lastInGroup?: boolean;
 	/** 与上一条同属一组但不相连，两条之间多留一点空。 */
 	startsBlock?: boolean;
+	/** 上一条就是它在回的那条，不用再写一遍。 */
+	answersAbove?: boolean;
 	messageRef?: (node: HTMLElement | null) => void;
 	registerMessageNode?: (messageID: string, node: HTMLElement | null) => void;
 	/** 撤回自己的消息；别人的消息只有管理员能删。 */
@@ -122,6 +127,7 @@ export const MessageBubble = memo(function MessageBubble({
 	senderRole,
 	lastInGroup = true,
 	startsBlock = false,
+	answersAbove = false,
 	messageRef,
 	registerMessageNode,
 	onRemove,
@@ -271,7 +277,16 @@ export const MessageBubble = memo(function MessageBubble({
 			: cardsOnly
 				? "cards"
 				: undefined;
-	/** 名字放在气泡第一行，灵伴的过程也在同一个气泡里；贴纸和确认卡没有气泡，名字在上方。 */
+	/** 灵伴在回哪一句，和名字写在同一行。 */
+	const quote =
+		isBotReply && message.reply_to && !answersAbove && !message.forwarded_from ? (
+			<BotQuote
+				reference={message.reply_to}
+				viewerID={currentUserID}
+				onClick={handleReplyTo}
+			/>
+		) : undefined;
+	/** 名字放在气泡第一行；贴纸和确认卡没有气泡，名字在上方。 */
 	const nameInBubble =
 		(hasBody ||
 			Boolean(voice) ||
@@ -301,9 +316,7 @@ export const MessageBubble = memo(function MessageBubble({
 					{message.sender.display_name}
 				</button>
 				{message.sender.is_bot && (
-					<Tag size="sm" tone="accent">
-						灵伴
-					</Tag>
+					<span className="text-[13px] text-muted-foreground">灵伴</span>
 				)}
 				{!message.sender.is_bot && <UserSiteBadges user={message.sender} />}
 				{conversationKind === "room" && senderRole === "owner" && (
@@ -325,6 +338,7 @@ export const MessageBubble = memo(function MessageBubble({
 					</span>
 				)}
 				<AppearanceBadgeStrip badgeIDs={appearance.badge_ids} />
+				{quote}
 			</div>
 		) : undefined;
 	const origin = message.forwarded_from;
@@ -489,140 +503,171 @@ export const MessageBubble = memo(function MessageBubble({
 		highlighted &&
 			"motion-reduce:rounded-lg motion-reduce:ring-2 motion-reduce:ring-ring motion-reduce:ring-offset-2 motion-reduce:ring-offset-background",
 	);
+	/** 头像贴着第一行的底，所以灵伴的那一行和气泡放在同一行，展开的内容放到下一行。 */
+	const footed = isBotReply && hasBotFoot(message.bot_reply);
+	const bubbleRow = (
+		<div
+			className={cn(
+				"relative flex min-w-0 items-end gap-2.5 has-[[data-bot-silent]]:hidden",
+				!isBotReply && "row-start-1",
+				mine && "justify-end",
+			)}
+		>
+			{!mine && <div className="size-9 shrink-0" />}
+			<div
+				className={cn(
+					"relative flex min-w-0 shrink-0 flex-col has-[.v-code-block]:w-full has-[kizuna-card]:w-full",
+					mine
+						? "max-w-[78%] items-end"
+						: isBotReply
+							? "max-w-[min(calc(100%-2.875rem),40rem)] items-start"
+							: "max-w-[calc((100%-2.875rem)*0.78)] items-start",
+				)}
+			>
+				{!(nameInBubble && !editing) && sender}
+				<div
+					data-chat-message-body
+					className="relative min-w-0 max-w-full has-[.v-code-block]:w-full has-[kizuna-card]:w-full"
+				>
+					{editing ? (
+						<MessageEditComposer
+							conversationKind={conversationKind}
+							currentUserID={currentUserID}
+							message={message}
+							onClose={() => setEditing(false)}
+						/>
+					) : poll ? (
+						<LakeBubble {...shell}>
+							{nameInBubble && sender}
+							{poll}
+						</LakeBubble>
+					) : message.card ? (
+						<FederationCard message={message} readOnly={readOnly} />
+					) : isBotReply ? (
+						<BotReplyMessage
+							viewerID={currentUserID}
+							group={conversationKind !== "direct"}
+							emote={mergedEmote}
+							onImage={onImage}
+							header={
+								<>
+									{nameInBubble && sender}
+									{!(nameInBubble && sender) && quote && (
+										<div className="mb-0.5 flex">{quote}</div>
+									)}
+									{origin && reply}
+								</>
+							}
+							themeId={shell.themeId}
+							first={shell.first}
+							tail={shell.tail}
+							standalone={standalone}
+						/>
+					) : (
+						(standalone ?? content)
+					)}
+				</div>
+			</div>
+			{mine && !editing && (
+				<div
+					data-chat-message-outside
+					className="relative -order-1 mb-0.75 flex h-6.5 shrink-0 items-center empty:hidden"
+				>
+					{sending ? (
+						<MessageDeliveryStatus
+							sending={sending}
+							onRetry={handleRetry}
+							mediaKind={
+								message.type === "video" ||
+								message.type === "voice" ||
+								message.type === "file"
+									? message.type
+									: "image"
+							}
+						/>
+					) : (
+						<MessageReaderMarks
+							message={message}
+							onMention={onMention}
+							open={readersOpen}
+							onOpenChange={setReadersOpen}
+							returnFocusRef={actionTrigger}
+						/>
+					)}
+				</div>
+			)}
+			{!editing && (
+				<MessageToolbar
+					mine={mine}
+					time={message.created_at}
+					disabled={Boolean(sending)}
+					menuOpen={menuOpen}
+					menuButtonRef={actionTrigger}
+					onOpenMenu={() => openMenu()}
+					onOpenReactions={canReact ? () => openMenu(true) : undefined}
+					onReply={handleReply}
+				/>
+			)}
+			{handleReply && (
+				<span
+					aria-hidden="true"
+					data-chat-swipe-reply=""
+					className={cn(
+						"pointer-events-none absolute z-1 hidden -translate-1/2 opacity-(--swipe) group-data-swiping/message:block",
+						mine ? "text-(--lake-mine-ink)" : "text-primary",
+					)}
+					style={{ scale: "calc(0.4 + 0.6 * var(--swipe, 0))" }}
+				>
+					<Reply {...iconProps(20)} />
+				</span>
+			)}
+		</div>
+	);
+	const footer = (
+		<div
+			data-chat-message-footer
+			style={bubbleTint(appearance.bubble_theme_id, mine)}
+			className={cn(
+				"relative z-1 flex min-w-0 flex-wrap gap-x-1.75 gap-y-1",
+				!footed && "row-start-2",
+				// 回应挂在气泡下沿，和气泡叠一点
+				"has-[[data-chat-bud]]:-mt-1.25 has-[[data-chat-bud]]:px-3.5",
+				mine
+					? "max-w-[78%] justify-end justify-self-end"
+					: "ml-11.5 max-w-[calc((100%-2.875rem)*0.78)] justify-start",
+			)}
+		>
+			{!editing && everReacted.current && (
+				<MessageBuds
+					conversationId={message.conversation_id}
+					messageId={message.id}
+					currentUserId={currentUserID}
+					readOnly={readOnly || Boolean(sending)}
+					reactions={message.reactions ?? []}
+					mine={mine}
+				/>
+			)}
+		</div>
+	);
 	const articleBody = (
 		<>
-			<div
-				className={cn(
-					"relative row-start-1 flex min-w-0 items-end gap-2.5",
-					mine && "justify-end",
-				)}
-			>
-				{!mine && <div className="size-9 shrink-0" />}
-				<div
-					className={cn(
-						"relative flex min-w-0 shrink-0 flex-col has-[.v-code-block]:w-full has-[kizuna-card]:w-full",
-						mine
-							? "max-w-[78%] items-end"
-							: isBotReply
-								? "max-w-[min(calc(100%-2.875rem),31.25rem)] items-start"
-								: "max-w-[calc((100%-2.875rem)*0.78)] items-start",
-					)}
-				>
-					{!(nameInBubble && !editing) && sender}
-					<div
-						data-chat-message-body
-						className="relative min-w-0 max-w-full has-[.v-code-block]:w-full has-[kizuna-card]:w-full"
-					>
-						{editing ? (
-							<MessageEditComposer
-								conversationKind={conversationKind}
-								currentUserID={currentUserID}
-								message={message}
-								onClose={() => setEditing(false)}
-							/>
-						) : poll ? (
-							<LakeBubble {...shell}>
-								{nameInBubble && sender}
-								{poll}
-							</LakeBubble>
-						) : message.card ? (
-							<FederationCard message={message} readOnly={readOnly} />
-						) : isBotReply ? (
-							<BotReplyMessage
-								message={message}
-								viewerID={currentUserID}
-								direct={conversationKind === "direct"}
-								emote={mergedEmote}
-								onImage={onImage}
-								replyPreview={reply}
-								sender={nameInBubble && sender}
-								themeId={shell.themeId}
-								first={shell.first}
-								tail={shell.tail}
-								standalone={standalone}
-							/>
-						) : (
-							(standalone ?? content)
-						)}
-					</div>
+			{isBotReply ? (
+				<div className="row-start-1 min-w-0">
+					{bubbleRow}
+					{footed && footer}
+					{footed && <BotFoot />}
 				</div>
-				{mine && !editing && (
-					<div
-						data-chat-message-outside
-						className="relative -order-1 mb-0.75 flex h-6.5 shrink-0 items-center empty:hidden"
-					>
-						{sending ? (
-							<MessageDeliveryStatus
-								sending={sending}
-								onRetry={handleRetry}
-								mediaKind={
-									message.type === "video" ||
-									message.type === "voice" ||
-									message.type === "file"
-										? message.type
-										: "image"
-								}
-							/>
-						) : (
-							<MessageReaderMarks
-								message={message}
-								onMention={onMention}
-								open={readersOpen}
-								onOpenChange={setReadersOpen}
-								returnFocusRef={actionTrigger}
-							/>
-						)}
-					</div>
-				)}
-				{!editing && (
-					<MessageToolbar
-						mine={mine}
-						time={message.created_at}
-						disabled={Boolean(sending)}
-						menuOpen={menuOpen}
-						menuButtonRef={actionTrigger}
-						onOpenMenu={() => openMenu()}
-						onOpenReactions={canReact ? () => openMenu(true) : undefined}
-						onReply={handleReply}
-					/>
-				)}
-				{handleReply && (
-					<span
-						aria-hidden="true"
-						data-chat-swipe-reply=""
-						className={cn(
-							"pointer-events-none absolute z-1 hidden -translate-1/2 opacity-(--swipe) group-data-swiping/message:block",
-							mine ? "text-(--lake-mine-ink)" : "text-primary",
-						)}
-						style={{ scale: "calc(0.4 + 0.6 * var(--swipe, 0))" }}
-					>
-						<Reply {...iconProps(20)} />
-					</span>
-				)}
-			</div>
-			<div
-				data-chat-message-footer
-				style={bubbleTint(appearance.bubble_theme_id, mine)}
-				className={cn(
-					"relative z-1 row-start-2 flex min-w-0 flex-wrap gap-x-1.75 gap-y-1",
-					// 回应挂在气泡下沿，和气泡叠一点
-					"has-[[data-chat-bud]]:-mt-1.25 has-[[data-chat-bud]]:px-3.5",
-					mine
-						? "max-w-[78%] justify-end justify-self-end"
-						: "ml-11.5 max-w-[calc((100%-2.875rem)*0.78)] justify-start",
-				)}
-			>
-				{!editing && everReacted.current && (
-					<MessageBuds
-						conversationId={message.conversation_id}
-						messageId={message.id}
-						currentUserId={currentUserID}
-						readOnly={readOnly || Boolean(sending)}
-						reactions={message.reactions ?? []}
-						mine={mine}
-					/>
-				)}
-			</div>
+			) : (
+				bubbleRow
+			)}
+			{isBotReply ? (
+				<div className="row-start-2 min-w-0">
+					{!footed && footer}
+					<BotBelow />
+				</div>
+			) : (
+				footer
+			)}
 			<AnimatePresence>
 				{menuOpen && operable && (
 					<MessageMenu
@@ -664,7 +709,17 @@ export const MessageBubble = memo(function MessageBubble({
 			tabIndex={-1}
 			className={articleClassName}
 		>
-			{articleBody}
+			{isBotReply ? (
+				<BotReplyProvider
+					message={message}
+					viewerID={currentUserID}
+					direct={conversationKind === "direct"}
+				>
+					{articleBody}
+				</BotReplyProvider>
+			) : (
+				articleBody
+			)}
 		</article>
 	);
 });

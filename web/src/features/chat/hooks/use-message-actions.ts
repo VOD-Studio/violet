@@ -17,8 +17,12 @@ export interface MessageActions {
 	canStopAny: boolean;
 	/** 放大看灵伴做了什么。 */
 	openWork: (message: ChatMessage, at?: BotWorkPlace) => void;
+	/** 占满对话，接着读一条很长的回复。 */
+	openReader: (message: ChatMessage) => void;
 	/** 菜单开着时让这条消息留在原处，返回的函数解除。 */
 	hold: (article: HTMLElement) => () => void;
+	/** `hold` 期间用：展开的 `panel` 露不全时整列往上让，但 `line` 不会让出屏幕。 */
+	makeRoom: (line: HTMLElement, panel: HTMLElement) => void;
 }
 
 /** 放大看时先显示哪一部分。 */

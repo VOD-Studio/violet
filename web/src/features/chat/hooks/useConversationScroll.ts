@@ -31,6 +31,9 @@ interface ConversationScrollOptions {
 	fetchNextPage: () => Promise<unknown>;
 }
 
+/** 展开的内容很长时，点的那一行最多让到离顶上这么远，像素。 */
+const ROOM_ABOVE = 24;
+
 export interface ConversationScrollState {
 	scrollContainerRef: RefObject<HTMLDivElement | null>;
 	messageRefs: RefObject<Record<string, HTMLElement | null>>;
@@ -45,6 +48,8 @@ export interface ConversationScrollState {
 	pauseFollow: () => void;
 	/** 让一条消息停在屏幕上原来的地方，来了新消息也不滚；返回的函数解除，原来贴底的再滚到底。 */
 	holdMessage: (element: HTMLElement) => () => void;
+	/** 按住消息期间展开了 `panel`，下面放不下时整列往上让，`line` 始终留在视口里。 */
+	makeRoom: (line: HTMLElement, panel: HTMLElement) => void;
 	animateInIds: Set<string>;
 	/** 在该消息 ID 之后展示「以下为新消息」分隔线；"__start__" 表示在首条消息之前。 */
 	unreadDividerAfterID: string | null;
@@ -652,6 +657,25 @@ export function useConversationScroll({
 		[hold, heldRef, scrollToBottom],
 	);
 
+	const makeRoom = useCallback(
+		(line: HTMLElement, panel: HTMLElement) => {
+			const container = scrollContainerRef.current;
+			const held = heldRef.current;
+			if (!container || !held) return;
+			const view = container.getBoundingClientRect();
+			const dock = Number.parseFloat(getComputedStyle(container).scrollPaddingBottom) || 0;
+			const left = container.scrollHeight - container.clientHeight - container.scrollTop;
+			const hidden = panel.getBoundingClientRect().bottom - (view.bottom - dock);
+			const wanted = Math.min(left, followLatestRef.current ? left : Math.max(0, hidden));
+			const most = Math.max(0, line.getBoundingClientRect().top - view.top - ROOM_ABOVE);
+			const lift = Math.min(wanted, most);
+			if (left - lift > 2) followLatestRef.current = false;
+			held.offset -= lift;
+			container.scrollTop += lift;
+		},
+		[heldRef],
+	);
+
 	useEffect(() => {
 		const container = scrollContainerRef.current;
 		const sentinel = topSentinelRef.current;
@@ -850,6 +874,7 @@ export function useConversationScroll({
 		handleScroll,
 		pauseFollow,
 		holdMessage,
+		makeRoom,
 		animateInIds,
 		unreadDividerAfterID,
 		unseenNewCount,

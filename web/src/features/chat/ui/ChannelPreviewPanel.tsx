@@ -152,6 +152,7 @@ export function ChannelPreviewPanel({
 										showSenderName
 										lastInGroup={place.last}
 										startsBlock={place.startsBlock}
+										answersAbove={place.answersAbove}
 										registerMessageNode={registerNode}
 										readOnly
 										animateIn={false}

@@ -34,6 +34,7 @@ import { ConversationPanel } from "./ConversationPanel";
 import { ChatWaiting, EmptyConversation } from "./chat-states";
 import { createLakeWave, type LakeWave } from "./lake/lake-wave";
 import "./lake/lake-theme.css";
+import "./lake/brook.css";
 
 /** 水波从点中的那一行荡开；窄屏列表会收起，改从左侧同一高度开始。 */
 function dropAtRow(index: HTMLElement | null, id: string, wave: LakeWave | null) {

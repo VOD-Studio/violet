@@ -10,11 +10,11 @@ import {
 	cleanup,
 	createEvent,
 	fireEvent,
-	render,
+	render as renderBare,
 	screen,
 	waitFor,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type MessageActions, MessageActionsProvider } from "../../hooks/use-message-actions";
 import type { OutgoingMessage } from "../../model/chat-outbox";
@@ -97,6 +97,15 @@ function imageMessage(content?: string): ChatMessage {
 		created_at: "2026-08-25T08:00:00Z",
 	};
 }
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+const render = (ui: ReactElement) =>
+	renderBare(ui, {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+		),
+	});
 
 function renderBubble(
 	message: ChatMessage,
@@ -1141,7 +1150,9 @@ describe("MessageBubble 移动端消息操作", () => {
 			pinnedIDs: new Set(),
 			canStopAny: false,
 			openWork: vi.fn(),
+			openReader: vi.fn(),
 			hold: () => () => {},
+			makeRoom: vi.fn(),
 			report,
 		};
 		const bubble = (viewer: string) => (

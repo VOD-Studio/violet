@@ -40,9 +40,24 @@ it("同一个人连着说时每五条断开一次，仍共用一个头像", () =
 	const places = renderTimeline(
 		Array.from({ length: 6 }, (_, index) => message(`m${index}`, "bob", "08:00")),
 	);
-	expect(places.get("m0")).toEqual({ first: true, last: false, startsBlock: false });
-	expect(places.get("m4")).toEqual({ first: false, last: true, startsBlock: false });
-	expect(places.get("m5")).toEqual({ first: false, last: true, startsBlock: true });
+	expect(places.get("m0")).toEqual({
+		first: true,
+		last: false,
+		startsBlock: false,
+		answersAbove: false,
+	});
+	expect(places.get("m4")).toEqual({
+		first: false,
+		last: true,
+		startsBlock: false,
+		answersAbove: false,
+	});
+	expect(places.get("m5")).toEqual({
+		first: false,
+		last: true,
+		startsBlock: true,
+		answersAbove: false,
+	});
 	expect(screen.getAllByTestId("avatar")).toHaveLength(1);
 });
 
@@ -177,4 +192,16 @@ it("未读分隔线挪走后，两边的消息留在原来的组里，正在播�
 	rerender(timeline(3, null));
 	expect(screen.getByTestId("b")).toBe(playing);
 	expect(document.querySelectorAll("[data-chat-unread-divider]")).toHaveLength(0);
+});
+
+it("紧跟在被回的那条后面时不用再写一遍引用", () => {
+	const asked = message("a", "bob", "08:00");
+	const reply_to = { id: "a", sender: asked.sender, type: "text" as const, is_deleted: false };
+	const places = renderTimeline([
+		asked,
+		{ ...message("b", "mofu", "08:01"), reply_to },
+		{ ...message("c", "mofu", "08:02"), reply_to },
+	]);
+	expect(places.get("b")?.answersAbove).toBe(true);
+	expect(places.get("c")?.answersAbove).toBe(false);
 });

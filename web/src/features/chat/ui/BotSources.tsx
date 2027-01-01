@@ -16,7 +16,7 @@ export interface BotSourceIconProps {
  * 来源网站的图标，由 MofuBot 代取，读者的浏览器不会连接那个网站。
  * 取到之前和取不到时显示域名的首字。
  */
-export function BotSourceIcon({ url, className }: BotSourceIconProps) {
+function BotSourceIcon({ url, className }: BotSourceIconProps) {
 	const host = URL.canParse(url) ? new URL(url).hostname : "";
 	const { data: embed } = useQuery(mofuBotEmbedQuery);
 	const [state, setState] = useState<"loading" | "shown" | "gone">("loading");
@@ -42,6 +42,27 @@ export function BotSourceIcon({ url, className }: BotSourceIconProps) {
 					)}
 				/>
 			)}
+		</span>
+	);
+}
+
+export interface BotSiteStackProps {
+	sources: BotSource[];
+	/** 最多几个，多的不显示。 */
+	limit: number;
+	/** 显示最后几个，不是最前几个。 */
+	latest?: boolean;
+}
+
+/** 来源网站的小图标叠成一排，同一个网站只出现一次。 */
+export function BotSiteStack({ sources, limit, latest = false }: BotSiteStackProps) {
+	const sites = [...new Map(sources.map(({ url }) => [sourceHost(url), url] as const)).entries()];
+	if (sites.length === 0) return null;
+	return (
+		<span className="flex shrink-0 -space-x-1">
+			{(latest ? sites.slice(-limit) : sites.slice(0, limit)).map(([host, url]) => (
+				<BotSourceIcon key={host} url={url} className="size-4 rounded-full text-[9.5px]" />
+			))}
 		</span>
 	);
 }
