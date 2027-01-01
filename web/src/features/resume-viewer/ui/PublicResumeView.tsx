@@ -3,6 +3,7 @@ import { getResumeTemplateName, resumeErrorMessage } from "@entities/resume/mode
 import type { PublicResumeDTO } from "@entities/resume/model/types";
 import { ResumePaper } from "@entities/resume/ui/ResumeDocumentView";
 import { ApiError } from "@shared/api/error";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { Link } from "@tanstack/react-router";
 import { Button, PageShell, Skeleton } from "@violet/ui";
 import { ArrowRight, Download, Link2, Printer } from "lucide-react";
@@ -27,6 +28,8 @@ export interface PublicResumeViewProps {
 	/** 找不到简历时的空态说明 */
 	emptyDescription?: string;
 }
+
+const dottedDay = (value: string) => formatDate(value, "dotted-date", "", SITE_TIME_ZONE);
 
 /**
  * 公开简历展示页外壳（供 `/resume` 与 `/users/$username/resume` 复用）。
@@ -110,9 +113,7 @@ export function PublicResumeView({
 
 	const ownerDisplay =
 		data.owner.display_name || data.owner.username || data.document.basics.name;
-	const updatedLabel = data.published_at
-		? new Date(data.published_at).toLocaleDateString("zh-CN").replace(/\//g, ".")
-		: new Date(data.updated_at).toLocaleDateString("zh-CN").replace(/\//g, ".");
+	const updatedLabel = dottedDay(data.published_at ?? data.updated_at);
 
 	const handleDownloadPDF = async () => {
 		if (!pdfEndpoint) {
@@ -211,9 +212,7 @@ export function PublicResumeView({
 							<div className="flex justify-between gap-2">
 								<span>有效期至</span>
 								<span className="font-mono text-foreground">
-									{new Date(shareExpiresAt)
-										.toLocaleDateString("zh-CN")
-										.replace(/\//g, ".")}
+									{dottedDay(shareExpiresAt)}
 								</span>
 							</div>
 						)}

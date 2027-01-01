@@ -1,5 +1,5 @@
 import type { Tweet } from "@entities/tweet/model/types";
-import { formatDateTime } from "@shared/lib/date";
+import { formatDateTime, SITE_TIME_ZONE } from "@shared/lib/date";
 import { AffectionHeart } from "@shared/ui/affection-heart";
 import { Link } from "@tanstack/react-router";
 import { Eye, MessageCircle, Repeat2, Share } from "lucide-react";
@@ -39,7 +39,7 @@ export function TweetCardFooter({
 			{isDetail && (
 				<p className={styles.stamp}>
 					<time dateTime={tweet.created_at}>
-						{formatDateTime(tweet.created_at, "long")}
+						{formatDateTime(tweet.created_at, "long", "", SITE_TIME_ZONE)}
 					</time>
 					<span>{tweet.view_count} 次浏览</span>
 				</p>

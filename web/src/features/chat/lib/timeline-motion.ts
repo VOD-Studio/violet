@@ -22,8 +22,8 @@ const REPLY_AT = 58;
 /** 离屏幕这么远以内的消息才跟着动，像素。 */
 const NEARBY = 120;
 
-/** 给新内容让位的弹簧；自己裁着露出来的内容要用同一个，边缘才对得上。 */
-export const MAKE_ROOM = { stiffness: 300, damping: 27 };
+/** 给新内容让位的弹簧。 */
+const MAKE_ROOM = { stiffness: 300, damping: 27 };
 const RESIZE = { stiffness: 520, damping: 38 };
 
 const BUD_RADIUS = 15.5;
@@ -114,6 +114,14 @@ export interface TimelineMotionOptions {
 	onLaunch: (x: number) => void;
 }
 
+/** 正在展开或收起的一块。 */
+export interface TimelineFold {
+	/** 还剩多少没走，从 1 到 0；下面的消息和整列都按它让位。 */
+	follow: (rest: number) => void;
+	/** 走完了，或者要改由另一次接手。 */
+	end: () => void;
+}
+
 /** 消息列表的动效：气泡水形、让位、飞入飞出。 */
 export interface TimelineMotion {
 	/** 列表内容或尺寸变了，在绘制前调用，把旧位置接到新位置。 */
@@ -126,6 +134,8 @@ export interface TimelineMotion {
 	react: (article: HTMLElement, key: string, from?: HTMLElement) => void;
 	/** 胶囊缩回气泡里，缩完调用 `done`。 */
 	retract: (bud: HTMLElement, done: () => void) => void;
+	/** `article` 里有一块要展开或收起，在高度改变之前调用；期间让位不用自己的弹簧。 */
+	fold: (article: HTMLElement, open: boolean) => TimelineFold;
 	/** 气泡压一下再弹回来，编辑保存后用。 */
 	bump: (article: HTMLElement) => void;
 	/** 跳到这条消息后：气泡抖一下，水面从它荡开。 */
@@ -292,6 +302,30 @@ function paintBlock(block: Block) {
 	block.skin.style.visibility = path ? "visible" : "hidden";
 }
 
+/**
+ * 展开时整列往上让的那一段：下面还有地方时先不动，边缘快碰到输入框了才慢慢往上推。
+ *
+ * @param part - 露出来多少，0 到 1
+ * @param room - 露到多少时下面就没有地方了
+ */
+function liftedAt(part: number, room: number) {
+	const bend = (at: number) => (at - room + Math.hypot(at - room, 0.16)) / 2;
+	return (bend(part) - bend(0)) / (bend(1) - bend(0));
+}
+
+interface Folding {
+	article: HTMLElement;
+	open: boolean;
+	/** 还剩多少没走，和上次量布局时还剩多少。 */
+	rest: number;
+	from: number;
+	/** 整列要让的距离，和每一段、每一行另外要让的。 */
+	lift: number;
+	room: number;
+	blocks: Map<Block, number>;
+	rows: Map<Row, number>;
+}
+
 export function createTimelineMotion({
 	viewport,
 	content,
@@ -310,6 +344,7 @@ export function createTimelineMotion({
 	let contentTop = 0;
 	let contentWidth = 0;
 	let started = false;
+	let folding: Folding | null = null;
 
 	const onScroll = () => {
 		scrolled = viewport.scrollTop;
@@ -610,6 +645,35 @@ export function createTimelineMotion({
 		veil.paint();
 	};
 
+	/** 从眼下的位置起，改由展开的那一块带着走。 */
+	const takeOver = (fold: Folding, pulled: Map<Block, number>) => {
+		const own = blocks.get(fold.article.parentElement as HTMLElement);
+		fold.from = Math.max(0.001, fold.rest);
+		fold.lift = (own && pulled.get(own)) ?? 0;
+		fold.blocks = new Map([...pulled].map(([block, y]) => [block, y - fold.lift]));
+		const pushed = Math.max(0, ...[...fold.blocks.values()].map(Math.abs));
+		fold.room = clamp(1 - Math.abs(fold.lift) / Math.max(1, pushed));
+		for (const block of pulled.keys()) springStop(block);
+		fold.rows = new Map();
+		for (const row of own?.rows ?? []) {
+			if (Math.abs(row.y) < 0.5) continue;
+			fold.rows.set(row, row.y);
+			springSet(row, "y", row.y);
+		}
+		placeFold(fold);
+	};
+	const placeFold = (fold: Folding) => {
+		const part = clamp(fold.rest / fold.from);
+		const lifted = fold.open ? 1 - liftedAt(1 - part, fold.room) : liftedAt(part, fold.room);
+		for (const [block, y] of fold.blocks) {
+			block.y = fold.lift * lifted + y * part;
+			// 走到头时位置回零，和没动过一样
+			if (Math.abs(block.y) < 0.02) block.y = 0;
+		}
+		for (const [row, y] of fold.rows) row.y = y * part;
+		for (const block of fold.blocks.keys()) block.paint();
+	};
+
 	function sync() {
 		const { fresh, moved: carried } = collect();
 		// 赶在量布局之前，免得量完再改一遍全部气泡的样式
@@ -625,6 +689,8 @@ export function createTimelineMotion({
 		const travelled = contentTop - scrolled - (top - scroll);
 		const known = new Set(fresh);
 		const moved = new Set<Block>();
+		const pulled = new Map<Block, number>();
+		let rowMoved = false;
 		for (const block of blocks.values()) {
 			const position = next.get(block) ?? 0;
 			const onScreen = position + top - scroll;
@@ -638,6 +704,7 @@ export function createTimelineMotion({
 			const old = block.top;
 			const distance = old + travelled - position;
 			block.top = position;
+			if (folding && near && !still && block.placed) pulled.set(block, block.y + distance);
 			if (!block.placed) block.placed = true;
 			else if (still || !near || Math.abs(distance + block.y) > view) {
 				springSet(block, "y", 0);
@@ -665,6 +732,7 @@ export function createTimelineMotion({
 				if (known.has(row)) continue;
 				if (still) springSet(row, "y", 0);
 				else if (near && Math.abs(inside) > 0.5) {
+					rowMoved = true;
 					springSet(row, "y", row.y + inside);
 					springTo(row, "y", 0, MAKE_ROOM);
 				}
@@ -687,6 +755,8 @@ export function createTimelineMotion({
 			}
 		}
 		if (!started && rows.size > 0 && entering && !document.hidden) enter(top - scroll, view);
+		// 高度没变时不接手：展开的那一块还没排好版
+		if (folding && (moved.size > 0 || rowMoved)) takeOver(folding, pulled);
 		for (const block of blocks.values()) block.paint();
 		scrolled = scroll;
 		contentTop = top;
@@ -749,6 +819,30 @@ export function createTimelineMotion({
 				return;
 			}
 			done();
+		},
+		fold(article, open) {
+			const mine: Folding = {
+				article,
+				open,
+				rest: 1,
+				from: 1,
+				lift: 0,
+				room: 1,
+				blocks: new Map(),
+				rows: new Map(),
+			};
+			folding = mine;
+			return {
+				follow(rest) {
+					mine.rest = rest;
+					if (folding === mine) placeFold(mine);
+				},
+				end() {
+					if (folding !== mine) return;
+					folding = null;
+					settled();
+				},
+			};
 		},
 		bump(article) {
 			const row = rows.get(article);

@@ -1,5 +1,5 @@
 import type { TweetAuthor } from "@entities/tweet/model/types";
-import { formatDateTime, formatRelativeTime } from "@shared/lib/date";
+import { formatDateTime, formatRelativeTime, SITE_TIME_ZONE } from "@shared/lib/date";
 import { avatarUrl } from "@shared/lib/image-url";
 import {
 	markSharedSource,
@@ -78,7 +78,11 @@ export function TweetCardHeader({
 							onClick={(event) => event.stopPropagation()}
 							className="v-tweet__handle"
 						>
-							<time dateTime={createdAt} title={formatDateTime(createdAt, "long")}>
+							<time
+								dateTime={createdAt}
+								title={formatDateTime(createdAt, "long", "", SITE_TIME_ZONE)}
+								suppressHydrationWarning
+							>
 								{formatRelativeTime(new Date(createdAt))}
 							</time>
 						</Link>

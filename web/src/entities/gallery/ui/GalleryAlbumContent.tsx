@@ -1,5 +1,6 @@
 import { sortedByPosition } from "@entities/gallery/model/sort";
 import type { PublishedGallery, PublishedGalleryItem } from "@entities/gallery/model/types";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { contentImageUrl } from "@shared/lib/image-url";
 import { useSharedElement } from "@shared/lib/view-transition";
 import { cn } from "cn";
@@ -123,10 +124,10 @@ export function galleryFacts({
 	published_at,
 	location,
 }: Pick<GalleryAlbumContentProps["gallery"], "items" | "published_at" | "location">) {
-	const date = published_at ? new Date(published_at) : null;
+	const [year, month] = formatDate(published_at, "iso-date", "", SITE_TIME_ZONE).split("-");
 	return [
 		items.length > 0 ? `${items.length} 张` : "还没有放图",
-		date && `${date.getUTCFullYear()} 年 ${date.getUTCMonth() + 1} 月`,
+		month && `${year} 年 ${Number(month)} 月`,
 		location,
 	]
 		.filter(Boolean)

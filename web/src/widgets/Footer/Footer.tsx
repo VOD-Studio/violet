@@ -1,4 +1,5 @@
 import { FooterOrnament } from "@features/seasonal-decor/ui/ornaments";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { SiteFooter } from "@shared/ui/site-footer";
 import { useSiteInfo } from "./use-site-info";
 
@@ -8,7 +9,7 @@ const Footer = () => {
 		<SiteFooter
 			{...site}
 			tagline={tagline}
-			year={new Date().getFullYear()}
+			year={Number.parseInt(formatDate(new Date(), "iso-date", "", SITE_TIME_ZONE), 10)}
 			ornament={<FooterOrnament />}
 		/>
 	);

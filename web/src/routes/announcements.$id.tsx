@@ -1,7 +1,7 @@
 import { statusOf } from "@features/lab/announcement/model/event";
 import { useAnnouncement } from "@features/settings/api/queries";
 import { useArticleImagePreview } from "@shared/hooks/use-article-image-preview";
-import { formatDate, formatDateTime } from "@shared/lib/date";
+import { formatDate, formatDateTime, SITE_TIME_ZONE } from "@shared/lib/date";
 import { getAnnouncementSev } from "@shared/ui/announcement-severity";
 import { BackLink } from "@shared/ui/back-link";
 import { FloatingBack } from "@shared/ui/floating-back";
@@ -78,7 +78,7 @@ function AnnouncementDetailPage() {
 
 	const cfg = getAnnouncementSev(a.severity);
 	const status = statusOf(a);
-	const stamp = formatDateTime(a.created_at);
+	const stamp = formatDateTime(a.created_at, "minute", "", SITE_TIME_ZONE);
 	const body = a.content_html?.trim() ? a.content_html : a.content_md || a.content;
 	const contentType = a.content_html?.trim() ? "html" : a.content_md ? "markdown" : "auto";
 
@@ -119,7 +119,8 @@ function AnnouncementDetailPage() {
 					<span>{stamp}</span>
 					{a.start_time && a.end_time ? (
 						<span>
-							生效 {formatDate(a.start_time)} → {formatDate(a.end_time)}
+							生效 {formatDate(a.start_time, "iso-date", "", SITE_TIME_ZONE)} →{" "}
+							{formatDate(a.end_time, "iso-date", "", SITE_TIME_ZONE)}
 						</span>
 					) : null}
 					{a.affects?.length ? <span>影响 {a.affects.join(" / ")}</span> : null}

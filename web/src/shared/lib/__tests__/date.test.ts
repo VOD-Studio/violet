@@ -29,6 +29,30 @@ describe("date display formatting", () => {
 		expect(formatDate("invalid", "long-date", "—", "Asia/Shanghai")).toBe("—");
 	});
 
+	it("按指定时区显示日期和时间", () => {
+		const instant = "2026-09-07T23:29:41Z";
+		expect(formatDateTime(instant, "second", "—", "Asia/Shanghai")).toBe("2026-09-08 07:29:41");
+		expect(formatDateTime("2026-09-07T16:00:00Z", "minute", "—", "Asia/Shanghai")).toBe(
+			"2026-09-08 00:00",
+		);
+		expect(formatDateTime("invalid", "minute", "—", "Asia/Shanghai")).toBe("—");
+	});
+
+	it("目标时区的钟面时间落在本机夏令时跳过的一小时里也不变", () => {
+		vi.stubEnv("TZ", "America/Los_Angeles");
+		try {
+			expect(new Date("2026-03-08T02:30:00").getHours()).toBe(3);
+			expect(
+				formatDateTime("2026-03-07T18:30:00Z", "minute", undefined, "Asia/Shanghai"),
+			).toBe("2026-03-08 02:30");
+			expect(
+				formatDate("2026-03-07T18:30:00Z", "weekday-date", undefined, "Asia/Shanghai"),
+			).toBe("2026年03月08日 星期日");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("uses the shared date-time precision", () => {
 		const value = new Date(2026, 8, 7, 9, 5, 4);
 

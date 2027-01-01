@@ -1,12 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@shared/api/request", () => ({ apiGet: vi.fn() }));
 
 import { apiGet } from "@shared/api/request";
 import { clearSessionActive, markSessionActive } from "@shared/api/session";
+import { authKeys } from "../keys";
 import { useMe } from "../queries";
 
 function renderUseMe(options?: { enabled?: boolean }) {
@@ -45,5 +48,25 @@ describe("当前登录用户查询", () => {
 		renderUseMe({ enabled: false });
 		await act(async () => {});
 		expect(apiGet).not.toHaveBeenCalled();
+	});
+
+	it("页头先取到用户时，晚接管的部分首帧仍和服务端一致", async () => {
+		const Viewer = () => <p>{useMe().data?.username ?? "还不知道是谁"}</p>;
+		const page = (client: QueryClient) => (
+			<QueryClientProvider client={client}>
+				<Viewer />
+			</QueryClientProvider>
+		);
+		const container = document.createElement("div");
+		container.innerHTML = renderToString(page(new QueryClient()));
+		const cached = new QueryClient();
+		cached.setQueryData(authKeys.me(), { id: "u1", username: "alice" });
+		const onRecoverableError = vi.fn();
+		const root = await act(async () =>
+			hydrateRoot(container, page(cached), { onRecoverableError }),
+		);
+		expect(onRecoverableError).not.toHaveBeenCalled();
+		expect(container.textContent).toBe("alice");
+		act(() => root.unmount());
 	});
 });
