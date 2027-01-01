@@ -7,6 +7,31 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [3.0.0-beta.9](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.8...v3.0.0-beta.9) (2027-01-01)
+
+
+### 新增
+
+* **web:** 文章页、列表、系列和归档换成湖面新设计 ([60f99c3](https://github.com/VOD-Studio/violet/commit/60f99c3e1a92fd00a59f8ffa16015fb9411c49be))
+
+
+### 修复
+
+* **api:** 归档的年月一律按 UTC 分 ([3f57c0d](https://github.com/VOD-Studio/violet/commit/3f57c0d88a591277f552e51e7e67ddefcb149698))
+* **auth:** 接管页面期间不用先取到的用户 ([5ec00e5](https://github.com/VOD-Studio/violet/commit/5ec00e54d75f39df1251f032c9c4a5615435cb99))
+* **chat:** 回到底部和输入栏单独成层 ([13db771](https://github.com/VOD-Studio/violet/commit/13db7717a9b195b0683bf9f762bd23257c4a5e47))
+* **chat:** 过程展开收起只由一个高度带动 ([c793800](https://github.com/VOD-Studio/violet/commit/c793800d07db3b1b3dd1b2c10f1457ed59b5c1ef))
+* **date:** 换时区后的时间不再经过本机夏令时 ([d64cc42](https://github.com/VOD-Studio/violet/commit/d64cc42f32605ed43412da73563d216f36ac8803))
+* **ui:** 相对时间允许服务端和浏览器不同 ([d76965c](https://github.com/VOD-Studio/violet/commit/d76965cb031e6f5e910ab4749c1cbec73ed94d09))
+* **web:** 修好过程展开收起、浮动按钮层级和 React [#418](https://github.com/VOD-Studio/violet/issues/418) ([1b29509](https://github.com/VOD-Studio/violet/commit/1b29509c7c3d3afb8efe1912a29d46dc6486a815))
+* **web:** 慢慢往下滚时文章页底部条也会收起 ([4530644](https://github.com/VOD-Studio/violet/commit/4530644856fc56629dd947bd19539904145c89e6))
+* **web:** 服务端渲染的日期一律按站点时区 ([ba4a7f6](https://github.com/VOD-Studio/violet/commit/ba4a7f61ab549253bca03753bc02670cc31692d7))
+
+
+### 性能优化
+
+* **web:** 归档没加载的月份只画几行占位 ([47a220a](https://github.com/VOD-Studio/violet/commit/47a220a9e79a85baf00bea72fbe80124529178d7))
+
 ## [3.0.0-beta.8](https://github.com/VOD-Studio/violet/compare/v3.0.0-beta.7...v3.0.0-beta.8) (2027-01-01)
 
 
