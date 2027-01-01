@@ -43,6 +43,7 @@ func TestRepositoryActivityIntegration(t *testing.T) {
 	for i := range commits {
 		commits[i] = commit(8-i, monday.Add(time.Duration(7-i)*time.Minute))
 	}
+	commits[0].Title, commits[1].Title, commits[7].Title = "feat(home)!: 换首页", "Fix: 修一处", "feature: 不算新增"
 	previous := commit(9, monday.Add(-time.Minute))
 	latestRelease := activity.Event{Kind: activity.KindRelease, ID: "23", Tag: "v1.0.0", Title: "初次发布", URL: "https://github.com/Owner/Repo/releases/tag/v1.0.0", OccurredAt: monday.Add(20 * time.Minute)}
 	provider := &repositoryActivityFixture{
@@ -74,6 +75,9 @@ func TestRepositoryActivityIntegration(t *testing.T) {
 	assert.Equal(t, 8, days[0].CommitCount)
 	assert.Len(t, days[0].Commits, 6)
 	assert.Equal(t, 1, days[0].ReleaseCount)
+	assert.Equal(t, 1, days[0].FeatureCount)
+	assert.Equal(t, 1, days[0].FixCount)
+	assert.Equal(t, [activity.CommitSlotCount]int{0: 8}, days[0].CommitSlots)
 	assert.Equal(t, "初次发布", days[0].Summary)
 	assert.True(t, days[0].FirstAt.Equal(monday))
 	assert.True(t, days[0].LastAt.Equal(latestRelease.OccurredAt))
@@ -95,6 +99,7 @@ func TestRepositoryActivityIntegration(t *testing.T) {
 	assert.Equal(t, second.ID().String(), days[1].Project.ID)
 	assert.NotNil(t, days[1].Releases, "empty child collections are JSON arrays")
 	assert.Empty(t, days[1].Releases)
+	assert.Equal(t, [activity.CommitSlotCount]int{47: 1}, days[1].CommitSlots)
 	days, _, err = svc.Browse(ctx, nil, &activity.Cursor{Day: "2026-11-16"}, 20)
 	require.NoError(t, err)
 	require.Len(t, days, 2)

@@ -19,10 +19,16 @@ func registerJournalPaths(t *openapi3.T) {
 		"project":  optRef("关联公开项目", "JournalProject"),
 		"first_at": reqStr("当天首条活动的时刻，RFC3339"), "last_at": reqStr("当天末条活动的时刻，RFC3339"),
 		"commit_count": optInt("当天提交总数"), "release_count": optInt("当天公开发布总数"),
+		"feature_count": optInt("当天标题以 feat 开头的提交数"), "fix_count": optInt("当天标题以 fix 开头的提交数"),
+		"commit_slots": {Value: &openapi3.Schema{
+			Type: &openapi3.Types{openapi3.TypeArray}, MinItems: 48, MaxItems: new(uint64(48)),
+			Description: "上海时间一天 48 个半小时各有多少次提交",
+			Items:       optInt(""),
+		}},
 		"summary":  reqStr("从真实版本标题或提交主题提取的摘要"),
 		"commits":  refArray("时间线最多六条；日卡详情返回该日完整提交", "JournalCommit"),
 		"releases": refArray("当天所有公开版本", "JournalRelease"),
-	}, "day", "project", "first_at", "last_at", "commit_count", "release_count", "summary", "commits", "releases")
+	}, "day", "project", "first_at", "last_at", "commit_count", "release_count", "feature_count", "fix_count", "commit_slots", "summary", "commits", "releases")
 	registerSchema(t, "JournalNoteEntry", openapi3.Schemas{
 		"kind": strEnum("手写条目", "note"), "note": optRef("已发布手记", "PublicNoteDTO"),
 	}, "kind", "note")
