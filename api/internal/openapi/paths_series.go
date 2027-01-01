@@ -44,6 +44,7 @@ func registerSeriesPaths(t *openapi3.T) {
 		"slug":            reqStr("文章 slug"),
 		"title":           reqStr("章节标题"),
 		"excerpt":         optStr("文章摘要"),
+		"cover_image":     reqStr("封面图 URL，没有封面为空串"),
 		"reading_minutes": optInt("按正文字数估算的阅读分钟数，至少为 1"),
 		"chapter_no":      optInt("全书连续章节号（从 1 起）"),
 		"status":          optStr("文章状态（仅管理视角输出，公开视角缺省）"),

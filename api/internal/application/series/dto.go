@@ -51,6 +51,8 @@ type ChapterDTO struct {
 	Title  string `json:"title"`
 	// Excerpt 文章摘要，可能为空串
 	Excerpt string `json:"excerpt"`
+	// CoverImage 封面图 URL，没有封面为空串
+	CoverImage string `json:"cover_image"`
 	// ReadingMinutes 按正文字数估算的阅读分钟数，至少为 1
 	ReadingMinutes int `json:"reading_minutes"`
 	// ChapterNo 全书展示序号（1 起；公开视角按可见章节连续编号）
@@ -182,6 +184,7 @@ func buildDetailDTO(s *domain.Series, chapters []domain.Chapter, publicView bool
 			Slug:           ch.Slug,
 			Title:          ch.Title,
 			Excerpt:        ch.Excerpt,
+			CoverImage:     ch.CoverImage,
 			ReadingMinutes: domainpost.ReadingMinutes(ch.ContentLength),
 			ChapterNo:      no,
 			PublishedAt:    formatPublishedAt(ch.PublishedAt),
