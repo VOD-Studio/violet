@@ -7,14 +7,15 @@ import { MAX_TWEET_IMAGES } from "@features/tweets/model/types";
 import TweetCard from "@features/tweets/ui/TweetCard";
 import TweetCommentSection from "@features/tweets/ui/TweetCommentSection";
 import { TweetDetailRail } from "@features/tweets/ui/TweetDetailRail";
+import { tweetColumns } from "@features/tweets/ui/TweetTimeline";
 import { ApiError } from "@shared/api/error";
 import { SITE_URL } from "@shared/config/env";
 import { getForwardedCookie } from "@shared/server/cookies";
-import { HistoryBack } from "@shared/ui/history-back";
+import { LakeBack, LakeNotice, LakePage, LakeRetry, Shimmer } from "@shared/ui/lake-page";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { createServerOnlyFn } from "@tanstack/react-start";
-import { Button, Empty, PageShell, ScrollArea, Skeleton } from "@violet/ui";
+import { WaterButton } from "@violet/ui";
 import { useEffect, useRef } from "react";
 
 const requestCookie = createServerOnlyFn(() => getForwardedCookie());
@@ -25,40 +26,36 @@ const isMissingTweet = (error: unknown) =>
 
 function TweetDetailPending() {
 	return (
-		<PageShell>
-			<div role="status" aria-label="正在加载推文" className="mx-auto w-full max-w-280">
-				<Skeleton className="h-48 w-full rounded-xl" />
+		<LakePage>
+			<div role="status" aria-label="正在加载推文" className="max-w-165">
+				<Shimmer className="h-65" />
 			</div>
-		</PageShell>
+		</LakePage>
 	);
 }
 
 function TweetDetailNotFound() {
 	return (
-		<PageShell>
-			<Empty
-				title="推文不存在"
-				description="该推文可能已被删除或链接有误。"
+		<LakePage>
+			<LakeNotice
+				title="这条推文不在了"
+				description="可能已经删除，也可能链接不对。"
 				action={
-					<Button asChild variant="outline">
-						<Link to="/tweets">返回时间线</Link>
-					</Button>
+					<WaterButton asChild>
+						<Link to="/tweets">看其他推文</Link>
+					</WaterButton>
 				}
 			/>
-		</PageShell>
+		</LakePage>
 	);
 }
 
 function TweetDetailError() {
 	const router = useRouter();
 	return (
-		<PageShell>
-			<Empty
-				title="推文暂时加载失败"
-				description="重试不会离开当前地址。"
-				action={<Button onClick={() => void router.invalidate()}>重试</Button>}
-			/>
-		</PageShell>
+		<LakePage>
+			<LakeRetry title="推文没加载出来" onRetry={() => void router.invalidate()} />
+		</LakePage>
 	);
 }
 
@@ -86,52 +83,36 @@ function TweetDetailPage() {
 	if (!current) throw error ?? notFound();
 
 	return (
-		<PageShell>
-			<div className="mx-auto flex w-full max-w-280 flex-col gap-4 font-reading">
-				<HistoryBack
-					fallbackTo="/tweets"
-					className="min-h-11 w-fit shrink-0 gap-1.5 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-				>
-					返回时间线
-				</HistoryBack>
-
-				<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] lg:gap-12 xl:gap-18">
-					<div key={id} className="flex min-w-0 flex-col gap-4">
-						<TweetCard
-							tweet={current}
-							variant="detail"
-							initialImageIndex={image === undefined ? undefined : image - 1}
-							onDeleted={() => void navigate({ to: "/tweets" })}
-						/>
-						<TweetCommentSection
-							tweetId={current.id}
-							tweetAuthorId={current.author.id}
-							commentCount={current.comment_count}
-						/>
-					</div>
-					<div className="min-w-0 lg:sticky lg:top-24">
-						{/* 隐藏的推文只有作者与管理员能打开，作者卡片与引用按公开口径读取，这里不再请求 */}
-						{current.hidden ? (
-							<p className="text-muted-foreground rounded-lg border p-4 text-sm">
-								这条推文已隐藏，作者卡片和引用不公开显示。
-							</p>
-						) : (
-							<ScrollArea
-								key={`${id}:rail`}
-								aria-label="作者与引用"
-								className="-m-1 lg:max-h-[calc(100dvh-7rem)]"
-								viewportClassName="overscroll-auto! max-lg:overflow-visible!"
-							>
-								<TweetDetailRail
-									tweetId={current.id}
-									quoteCount={current.quote_count}
-								/>
-							</ScrollArea>
-						)}
-					</div>
+		<LakePage>
+			<LakeBack to="/tweets" label="全部推文" history />
+			<div className={tweetColumns}>
+				<div key={id} className="min-w-0">
+					<TweetCard
+						tweet={current}
+						variant="detail"
+						initialImageIndex={image === undefined ? undefined : image - 1}
+						onDeleted={() => void navigate({ to: "/tweets" })}
+					/>
+					<TweetCommentSection
+						tweetId={current.id}
+						tweetAuthorId={current.author.id}
+						commentCount={current.comment_count}
+					/>
 				</div>
+				{/* 隐藏的推文只有作者与管理员能打开，作者卡片与引用按公开口径读取，这里不再请求 */}
+				{current.hidden ? (
+					<p className="text-muted-foreground max-lg:mt-10">
+						这条推文已隐藏，作者卡片和引用不公开显示。
+					</p>
+				) : (
+					<TweetDetailRail
+						key={`${id}:rail`}
+						tweetId={current.id}
+						quoteCount={current.quote_count}
+					/>
+				)}
 			</div>
-		</PageShell>
+		</LakePage>
 	);
 }
 

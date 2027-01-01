@@ -1,13 +1,3 @@
-.back {
-	height: 42px;
-	margin-bottom: 26px;
-	font-size: 1rem;
-}
-
-.back:hover {
-	background: color-mix(in oklab, var(--lake-bubble) 62%, transparent);
-}
-
 /* 书立在水里，文字在右边，和书的中线对齐 */
 .hero {
 	position: relative;

@@ -134,10 +134,9 @@ describe("公开图集用户流", () => {
 				.getAllByRole("img")
 				.map((image) => image.getAttribute("alt")),
 		).toEqual(items.slice(0, 3).map((item) => item.alt_text));
-		expect(within(album).getByText("新疆")).toBeTruthy();
-		expect(within(album).getByText("看全部")).toBeTruthy();
+		expect(within(album).getByText("6 张，2026 年 8 月，新疆")).toBeTruthy();
 		expect(album.querySelector("button, a")).toBeNull();
-		expect(screen.getByText(/个相册/).textContent).toBe("7 个相册 · 112 张");
+		expect(screen.getByText("7 个相册，112 张")).toBeTruthy();
 		expect(screen.getAllByRole("link")).toHaveLength(1);
 	});
 
@@ -148,7 +147,7 @@ describe("公开图集用户流", () => {
 		expect(screen.getAllByRole("link")).toHaveLength(1);
 	});
 
-	it("其余相册使用独立封面链接，精选不再出现在网格", () => {
+	it("每本都是一叠照片和一个链接，最新的一本不重复出现", () => {
 		feedQuery.galleries = [
 			gallery,
 			{ ...gallery, id: "gallery-2", slug: "old-street", title: "旧街", location: "" },
@@ -157,7 +156,7 @@ describe("公开图集用户流", () => {
 		expect(screen.getAllByRole("link")).toHaveLength(2);
 		expect(
 			within(screen.getByRole("link", { name: "查看相册：旧街" })).getAllByRole("img"),
-		).toHaveLength(1);
+		).toHaveLength(3);
 		expect(screen.getAllByRole("heading", { name: "夏日微光" })).toHaveLength(1);
 	});
 
@@ -166,7 +165,7 @@ describe("公开图集用户流", () => {
 		render(<GalleryBrowsePage />);
 		fireEvent.error(screen.getAllByRole("img")[0]);
 		expect(screen.getByRole("img", { name: items[0].alt_text }).textContent).toBe(
-			"图片暂时无法显示",
+			"这张图打不开",
 		);
 		expect(screen.getByRole("link", { name: "查看相册：夏日微光" })).toBeTruthy();
 	});
@@ -174,10 +173,10 @@ describe("公开图集用户流", () => {
 	it("没有公开相册时不显示精选或伪造封面", () => {
 		summaryQuery.data = { album_count: 0, image_count: 0 };
 		render(<GalleryBrowsePage />);
-		expect(screen.getByText("暂无图集")).toBeTruthy();
+		expect(screen.getByText("还没有图集")).toBeTruthy();
 		expect(screen.queryByRole("link")).toBeNull();
 		expect(screen.queryByRole("img")).toBeNull();
-		expect(screen.getByText(/个相册/).textContent).toBe("0 个相册 · 0 张");
+		expect(screen.queryByText(/个相册/)).toBeNull();
 	});
 
 	it("总数请求失败仍保留相册并可单独重试", () => {
@@ -186,7 +185,7 @@ describe("公开图集用户流", () => {
 		summaryQuery.isError = true;
 		render(<GalleryBrowsePage />);
 		expect(screen.getByRole("link", { name: "查看相册：夏日微光" })).toBeTruthy();
-		fireEvent.click(screen.getByRole("button", { name: "重试总数" }));
+		fireEvent.click(screen.getByRole("button", { name: "再取一次" }));
 		expect(summaryQuery.refetch).toHaveBeenCalledTimes(1);
 	});
 
@@ -255,8 +254,8 @@ describe("公开图集用户流", () => {
 		feedQuery.loadMoreFailed = true;
 		render(<GalleryBrowsePage />);
 
-		expect((await screen.findByRole("alert")).textContent).toBe("加载下一页失败，请重试");
-		fireEvent.click(screen.getByRole("button", { name: "重试加载" }));
+		expect((await screen.findByRole("alert")).textContent).toBe("后面的没加载出来。");
+		fireEvent.click(screen.getByRole("button", { name: "再试一次" }));
 
 		expect(feedQuery.loadMore).toHaveBeenCalledTimes(1);
 	});

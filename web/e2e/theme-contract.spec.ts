@@ -303,7 +303,7 @@ for (const appearance of ["light", "dark"] as const) {
 			await page.goto("/galleries", { waitUntil: "load" });
 			await page.locator('a[href="/galleries/contract-gallery"]').first().click();
 			await page.waitForURL("**/galleries/contract-gallery");
-			await page.locator("figure button").first().click();
+			await page.getByRole("button", { name: "契约样例图" }).click();
 			const dialog = page.locator('[role="dialog"][aria-label="图片预览"]');
 			await expect(dialog).toBeVisible();
 			await expect(page.locator(".dialect-immersive")).toHaveCount(0);

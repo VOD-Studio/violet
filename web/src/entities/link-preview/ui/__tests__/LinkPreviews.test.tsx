@@ -107,6 +107,19 @@ describe("链接预览异步回填", () => {
 		client.clear();
 	});
 
+	it("轮询途中失败就退回原链接，不一直显示加载", async () => {
+		vi.mocked(apiPost)
+			.mockResolvedValueOnce({ cards: {}, pending: [readyURL], unavailable: [] })
+			.mockRejectedValue(new ApiError({ error: "INTERNAL", message: "出错了", status: 500 }));
+		const { client, container } = mountPreviews([readyURL]);
+		await act(() => vi.advanceTimersByTimeAsync(50));
+		expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+		await act(() => vi.advanceTimersByTimeAsync(2_050));
+		expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+		expect(screen.getAllByText(readyURL)[0].closest("a")?.getAttribute("href")).toBe(readyURL);
+		client.clear();
+	});
+
 	it("离开页面后停止等待链接的查询", async () => {
 		vi.mocked(apiPost).mockResolvedValue({ cards: {}, pending: [readyURL], unavailable: [] });
 		const { unmount, client } = mountPreviews([readyURL]);

@@ -7,6 +7,16 @@
 	padding: 118px 0 70px;
 }
 
+.back {
+	height: 42px;
+	margin-bottom: 26px;
+	font-size: 1rem;
+}
+
+.back:hover {
+	background: color-mix(in oklab, var(--lake-bubble) 62%, transparent);
+}
+
 .head {
 	display: flex;
 	align-items: flex-end;
@@ -130,6 +140,18 @@
 	}
 }
 
+.head.inline {
+	flex-flow: row wrap;
+	align-items: center;
+	justify-content: space-between;
+}
+
+@media (min-width: 1081px) {
+	.head.inline {
+		align-items: flex-end;
+	}
+}
+
 @media (max-width: 899px) {
 	.page {
 		width: calc(100% - 40px);
@@ -153,6 +175,10 @@
 	.tools {
 		gap: 8px;
 		width: 100%;
+	}
+
+	.inline .tools {
+		width: auto;
 	}
 
 	.notice {

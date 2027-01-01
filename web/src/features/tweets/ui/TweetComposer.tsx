@@ -4,7 +4,8 @@ import type { QuotedTweet, Tweet } from "@entities/tweet/model/types";
 import { useMe } from "@features/auth/api/queries";
 import { avatarUrl } from "@shared/lib/image-url";
 import { isImageURL } from "@shared/lib/url";
-import { Avatar, Button, Label, Modal, Textarea } from "@violet/ui";
+import { useHydrated } from "@tanstack/react-router";
+import { Avatar, Label, WaterButton, WaterDialog } from "@violet/ui";
 import { SquarePen } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useExternalTweetPreview } from "../hooks/useExternalTweetPreview";
@@ -33,6 +34,7 @@ export function TweetComposer({
 	quickAccess = false,
 }: TweetComposerProps = {}) {
 	const me = useMe();
+	const user = useHydrated() ? me.data : null;
 	const [content, setContent] = useState("");
 	const [mode, setMode] = useState<"write" | "external">("write");
 	const inlineRef = useRef<HTMLDivElement>(null);
@@ -129,30 +131,34 @@ export function TweetComposer({
 			aria-label="发布推文"
 			aria-busy={submission.isPending}
 			className={
-				quotedTweet ? `${styles.composer} ${styles.quotedComposer}` : styles.composer
+				quotedTweet || quickOpen
+					? `${styles.composer} ${styles.quotedComposer}`
+					: styles.composer
 			}
 		>
-			{me.data && (
+			{user ? (
 				<Avatar
-					src={avatarUrl(me.data.avatar_url, me.data.username)}
-					name={me.data.username}
+					src={avatarUrl(user.avatar_url, user.username)}
+					name={user.username}
 					alt=""
-					className={styles.avatar}
+					size={40}
 				/>
+			) : (
+				<span className="size-10 rounded-full bg-muted" />
 			)}
 			<div className={styles.editor}>
 				<Label htmlFor={contentId} className="sr-only">
 					推文正文
 				</Label>
-				<Textarea
+				<textarea
 					id={contentId}
 					ref={textareaRef}
-					variant="outline"
-					autoSize={{ minRows: 2, maxRows: 10 }}
+					rows={1}
+					className={styles.input}
 					value={content}
 					onChange={(event) => setContent(event.target.value)}
 					onPaste={handlePaste}
-					placeholder="有什么新鲜事？"
+					placeholder={quotedTweet ? "说点什么" : "这会儿在想什么"}
 					disabled={submission.isPending}
 					aria-invalid={overLimit || !!submission.error}
 					aria-describedby={`${countId}${overLimit || submission.error ? ` ${errorId}` : ""}`}
@@ -171,7 +177,7 @@ export function TweetComposer({
 			{externalMode && external.preview && (
 				<div className={styles.references}>
 					<ExternalTweetPreviewPanel state={external} disabled={submission.isPending} />
-					<Button
+					<WaterButton
 						variant="ghost"
 						size="sm"
 						className="mt-2"
@@ -179,7 +185,7 @@ export function TweetComposer({
 						onClick={() => changeMode("write")}
 					>
 						取消 X 转发
-					</Button>
+					</WaterButton>
 				</div>
 			)}
 			{(media.images.length > 0 || quotedTweet) && (
@@ -200,7 +206,7 @@ export function TweetComposer({
 					className={`${styles.status} text-sm text-destructive`}
 				>
 					{overLimit
-						? `正文不能超过 ${MAX_TWEET_WEIGHT} 权重字符，请精简后发布。`
+						? `正文最多 ${MAX_TWEET_WEIGHT} 个字符，一个汉字算两个，删掉一些再发。`
 						: submission.error}
 				</p>
 			)}
@@ -236,29 +242,28 @@ export function TweetComposer({
 				{!quickOpen && form}
 			</div>
 			{(hasScrolledPast || quickOpen) && (
-				<Button
-					variant="primary"
+				<WaterButton
 					aria-haspopup="dialog"
-					className="fixed right-4 bottom-24 z-30 lg:right-8 lg:bottom-8"
-					leftIcon={<SquarePen />}
+					className={styles.quick}
 					onClick={() => {
 						const height = inlineRef.current?.getBoundingClientRect().height;
 						if (height !== undefined) setInlineHeight(height);
 					}}
 				>
+					<SquarePen aria-hidden="true" />
 					写推文
-				</Button>
+				</WaterButton>
 			)}
-			<Modal
+			<WaterDialog
 				open={quickOpen}
 				onOpenChange={(open) => {
 					if (!open) setInlineHeight(null);
 				}}
 				title="写推文"
-				size="lg"
+				size="md"
 			>
 				{quickOpen && form}
-			</Modal>
+			</WaterDialog>
 		</>
 	);
 }

@@ -175,9 +175,28 @@ describe("TweetComposer", () => {
 		);
 	});
 
+	it("平时不写字数，快满、写长了和超出时才说出来，超出后不能发", () => {
+		render(<TweetComposer />);
+		const input = screen.getByPlaceholderText("这会儿在想什么");
+		const write = (weight: number) =>
+			fireEvent.change(input, { target: { value: "a".repeat(weight) } });
+		const publish = screen.getByRole("button", { name: "发出去" });
+
+		write(10);
+		expect(screen.getByText(/^还剩/).className).toBe("sr-only");
+		write(270);
+		expect(screen.getByText("还剩 10").className).toBe("");
+		write(281);
+		expect(screen.getByText("长推文，281 / 25000")).toBeTruthy();
+		expect(publish.hasAttribute("disabled")).toBe(false);
+		write(25_003);
+		expect(screen.getByText("多了 3")).toBeTruthy();
+		expect(publish.hasAttribute("disabled")).toBe(true);
+	});
+
 	it("选择表情后在输入框插入 [name] 占位符", () => {
 		render(<TweetComposer />);
-		const textarea = screen.getByPlaceholderText("有什么新鲜事？") as HTMLTextAreaElement;
+		const textarea = screen.getByPlaceholderText("这会儿在想什么") as HTMLTextAreaElement;
 		fireEvent.change(textarea, { target: { value: "今天天气真好 " } });
 
 		const selectBtn = screen.getByTestId("mock-select-emoji");
@@ -188,7 +207,7 @@ describe("TweetComposer", () => {
 
 	it("选择纯文字表情插入 text_content", () => {
 		render(<TweetComposer />);
-		const textarea = screen.getByPlaceholderText("有什么新鲜事？") as HTMLTextAreaElement;
+		const textarea = screen.getByPlaceholderText("这会儿在想什么") as HTMLTextAreaElement;
 
 		// 直接调用捕获的 onSelect（在 act 中触发以刷新 state）
 		act(() => {
@@ -205,7 +224,7 @@ describe("TweetComposer", () => {
 	});
 	it("选择自定义表情插入 [name:uuid] 占位符", () => {
 		render(<TweetComposer />);
-		const textarea = screen.getByPlaceholderText("有什么新鲜事？") as HTMLTextAreaElement;
+		const textarea = screen.getByPlaceholderText("这会儿在想什么") as HTMLTextAreaElement;
 
 		act(() => {
 			emojiPickerOnSelect?.({
@@ -237,11 +256,11 @@ describe("TweetComposer", () => {
 		expect(event.defaultPrevented).toBe(true);
 		expect(uploadFileMock).toHaveBeenCalledWith(file, { onProgress: expect.any(Function) });
 		expect(screen.getByLabelText("移除图片")).toBeTruthy();
-		expect((screen.getByRole("button", { name: "发布" }) as HTMLButtonElement).disabled).toBe(
+		expect((screen.getByRole("button", { name: "发出去" }) as HTMLButtonElement).disabled).toBe(
 			true,
 		);
 		await act(async () => finishUpload({ url: "/pasted.png" }));
-		fireEvent.click(screen.getByRole("button", { name: "发布" }));
+		fireEvent.click(screen.getByRole("button", { name: "发出去" }));
 		expect(mutateMock).toHaveBeenCalledWith(
 			{ content: "配图", images: ["/pasted.png"], quote_of: undefined },
 			expect.any(Object),
@@ -334,14 +353,14 @@ describe("TweetComposer", () => {
 			new ApiError({ error: "EXTERNAL_MEDIA_FAILED", message: "图片准备失败", status: 400 }),
 		);
 		render(<TweetComposer />);
-		const textarea = screen.getByPlaceholderText("有什么新鲜事？") as HTMLTextAreaElement;
+		const textarea = screen.getByPlaceholderText("这会儿在想什么") as HTMLTextAreaElement;
 		fireEvent.change(textarea, { target: { value: "保留我的感想" } });
 		await openExternalPreview();
 		expect(screen.getByRole("alert").textContent).toContain("图片准备失败");
 		expect(
 			(screen.getByRole("textbox", { name: "推文正文" }) as HTMLTextAreaElement).value,
 		).toBe("保留我的感想");
-		expect((screen.getByRole("button", { name: "发布" }) as HTMLButtonElement).disabled).toBe(
+		expect((screen.getByRole("button", { name: "发出去" }) as HTMLButtonElement).disabled).toBe(
 			true,
 		);
 		fireEvent.keyDown(screen.getByRole("textbox", { name: "X 推文链接" }), {
@@ -351,7 +370,7 @@ describe("TweetComposer", () => {
 			expect(screen.queryByRole("textbox", { name: "X 推文链接" })).toBeNull(),
 		);
 		fireEvent.change(textarea, { target: { value: "继续编辑感想" } });
-		fireEvent.click(screen.getByRole("button", { name: "发布" }));
+		fireEvent.click(screen.getByRole("button", { name: "发出去" }));
 		expect(mutateMock.mock.calls[0][0]).toEqual({
 			content: "继续编辑感想",
 			images: [],
@@ -367,7 +386,7 @@ describe("TweetComposer", () => {
 		});
 		render(<TweetComposer />);
 		await openExternalPreview();
-		const submit = screen.getByRole("button", { name: "发布" });
+		const submit = screen.getByRole("button", { name: "发出去" });
 		fireEvent.click(submit);
 		fireEvent.click(submit);
 		expect(mutateMock).toHaveBeenCalledTimes(1);
@@ -389,10 +408,10 @@ describe("TweetComposer", () => {
 	it("发布时原文变化要求重新预览，感想和链接保留", async () => {
 		previewPostMock.mockResolvedValue(previewFixture());
 		render(<TweetComposer />);
-		const textarea = screen.getByPlaceholderText("有什么新鲜事？") as HTMLTextAreaElement;
+		const textarea = screen.getByPlaceholderText("这会儿在想什么") as HTMLTextAreaElement;
 		fireEvent.change(textarea, { target: { value: "感想草稿" } });
 		await openExternalPreview();
-		fireEvent.click(screen.getByRole("button", { name: "发布" }));
+		fireEvent.click(screen.getByRole("button", { name: "发出去" }));
 		act(() =>
 			mutateMock.mock.calls[0][1].onError(
 				new ApiError({
@@ -406,7 +425,7 @@ describe("TweetComposer", () => {
 		expect(
 			(screen.getByRole("textbox", { name: "X 推文链接" }) as HTMLInputElement).value,
 		).toBe("https://x.com/jack/status/20");
-		expect((screen.getByRole("button", { name: "发布" }) as HTMLButtonElement).disabled).toBe(
+		expect((screen.getByRole("button", { name: "发出去" }) as HTMLButtonElement).disabled).toBe(
 			true,
 		);
 		await act(async () => fireEvent.click(screen.getByRole("button", { name: "预览原文" })));
@@ -436,11 +455,11 @@ describe("TweetComposer", () => {
 		expect(screen.getByRole("button", { name: "移除图片" })).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "添加链接" }));
 		fireEvent.click(screen.getByRole("button", { name: "转发 X 推文" }));
-		expect((screen.getByRole("button", { name: "发布" }) as HTMLButtonElement).disabled).toBe(
+		expect((screen.getByRole("button", { name: "发出去" }) as HTMLButtonElement).disabled).toBe(
 			true,
 		);
 		fireEvent.click(screen.getByRole("button", { name: "取消 X 转发" }));
-		fireEvent.click(screen.getByRole("button", { name: "发布" }));
+		fireEvent.click(screen.getByRole("button", { name: "发出去" }));
 		expect(mutateMock.mock.calls[0][0]).toEqual({
 			content: "我的草稿",
 			images: ["/pasted.png"],
@@ -504,10 +523,10 @@ describe("TweetComposer", () => {
 		});
 		render(<TweetComposer />);
 		await openExternalPreview();
-		expect((screen.getByRole("button", { name: "发布" }) as HTMLButtonElement).disabled).toBe(
+		expect((screen.getByRole("button", { name: "发出去" }) as HTMLButtonElement).disabled).toBe(
 			true,
 		);
-		fireEvent.click(screen.getByRole("button", { name: "发布" }));
+		fireEvent.click(screen.getByRole("button", { name: "发出去" }));
 		expect(mutateMock).not.toHaveBeenCalled();
 	});
 
@@ -550,7 +569,7 @@ describe("TweetComposer", () => {
 		);
 
 		rerender(<TweetComposer quotedTweet={quotedTweet} onCancelQuote={onCancelQuote} />);
-		fireEvent.click(screen.getByRole("button", { name: "发布" }));
+		fireEvent.click(screen.getByRole("button", { name: "发出去" }));
 		expect(mutateMock).toHaveBeenCalledWith(
 			{ content: "保留草稿", images: [], quote_of: "quoted-target" },
 			expect.any(Object),

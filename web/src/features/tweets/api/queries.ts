@@ -176,13 +176,19 @@ export const useTweetReplies = (
 	});
 
 /** 当前全站置顶推文；没有置顶时为 null。 */
-export function usePinnedTweet(enabled = true) {
-	return useQuery({
+export const pinnedTweetOptions = (cookie?: string) =>
+	queryOptions({
 		queryKey: tweetKeys.pinned,
-		queryFn: ({ signal }) => apiGet<Tweet | null>("/tweets/pinned", { signal }),
-		enabled,
 		staleTime: 60_000,
 		// is_liked 因访客而异，换登录身份时与时间线一起丢弃。
 		meta: { viewerDependent: true },
+		queryFn: ({ signal }) =>
+			apiGet<Tweet | null>("/tweets/pinned", {
+				signal,
+				...(cookie ? { headers: { Cookie: cookie } } : {}),
+			}),
 	});
+
+export function usePinnedTweet(enabled = true) {
+	return useQuery({ ...pinnedTweetOptions(), enabled });
 }

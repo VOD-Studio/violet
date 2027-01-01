@@ -26,6 +26,7 @@ vi.mock("@features/tweets/api/mutations", () => ({
 const navigateMock = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => navigateMock,
+	useHydrated: () => true,
 	Link: ({ children, onClick, to, params, ...props }: any) => (
 		<a href={to?.replace("$username", params?.username || "")} onClick={onClick} {...props}>
 			{children}
@@ -188,7 +189,7 @@ describe("TweetCard — 点赞交互", () => {
 		const tweet = makeTweet({ like_count: 6, is_liked: true });
 		render(<TweetCard tweet={tweet} />);
 
-		expect(screen.getByTestId("like-button").getAttribute("aria-label")).toBe("取消点赞");
+		expect(screen.getByTestId("like-button").getAttribute("aria-label")).toBe("取消点赞（6）");
 	});
 });
 
@@ -266,7 +267,7 @@ describe("TweetCard — 整卡导航边界", () => {
 describe("TweetCard — Bot 作者标识", () => {
 	afterEach(() => cleanup());
 
-	it("Bot 作者在作者名旁展示 BOT 徽章", () => {
+	it("Bot 作者在作者名旁标「灵伴」", () => {
 		render(
 			<TweetCard
 				tweet={makeTweet({
@@ -274,11 +275,11 @@ describe("TweetCard — Bot 作者标识", () => {
 				})}
 			/>,
 		);
-		expect(screen.getByText("BOT")).toBeTruthy();
+		expect(screen.getByText("灵伴")).toBeTruthy();
 	});
 
-	it("人类作者不展示 BOT 徽章", () => {
+	it("人类作者不标「灵伴」", () => {
 		render(<TweetCard tweet={makeTweet()} />);
-		expect(screen.queryByText("BOT")).toBeNull();
+		expect(screen.queryByText("灵伴")).toBeNull();
 	});
 });

@@ -12,10 +12,10 @@ export function BotBadge({ show }: BotBadgeProps) {
 	if (!show) return null;
 	return (
 		<span
-			className="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-			title="自动化 Bot 账号，内容由程序发布"
+			className="inline-flex shrink-0 items-center rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
+			title="自动化账号，内容由程序发布"
 		>
-			BOT
+			灵伴
 		</span>
 	);
 }

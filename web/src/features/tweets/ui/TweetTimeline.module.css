@@ -1,0 +1,318 @@
+/* 左边一列推文，右边是最近在说话的人、话题和图 */
+.columns {
+	display: grid;
+	grid-template-columns: minmax(0, 660px) minmax(0, 300px);
+	gap: 84px;
+	align-items: start;
+}
+
+.single {
+	max-width: 660px;
+}
+
+/* 同一个人接着说的几条隔得近，水颈垫在它们底下 */
+.feed {
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+}
+
+.feed > [data-joined] {
+	margin-top: -12px;
+}
+
+.discover {
+	display: none;
+}
+
+.more {
+	--selected: var(--lake-float);
+
+	display: flex;
+	justify-content: center;
+	padding-top: 12px;
+}
+
+.end {
+	padding-top: 18px;
+	color: var(--muted-foreground);
+	text-align: center;
+}
+
+.out {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 16px 18px 16px 26px;
+	border-radius: 26px;
+	background: var(--lake-bubble);
+}
+
+.rail {
+	position: sticky;
+	top: 96px;
+	display: grid;
+	gap: 38px;
+	min-width: 0;
+	padding-top: 4px;
+	scroll-margin-top: 96px;
+	outline: none;
+}
+
+/* 引用多的时候比视口高，自己滚。留出的边给聚焦环 */
+.detailRail {
+	top: 88px;
+	/* 与 top 一样，聚焦侧栏时页面才不会跟着挪 */
+	scroll-margin-top: 88px;
+	max-height: calc(100dvh - 104px);
+	margin: -8px -16px;
+	padding: 8px 16px;
+	overflow-y: auto;
+	border-radius: 26px;
+	scrollbar-width: none;
+}
+
+.detailRail:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+.rail h3 {
+	margin-bottom: 12px;
+	font-weight: 650;
+	font-size: 18px;
+}
+
+.quiet {
+	color: var(--muted-foreground);
+}
+
+.people {
+	margin: 0 -12px;
+}
+
+.person {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 7px 12px;
+	border-radius: 26px;
+	transition: background-color 150ms ease-out;
+}
+
+.person:hover {
+	background: color-mix(in oklab, var(--lake-bubble) 58%, transparent);
+}
+
+.person b {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.person small,
+.topic small {
+	color: var(--muted-foreground);
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* 评论直接说在水面上 */
+.comments {
+	--comment-bubble: var(--lake-bubble);
+
+	min-width: 0;
+	padding-top: 44px;
+	scroll-margin-top: 60px;
+}
+
+/* 引用那一栏，头像旁边还有一句话 */
+.quote {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 7px 12px;
+	border-radius: 22px;
+	font-size: 15px;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+	transition: background-color 150ms ease-out;
+}
+
+.quote:hover {
+	background: color-mix(in oklab, var(--lake-bubble) 58%, transparent);
+}
+
+.quote strong {
+	font-weight: 600;
+}
+
+.quote time {
+	font-size: 14px;
+}
+
+.author {
+	--selected: var(--lake-float);
+
+	overflow-wrap: anywhere;
+}
+
+.author h2 {
+	margin-top: 12px;
+	font-weight: 650;
+	font-size: 22px;
+	line-height: 1.4;
+}
+
+.counts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 18px;
+	margin: 12px 0 18px;
+	color: var(--muted-foreground);
+	font-variant-numeric: tabular-nums;
+}
+
+.counts b {
+	color: var(--foreground);
+	font-weight: 650;
+}
+
+.topics {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.topic {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	max-width: 100%;
+	height: 40px;
+	padding: 0 16px;
+	border-radius: 20px;
+	background: color-mix(in oklab, var(--lake-bubble) 62%, transparent);
+	font-weight: 550;
+	transition: background-color 150ms ease-out;
+}
+
+.topic:hover {
+	background: var(--lake-bubble);
+}
+
+.topic span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* 圆角落在四角的格子上，不裁聚焦环 */
+.photos {
+	--corner: 22px;
+
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 6px;
+}
+
+.photo {
+	display: block;
+	aspect-ratio: 1;
+	overflow: hidden;
+	border-radius: 6px;
+	background: var(--lake-soft-strong);
+}
+
+.photos li:first-child .photo {
+	border-top-left-radius: var(--corner);
+}
+
+.photos li:nth-child(3) .photo,
+.photos li:last-child:nth-child(-n + 3) .photo {
+	border-top-right-radius: var(--corner);
+}
+
+.photos li:nth-child(3n + 1):nth-last-child(-n + 3) .photo {
+	border-bottom-left-radius: var(--corner);
+}
+
+.photos li:last-child .photo {
+	border-bottom-right-radius: var(--corner);
+}
+
+.photo img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.photo:hover img {
+	transform: scale(1.06);
+}
+
+.rail :is(a, button):focus-visible,
+.discover:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.photo img {
+		transition: none;
+	}
+}
+
+@media (max-width: 1260px) {
+	.columns {
+		gap: 56px;
+	}
+}
+
+@media (max-width: 1080px) {
+	.columns {
+		grid-template-columns: minmax(0, 1fr) 230px;
+		gap: 40px;
+	}
+}
+
+@media (max-width: 899px) {
+	.columns {
+		display: block;
+	}
+
+	.feed {
+		margin: 0 -8px;
+	}
+
+	.discover {
+		display: inline-flex;
+		align-items: center;
+		height: 36px;
+		margin: -14px 0 8px;
+		border-radius: 10px;
+		color: var(--link);
+		font-weight: 550;
+		font-size: 15px;
+	}
+
+	.rail {
+		position: static;
+		gap: 34px;
+		margin-top: 56px;
+	}
+
+	.detailRail {
+		max-height: none;
+		margin: 48px 0 0;
+		padding: 0;
+		overflow: visible;
+	}
+}

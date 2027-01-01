@@ -1,40 +1,20 @@
 import TweetTimeline from "@features/tweets/ui/TweetTimeline";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { iconProps, PageShell } from "@violet/ui";
-import { ArrowLeft, Hash } from "lucide-react";
+import { LakeBack, LakeHead, LakePage } from "@shared/ui/lake-page";
+import { createFileRoute } from "@tanstack/react-router";
 
 function TopicTimelinePage() {
 	const { tag } = Route.useParams();
-	const navigate = useNavigate();
+	const { auth } = Route.useRouteContext();
 
 	return (
-		<PageShell>
+		<LakePage>
+			<LakeBack to="/tweets" label="全部推文" />
 			<TweetTimeline
 				tag={tag}
-				header={
-					<div className="flex flex-col gap-4">
-						<button
-							type="button"
-							onClick={() => navigate({ to: "/tweets" })}
-							className="inline-flex w-fit items-center gap-2 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-						>
-							<ArrowLeft {...iconProps(14)} />
-							返回时间线
-						</button>
-
-						<header className="flex items-center gap-3">
-							<div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-								<Hash className="size-5" />
-							</div>
-							<div>
-								<h1 className="font-mono text-2xl font-bold">#{tag}#</h1>
-								<p className="text-xs text-muted-foreground">话题聚合时间线</p>
-							</div>
-						</header>
-					</div>
-				}
+				isAuthenticated={auth.isAuthenticated}
+				header={<LakeHead title={`#${tag}#`} detail="提到过这个话题的推文" />}
 			/>
-		</PageShell>
+		</LakePage>
 	);
 }
 

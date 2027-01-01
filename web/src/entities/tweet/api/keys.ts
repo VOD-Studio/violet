@@ -27,6 +27,8 @@ export const tweetKeys = {
 	userTimeline: [...tweetsRoot, "userTimeline"] as const,
 	topicTimeline: [...tweetsRoot, "topicTimeline"] as const,
 	details: [...tweetsRoot, "detail"] as const,
+	/** 这次打开网页后自己最后发的一条的 id；不在列表前缀下，不随时间线一起失效。 */
+	published: () => ["tweet-published"] as const,
 	/** 单条推文详情维度（按 id 区分） */
 	detail: (id: string) => [...tweetKeys.details, id] as const,
 	/** 用户推文列表维度（按 username 与 limit 区分） */

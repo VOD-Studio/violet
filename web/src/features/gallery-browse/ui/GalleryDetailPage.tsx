@@ -1,24 +1,23 @@
 import { usePublishedGallery } from "@entities/gallery/api/queries";
 import { sortedByPosition } from "@entities/gallery/model/sort";
 import type { PublishedGalleryItem } from "@entities/gallery/model/types";
-import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
+import { galleryFacts } from "@entities/gallery/ui/GalleryAlbumContent";
 import { contentImageSources, contentImageUrl } from "@shared/lib/image-url";
-import { HistoryBack } from "@shared/ui/history-back";
+import { useSharedElement } from "@shared/lib/view-transition";
 import { ImagePreview } from "@shared/ui/image-preview";
+import { LakeBack, LakeNotice, LakePage, Shimmer } from "@shared/ui/lake-page";
 import { Link } from "@tanstack/react-router";
-import { Button, Empty, PageShell, Skeleton } from "@violet/ui";
-import { useState } from "react";
+import { WaterButton } from "@violet/ui";
+import { cn } from "cn";
+import { type CSSProperties, useState } from "react";
+import styles from "./Gallery.module.css";
 
 interface GalleryDetailPageProps {
 	slug: string;
 }
 
-/** 网格展示图宽度档：桌面视觉列上限 max-w-5xl=1024px，2048 覆盖 2x DPR；后端只缩不放，小图原图直出。 */
-
-const GRID_IMAGE_WIDTH = 2048;
-
-/** 按视口与 DPR 请求展示图，不把请求宽度当作素材实际宽度。 */
-const GRID_IMAGE_WIDTHS = [640, 1024, 1600, 2048];
+/** 第一张占满一行，按视口与 DPR 取图；其余的最宽半行左右。后端只缩不放，小图原图直出。 */
+const COVER_WIDTHS = [640, 1024, 1600, 2048];
 
 /** 灯箱会话：当前索引与触发按钮（关闭后焦点归还）。 */
 interface LightboxState {
@@ -35,115 +34,88 @@ function itemAlt(item: PublishedGalleryItem, index: number, title: string): stri
 	return item.alt_text || `${title} · 第 ${index + 1} 张`;
 }
 
-/** 公开图集详情，按服务端 position 顺序展示完整内容，点击进入灯箱。 */
+/** 公开图集详情，按服务端 position 顺序展示完整内容，一行一行排满，点击进入灯箱。 */
 export function GalleryDetailPage({ slug }: GalleryDetailPageProps) {
 	const { data: gallery, isLoading, isError } = usePublishedGallery(slug);
 	const [lightbox, setLightbox] = useState<LightboxState>(LIGHTBOX_CLOSED);
+	const cover = useSharedElement({ name: "cover", id: slug });
 
 	if (isLoading) {
 		return (
-			<PageShell>
-				<div className="mx-auto max-w-4xl space-y-8">
-					<Skeleton className="h-5 w-28 rounded-md" />
-					<Skeleton className="h-12 w-2/3 rounded-lg" />
-					<Skeleton className="aspect-4/3 w-full rounded-2xl" />
-				</div>
-			</PageShell>
+			<LakePage aria-busy="true">
+				<LakeBack to="/galleries" label="全部图集" history />
+				<Shimmer className="h-14 w-2/5" />
+				<Shimmer className="mt-10 aspect-3/2 max-h-[70svh] w-full" />
+			</LakePage>
 		);
 	}
 
 	if (isError || !gallery) {
 		return (
-			<PageShell>
-				<Empty
-					title="404"
-					description="图集不存在或尚未发布"
+			<LakePage>
+				<LakeNotice
+					title="没有这个图集"
+					description="可能还没发布，也可能已经拿掉了。"
 					action={
-						<Button variant="outline" size="sm" asChild>
-							<Link to="/galleries">返回图集</Link>
-						</Button>
+						<WaterButton asChild>
+							<Link to="/galleries">看其他图集</Link>
+						</WaterButton>
 					}
-					className="py-20"
 				/>
-			</PageShell>
+			</LakePage>
 		);
 	}
 
-	const date = formatDate(gallery.published_at, "slash-date", "", SITE_TIME_ZONE);
 	const items = sortedByPosition(gallery.items);
 
 	return (
-		<PageShell>
-			<article className="mx-auto max-w-5xl">
-				<HistoryBack
-					fallbackTo="/galleries"
-					className="mb-8 -ml-3 gap-2 rounded-md px-3 py-1.5 text-sm hover:bg-accent"
-				>
-					返回图集
-				</HistoryBack>
-
-				<header className="mx-auto mb-12 max-w-3xl text-center">
-					<h1 className="font-mono font-bold text-4xl leading-tight md:text-5xl">
-						{gallery.title}
-					</h1>
-					{gallery.summary ? (
-						<p className="mt-5 text-muted-foreground text-lg leading-relaxed">
-							{gallery.summary}
-						</p>
-					) : null}
-					{date ? (
-						<time
-							dateTime={gallery.published_at}
-							className="mt-4 block text-muted-foreground text-sm"
-						>
-							{date}
-						</time>
-					) : null}
-					{gallery.location ? (
-						<p className="mt-2 text-muted-foreground text-sm">{gallery.location}</p>
-					) : null}
+		<LakePage>
+			<LakeBack to="/galleries" label="全部图集" history />
+			<article>
+				<header className={styles.head}>
+					<h1>{gallery.title}</h1>
+					{gallery.summary && <p className={styles.summary}>{gallery.summary}</p>}
+					<p className={styles.facts}>{galleryFacts(gallery)}</p>
 				</header>
 
-				<ol className="space-y-12">
+				{items.length === 0 && <LakeNotice title="这一本还是空的" />}
+				<ol className={styles.photos}>
 					{items.map((item, index) => (
-						<li key={item.file_id}>
-							<figure className="space-y-3">
-								<button
-									type="button"
-									onClick={(event) =>
-										setLightbox({
-											open: true,
-											index,
-											trigger: event.currentTarget,
-										})
-									}
-									className="mx-auto block w-full cursor-zoom-in rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-								>
-									<picture>
-										{contentImageSources(item.url, GRID_IMAGE_WIDTHS, 1024).map(
-											(source) => (
-												<source key={source.media} {...source} />
-											),
+						<li
+							key={item.file_id}
+							style={{ "--ratio": ratioOf(item) } as CSSProperties}
+						>
+							<button
+								type="button"
+								onClick={(event) =>
+									setLightbox({
+										open: true,
+										index,
+										trigger: event.currentTarget,
+									})
+								}
+								className={cn(styles.photo, index === 0 && cover.className)}
+								style={index === 0 ? cover.style : undefined}
+							>
+								<picture>
+									{index === 0 &&
+										contentImageSources(item.url, COVER_WIDTHS, 1200).map(
+											(source) => <source key={source.media} {...source} />,
 										)}
-										<img
-											src={contentImageUrl(item.url, {
-												width: GRID_IMAGE_WIDTH,
-											})}
-											alt={itemAlt(item, index, gallery.title)}
-											width={item.width > 0 ? item.width : undefined}
-											height={item.height > 0 ? item.height : undefined}
-											loading={index === 0 ? "eager" : "lazy"}
-											fetchPriority={index === 0 ? "high" : "auto"}
-											className="mx-auto h-auto max-h-[85dvh] max-w-full rounded-xl object-contain"
-										/>
-									</picture>
-								</button>
-								{item.caption ? (
-									<figcaption className="mx-auto max-w-3xl text-center text-muted-foreground text-sm leading-relaxed">
-										{item.caption}
-									</figcaption>
-								) : null}
-							</figure>
+									<img
+										src={contentImageUrl(item.url, {
+											width: index === 0 ? 2048 : 1024,
+										})}
+										alt={itemAlt(item, index, gallery.title)}
+										width={item.width > 0 ? item.width : undefined}
+										height={item.height > 0 ? item.height : undefined}
+										loading={index === 0 ? "eager" : "lazy"}
+										fetchPriority={index === 0 ? "high" : "auto"}
+										draggable={false}
+									/>
+								</picture>
+							</button>
+							{item.caption && <p className={styles.note}>{item.caption}</p>}
 						</li>
 					))}
 				</ol>
@@ -151,6 +123,7 @@ export function GalleryDetailPage({ slug }: GalleryDetailPageProps) {
 				<ImagePreview
 					open={lightbox.open}
 					wheelAction="zoom"
+					className="site-lake"
 					onClose={() => setLightbox((state) => ({ ...state, open: false }))}
 					images={items.map((item) => item.url)}
 					thumbnails={items.map((item) => item.thumbnail || item.url)}
@@ -160,6 +133,11 @@ export function GalleryDetailPage({ slug }: GalleryDetailPageProps) {
 					triggerElement={lightbox.trigger}
 				/>
 			</article>
-		</PageShell>
+		</LakePage>
 	);
+}
+
+/** 没记下尺寸的按横图排。 */
+function ratioOf({ width, height }: PublishedGalleryItem) {
+	return width > 0 && height > 0 ? width / height : 1.5;
 }

@@ -67,14 +67,14 @@ describe("buildTweetCommentConfig.renderBody", () => {
 });
 
 describe("buildTweetCommentConfig.renderMetaBadges", () => {
-	it("Bot 评论作者展示 BOT 徽章", () => {
+	it("Bot 评论作者标「灵伴」", () => {
 		const config = buildConfig();
 		const item = config.map(makeComment({ author: { ...author, is_bot: true } }));
 		render(config.renderMetaBadges?.(item));
-		expect(screen.getByText("BOT")).toBeTruthy();
+		expect(screen.getByText("灵伴")).toBeTruthy();
 	});
 
-	it("人类评论作者不展示 BOT 徽章", () => {
+	it("人类评论作者不标「灵伴」", () => {
 		const config = buildConfig();
 		const item = config.map(makeComment());
 		const { container } = render(config.renderMetaBadges?.(item));

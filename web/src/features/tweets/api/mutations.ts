@@ -27,6 +27,8 @@ export const useCreateTweet = () => {
 			await Promise.all(
 				publicationPrefixes.map((queryKey) => qc.cancelQueries({ queryKey })),
 			);
+			// 要先于时间线写入：时间线按它认出新来的第一条是自己发的
+			qc.setQueryData(tweetKeys.published(), tweet.id);
 			for (const queryKey of publicationPrefixes) {
 				qc.setQueriesData<TweetTimelineCache>({ queryKey }, (old) => {
 					if (

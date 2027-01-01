@@ -29,7 +29,7 @@ export function TweetDetailMedia({ images, className, initialIndex = 0 }: TweetD
 	const go = (next: number) => setIndex((next + images.length) % images.length);
 
 	return (
-		<div className={cn("flex flex-col gap-3", className)}>
+		<div className={cn("mt-3.5 flex flex-col gap-3", className)}>
 			<div
 				role="group"
 				aria-roledescription="图片查看器"
@@ -40,7 +40,7 @@ export function TweetDetailMedia({ images, className, initialIndex = 0 }: TweetD
 					if (event.key === "ArrowLeft") go(current - 1);
 					if (event.key === "ArrowRight") go(current + 1);
 				}}
-				className="group/stage relative flex min-h-56 items-center justify-center overflow-hidden rounded-xl bg-muted/50 lg:h-[min(72svh,760px)] ring-1 ring-border ring-inset outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				className="group/stage relative flex min-h-56 items-center justify-center overflow-hidden rounded-[20px] bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:h-[min(72svh,760px)]"
 			>
 				<button
 					type="button"
@@ -67,7 +67,7 @@ export function TweetDetailMedia({ images, className, initialIndex = 0 }: TweetD
 							type="button"
 							aria-label="上一张"
 							onClick={() => go(current - 1)}
-							className="absolute top-1/2 left-3 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-background/80 text-foreground opacity-0 ring-1 ring-border backdrop-blur transition-opacity group-hover/stage:opacity-100 group-focus-within/stage:opacity-100 hover:bg-background [@media(hover:none)]:opacity-100"
+							className="absolute top-1/2 left-3 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-card/85 text-foreground opacity-0 backdrop-blur transition-opacity group-hover/stage:opacity-100 group-focus-within/stage:opacity-100 hover:bg-card [@media(hover:none)]:opacity-100"
 						>
 							<ChevronLeft className="size-5" />
 						</button>
@@ -75,11 +75,11 @@ export function TweetDetailMedia({ images, className, initialIndex = 0 }: TweetD
 							type="button"
 							aria-label="下一张"
 							onClick={() => go(current + 1)}
-							className="absolute top-1/2 right-3 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-background/80 text-foreground opacity-0 ring-1 ring-border backdrop-blur transition-opacity group-hover/stage:opacity-100 group-focus-within/stage:opacity-100 hover:bg-background [@media(hover:none)]:opacity-100"
+							className="absolute top-1/2 right-3 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-card/85 text-foreground opacity-0 backdrop-blur transition-opacity group-hover/stage:opacity-100 group-focus-within/stage:opacity-100 hover:bg-card [@media(hover:none)]:opacity-100"
 						>
 							<ChevronRight className="size-5" />
 						</button>
-						<span className="absolute right-3 bottom-3 rounded-full bg-background/80 px-2.5 py-0.5 font-mono text-xs text-foreground tabular-nums ring-1 ring-border backdrop-blur">
+						<span className="absolute right-3 bottom-3 rounded-full bg-card/85 px-2.5 py-0.5 text-sm text-foreground tabular-nums backdrop-blur">
 							{current + 1} / {images.length}
 						</span>
 					</>
@@ -95,10 +95,8 @@ export function TweetDetailMedia({ images, className, initialIndex = 0 }: TweetD
 								aria-current={i === current}
 								onClick={() => setIndex(i)}
 								className={cn(
-									"block size-16 overflow-hidden rounded-lg ring-1 ring-border transition-opacity ring-inset",
-									i === current
-										? "ring-2 ring-primary"
-										: "opacity-70 hover:opacity-100",
+									"block size-16 cursor-pointer overflow-hidden rounded-2xl transition-opacity focus-visible:outline-2 focus-visible:outline-ring",
+									i === current ? "opacity-100" : "opacity-50 hover:opacity-100",
 								)}
 							>
 								<img

@@ -1,7 +1,7 @@
 import type { Emoji } from "@entities/emoji/model/types";
 import { EmojiPicker } from "@features/emojis/ui/EmojiPicker";
 import { urlErrorMessage, validateUrl } from "@shared/lib/url";
-import { Button, Input, Label, Popover, PopoverContent, PopoverTrigger } from "@violet/ui";
+import { Input, Label, Popover, PopoverContent, PopoverTrigger, WaterButton } from "@violet/ui";
 import { Hash, ImagePlus, Link2, Smile } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ExternalTweetPreviewState } from "../hooks/useExternalTweetPreview";
@@ -57,155 +57,163 @@ export function TweetComposerToolbar({
 	return (
 		<>
 			<div className={styles.toolbar}>
-				<div className="flex items-center gap-1">
-					<input
-						ref={inputRef}
-						type="file"
-						accept="image/*"
-						multiple
-						className="hidden"
-						aria-label="上传推文图片"
-						onChange={async (event) => {
-							await images.onFiles(event.target.files);
-							if (inputRef.current) inputRef.current.value = "";
-						}}
-					/>
-					<Button
-						variant="ghost"
-						size="sm"
-						iconOnly
-						aria-label="添加图片"
-						title={`添加图片（${images.count}/${MAX_TWEET_IMAGES}）`}
-						onClick={() => inputRef.current?.click()}
-						disabled={
-							publishing.pending ||
-							images.count >= MAX_TWEET_IMAGES ||
-							images.uploading
-						}
-					>
-						<ImagePlus />
-					</Button>
-					<Popover
-						open={linkOpen || editingExternal}
-						onOpenChange={(open) => {
-							if (!open && editingExternal) external?.onToggle();
-							setLinkOpen(open);
-						}}
-					>
-						<PopoverTrigger asChild>
-							<Button
-								variant="ghost"
-								size="sm"
-								iconOnly
-								aria-label="添加链接"
-								disabled={publishing.pending}
-							>
-								<Link2 />
-							</Button>
-						</PopoverTrigger>
-						<PopoverContent
-							align="start"
-							className={styles.sourcePopover}
+				<input
+					ref={inputRef}
+					type="file"
+					accept="image/*"
+					multiple
+					className="hidden"
+					aria-label="上传推文图片"
+					onChange={async (event) => {
+						await images.onFiles(event.target.files);
+						if (inputRef.current) inputRef.current.value = "";
+					}}
+				/>
+				<WaterButton
+					variant="ghost"
+					iconOnly
+					aria-label="添加图片"
+					title={`添加图片（${images.count}/${MAX_TWEET_IMAGES}）`}
+					onClick={() => inputRef.current?.click()}
+					disabled={
+						publishing.pending || images.count >= MAX_TWEET_IMAGES || images.uploading
+					}
+				>
+					<ImagePlus />
+				</WaterButton>
+				<Popover
+					open={linkOpen || editingExternal}
+					onOpenChange={(open) => {
+						if (!open && editingExternal) external?.onToggle();
+						setLinkOpen(open);
+					}}
+				>
+					<PopoverTrigger asChild>
+						<WaterButton
+							variant="ghost"
+							iconOnly
 							aria-label="添加链接"
-							onCloseAutoFocus={restoreFocus}
+							disabled={publishing.pending}
 						>
-							{!editingExternal && <InsertField kind="link" onInsert={insert} />}
-							{external && (!external.active || editingExternal) && (
-								<Button
-									variant="ghost"
-									size="sm"
-									onClick={() => {
-										setLinkOpen(editingExternal);
-										external.onToggle();
-									}}
-								>
-									{editingExternal ? "取消 X 转发" : "转发 X 推文"}
-								</Button>
-							)}
-							{editingExternal && external && (
-								<ExternalTweetPreviewPanel
-									state={external.state}
-									disabled={publishing.pending}
-								/>
-							)}
-						</PopoverContent>
-					</Popover>
-					<Popover open={topicOpen} onOpenChange={setTopicOpen}>
-						<PopoverTrigger asChild>
-							<Button
-								variant="ghost"
-								size="sm"
-								iconOnly
-								aria-label="添加话题"
-								disabled={publishing.pending}
-							>
-								<Hash />
-							</Button>
-						</PopoverTrigger>
-						<PopoverContent
-							align="start"
-							className={styles.sourcePopover}
-							aria-label="添加话题"
-							onCloseAutoFocus={restoreFocus}
-						>
-							<InsertField kind="topic" onInsert={insert} />
-						</PopoverContent>
-					</Popover>
-					<EmojiPicker
-						onSelect={onEmojiSelect}
+							<Link2 />
+						</WaterButton>
+					</PopoverTrigger>
+					<PopoverContent
 						align="start"
-						closeOnSelect={false}
-						trigger={
-							<Button
+						className={styles.sourcePopover}
+						aria-label="添加链接"
+						onCloseAutoFocus={restoreFocus}
+					>
+						{!editingExternal && <InsertField kind="link" onInsert={insert} />}
+						{external && (!external.active || editingExternal) && (
+							<WaterButton
 								variant="ghost"
 								size="sm"
-								iconOnly
-								aria-label="添加表情"
-								title="添加表情"
-								disabled={publishing.pending}
+								onClick={() => {
+									setLinkOpen(editingExternal);
+									external.onToggle();
+								}}
 							>
-								<Smile />
-							</Button>
-						}
-					/>
-					<span
-						id={countId}
-						className={`${styles.counter} ${charCount > MAX_TWEET_WEIGHT ? "text-destructive" : "text-muted-foreground"}`}
-					>
-						{charCount <= STANDARD_TWEET_WEIGHT ? (
-							<>
-								{STANDARD_TWEET_WEIGHT - charCount}
-								<span className="sr-only"> 权重字符剩余</span>
-							</>
-						) : charCount <= MAX_TWEET_WEIGHT ? (
-							<>
-								长推文 · {charCount}/{MAX_TWEET_WEIGHT}
-							</>
-						) : (
-							<>
-								-{charCount - MAX_TWEET_WEIGHT}
-								<span className="sr-only"> 超出权重字符上限</span>
-							</>
+								{editingExternal ? "取消 X 转发" : "转发 X 推文"}
+							</WaterButton>
 						)}
-					</span>
-				</div>
-				<Button
+						{editingExternal && external && (
+							<ExternalTweetPreviewPanel
+								state={external.state}
+								disabled={publishing.pending}
+							/>
+						)}
+					</PopoverContent>
+				</Popover>
+				<Popover open={topicOpen} onOpenChange={setTopicOpen}>
+					<PopoverTrigger asChild>
+						<WaterButton
+							variant="ghost"
+							iconOnly
+							aria-label="添加话题"
+							disabled={publishing.pending}
+						>
+							<Hash />
+						</WaterButton>
+					</PopoverTrigger>
+					<PopoverContent
+						align="start"
+						className={styles.sourcePopover}
+						aria-label="添加话题"
+						onCloseAutoFocus={restoreFocus}
+					>
+						<InsertField kind="topic" onInsert={insert} />
+					</PopoverContent>
+				</Popover>
+				<EmojiPicker
+					onSelect={onEmojiSelect}
+					align="start"
+					closeOnSelect={false}
+					trigger={
+						<WaterButton
+							variant="ghost"
+							iconOnly
+							aria-label="添加表情"
+							title="添加表情"
+							disabled={publishing.pending}
+						>
+							<Smile />
+						</WaterButton>
+					}
+				/>
+				<Room count={charCount} id={countId} />
+				<WaterButton
 					type="submit"
-					variant="primary"
-					size="sm"
 					disabled={!publishing.canSubmit && !publishing.pending}
 					loading={publishing.pending}
-					loadingText="发布中…"
 				>
-					发布
-				</Button>
+					发出去
+				</WaterButton>
 			</div>
 			{images.uploading && (
-				<p role="status" className={`${styles.status} text-xs text-muted-foreground`}>
-					图片上传中，完成后即可发布。
+				<p role="status" className={`${styles.status} text-sm text-muted-foreground`}>
+					图片还在上传，传完就能发。
 				</p>
 			)}
 		</>
+	);
+}
+
+/** 快写满时提醒这么多。 */
+const NEARLY_FULL = 80;
+
+/** 还能写多少：平时只有一圈，快满、写长了和超出时才有字。 */
+function Room({ count, id }: { count: number; id: string }) {
+	const over = count > MAX_TWEET_WEIGHT;
+	const long = count > STANDARD_TWEET_WEIGHT;
+	const share = Math.min(1, count / (long ? MAX_TWEET_WEIGHT : STANDARD_TWEET_WEIGHT));
+	const left = STANDARD_TWEET_WEIGHT - count;
+	return (
+		<div className={styles.room} data-over={over || undefined}>
+			<span id={id}>
+				{over ? (
+					`多了 ${count - MAX_TWEET_WEIGHT}`
+				) : long ? (
+					`长推文，${count} / ${MAX_TWEET_WEIGHT}`
+				) : left < NEARLY_FULL ? (
+					`还剩 ${left}`
+				) : (
+					<span className="sr-only">还剩 {left}</span>
+				)}
+			</span>
+			<svg viewBox="0 0 26 26" aria-hidden="true" className={styles.ring}>
+				<circle cx="13" cy="13" r="10" />
+				{share > 0 && (
+					<circle
+						cx="13"
+						cy="13"
+						r="10"
+						pathLength="100"
+						strokeDashoffset={100 - share * 100}
+					/>
+				)}
+			</svg>
+		</div>
 	);
 }
 
@@ -251,9 +259,9 @@ function InsertField({
 						submit();
 					}}
 				/>
-				<Button variant="secondary" size="sm" onClick={submit}>
+				<WaterButton variant="soft" size="sm" onClick={submit}>
 					插入
-				</Button>
+				</WaterButton>
 			</div>
 			{error && (
 				<p id={`${id}-error`} role="alert" className="text-sm text-destructive">

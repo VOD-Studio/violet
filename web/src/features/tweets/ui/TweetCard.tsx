@@ -6,9 +6,12 @@ import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { useDeleteTweet, useToggleLikeTweet } from "@features/tweets/api/mutations";
 import { useLoginDialogStore } from "@shared/api/login-dialog-store";
 import { tokenizeLinks } from "@shared/lib/linkify";
-import { useNavigate } from "@tanstack/react-router";
-import { ConfirmDialog, Modal } from "@violet/ui";
+import { WaterNeck } from "@shared/ui/water-neck";
+import { useHydrated, useNavigate } from "@tanstack/react-router";
+import { ConfirmDialog, iconProps, WaterDialog } from "@violet/ui";
 import { TweetCard as TweetCardLayout } from "@violetjs/react-tweet";
+import { cn } from "cn";
+import { Pin } from "lucide-react";
 import { type MouseEvent, useState } from "react";
 import { toast } from "sonner";
 import { ExternalTweetActions } from "./ExternalTweetActions";
@@ -38,6 +41,10 @@ export interface TweetCardProps {
 	onDeleted?: (tweet: Tweet) => void;
 	/** 发现区深链指向的零基下标；省略时展示配图网格。 */
 	initialImageIndex?: number;
+	/** 在最上面写明「置顶」。 */
+	pinned?: boolean;
+	/** 上一条是同一个人接着说的：和它融在一起。列表的间距和层次见 `WaterNeck`。 */
+	joined?: boolean;
 }
 
 /** 将本站内容和互动组合到来源无关的推文布局。 */
@@ -46,6 +53,8 @@ const TweetCard = ({
 	variant = "timeline",
 	onDeleted,
 	initialImageIndex,
+	pinned = false,
+	joined = false,
 }: TweetCardProps) => {
 	const me = useMe();
 	const navigate = useNavigate();
@@ -57,7 +66,9 @@ const TweetCard = ({
 	const toggleLike = useToggleLikeTweet(tweet);
 	const openShareTweet = useShareTweetStore((state) => state.open);
 	const isDetail = variant === "detail";
-	const canDelete = !!me.data && (me.data.id === tweet.author.id || canDeleteAny);
+	// 顶栏先水合，账号可能比这里先到；首帧要和服务端一样没有菜单
+	const hydrated = useHydrated();
+	const canDelete = hydrated && !!me.data && (me.data.id === tweet.author.id || canDeleteAny);
 	const linkUrls = tokenizeLinks(tweet.content).map((link) => link.href);
 
 	const handleLikeClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -107,7 +118,7 @@ const TweetCard = ({
 		<>
 			<TweetCardLayout
 				aria-label={`${tweet.author.username} 的推文`}
-				className={isDetail ? styles.card : `${styles.card} ${styles.interactive}`}
+				className={cn(styles.card, isDetail ? styles.detail : styles.interactive)}
 				tabIndex={isDetail ? undefined : 0}
 				onClick={
 					isDetail
@@ -143,27 +154,38 @@ const TweetCard = ({
 							}
 				}
 				headerSlot={
-					<TweetCardHeader
-						author={tweet.author}
-						tweetId={tweet.id}
-						createdAt={tweet.created_at}
-						isDetail={isDetail}
-						actionsSlot={
-							me.data && canDeleteAny && tweet.external_tweet ? (
-								<ExternalTweetActions
-									tweet={tweet.external_tweet}
-									onDelete={canDelete ? () => setConfirmOpen(true) : undefined}
-								/>
-							) : canDelete ? (
-								<TweetMoreMenu onDelete={() => setConfirmOpen(true)} />
-							) : undefined
-						}
-					/>
+					<>
+						{joined && <WaterNeck className={styles.neck} />}
+						{pinned && (
+							<p className={styles.pinned}>
+								<Pin {...iconProps(14)} aria-hidden="true" />
+								置顶
+							</p>
+						)}
+						<TweetCardHeader
+							author={tweet.author}
+							tweetId={tweet.id}
+							createdAt={tweet.created_at}
+							isDetail={isDetail}
+							actionsSlot={
+								hydrated && canDeleteAny && tweet.external_tweet ? (
+									<ExternalTweetActions
+										tweet={tweet.external_tweet}
+										onDelete={
+											canDelete ? () => setConfirmOpen(true) : undefined
+										}
+									/>
+								) : canDelete ? (
+									<TweetMoreMenu onDelete={() => setConfirmOpen(true)} />
+								) : undefined
+							}
+						/>
+					</>
 				}
 				contentSlot={
 					<>
 						{tweet.hidden && (
-							<p className="mb-1 text-xs text-muted-foreground">
+							<p className="mt-2.5 text-sm text-muted-foreground">
 								已隐藏，只有作者本人和管理员能看到
 							</p>
 						)}
@@ -171,9 +193,6 @@ const TweetCard = ({
 							content={tweet.content}
 							emote={tweet.emote}
 							collapsible={!isDetail}
-							className={
-								isDetail ? "text-base sm:text-lg leading-relaxed my-1" : undefined
-							}
 						/>
 					</>
 				}
@@ -219,9 +238,14 @@ const TweetCard = ({
 				loading={deleteTweet.isPending}
 				onConfirm={handleConfirmDelete}
 			/>
-			<Modal open={quoteModalOpen} onOpenChange={setQuoteModalOpen} title="引用推文">
+			<WaterDialog
+				open={quoteModalOpen}
+				onOpenChange={setQuoteModalOpen}
+				title="引用这条"
+				size="md"
+			>
 				<TweetComposer quotedTweet={tweet} onSuccess={() => setQuoteModalOpen(false)} />
-			</Modal>
+			</WaterDialog>
 		</>
 	);
 };

@@ -1,5 +1,5 @@
 import { formatDate } from "@shared/lib/date";
-import { BackLink } from "@shared/ui/back-link";
+import { LakeBack } from "@shared/ui/lake-page";
 import { Shore, ShoreRow } from "@shared/ui/shore";
 import { RackMirrors, waterside } from "@shared/ui/waterside";
 import { Link } from "@tanstack/react-router";
@@ -32,7 +32,7 @@ export function SeriesDetailBody({ detail }: SeriesDetailBodyProps) {
 	const sections = detail.sections.length;
 	return (
 		<>
-			<BackLink to="/blog/series" label="全部系列" className={styles.back} />
+			<LakeBack to="/blog/series" label="全部系列" />
 			<header ref={heroRef} className={styles.hero}>
 				<div data-cover={detail.slug} className={cn(waterside.cover, styles.cover)}>
 					<Book book={detail} width={232} priority />
