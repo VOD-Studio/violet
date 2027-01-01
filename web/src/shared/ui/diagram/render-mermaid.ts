@@ -1,5 +1,5 @@
 /**
- * Mermaid 负责语义与布局，净化后的 SVG 统一使用手写字体与 @violetjs/inkline 笔触（G 笔、草稿手法）。
+ * Mermaid 负责语义与布局，净化后的 SVG 换上湖面配色，再由 @violetjs/inkline 画成水纹。
  * strict 初始化与 DOMPurify 二次清理共同阻断图表源码中的可执行内容。
  *
  * 失败（语法错 / 渲染异常）返回 { error }，不抛出——阅读端据此走降级占位。
@@ -10,20 +10,19 @@ import {
 	type EnhancementOptions,
 	scheduleEnhancement,
 } from "@shared/lib/schedule-enhancement";
-import { createGPen, gpen, styles } from "@violetjs/inkline";
-import { inkSvg } from "@violetjs/inkline/dom";
 import DOMPurify, { type Config } from "dompurify";
-import { DIAGRAM_FONT_FAMILY, loadDiagramFonts } from "./sketch-fonts";
-import { getThemeVariables, type MermaidThemeVariables } from "./theme-variables";
+import { loadDiagramFonts } from "./diagram-fonts";
+import { type DiagramTheme, lakeConfig, readDiagramLook } from "./lake-theme";
+import { inkRipple } from "./ripple/ink-ripple";
 
-/** 图表配色域，不依赖页面当前的主题 class。 */
-export type DiagramTheme = "light" | "dark";
-
-// G 笔配草稿手法；分支、导图连线等粗线用低压感 G 笔，两端只收到 75% 宽，不至于收成梭形
-const INK_OPTIONS = {
-	style: { ...styles.draft, pen: gpen, fillPen: gpen },
-	thickPen: createGPen({ pressure: 0.25 }),
-};
+/**
+ * 换成水纹的图型，按 Mermaid 的内部名称。其余图型只上色：坐标轴上的折线和柱子
+ * 抹圆后读数会偏，没逐个看过的也不冒险。
+ */
+const RIPPLE = /^(flowchart|sequence|state|class|er$|mindmap|gantt|pie)/;
+const STEADY = /^(gantt|pie)/;
+// 内容四周的留白，SVG 单位
+const PADDING = 10;
 
 /** 完整净化手绘结果或局部失败原因；调用方不得展示未完成的中间 SVG。 */
 export type RenderMermaidResult =
@@ -152,11 +151,28 @@ function centerCircularLabels(svg: SVGSVGElement): void {
 	}
 }
 
+/** 挪动过的文字可能超出原来的画布，按内容重新取边，并垫上图表自己的底色。 */
+function fitCanvas(svg: SVGSVGElement, panel: string): void {
+	const box = svg.getBBox();
+	const view = [
+		box.x - PADDING,
+		box.y - PADDING,
+		box.width + PADDING * 2,
+		box.height + PADDING * 2,
+	].map((n) => Math.round(n * 10) / 10);
+	svg.setAttribute("viewBox", view.join(" "));
+	svg.setAttribute("width", String(view[2]));
+	svg.setAttribute("height", String(view[3]));
+	svg.style.maxWidth = "none";
+	svg.style.flexShrink = "0";
+	svg.style.backgroundColor = panel;
+}
+
 /**
- * 将 Mermaid 源码渲染为净化后的手绘 SVG；宽图保留自然字号供容器横向滚动。
+ * 将 Mermaid 源码渲染为净化后的 SVG；宽图保留自然字号供容器横向滚动。
  *
  * @param source - Mermaid 源码；图内指令的渲染产物仍经 DOMPurify 清理。
- * @param theme - 决定图表配色，不依赖页面当前明暗模式。
+ * @param theme - 决定图表配色，要与页面当前的明暗一致。
  * @param options - 图块宿主与取消信号；取消立即结束等待，不展示未完成的 SVG。
  * @returns 成功返回完整 SVG；语法错误、资源失败或取消返回错误结果，不抛出。
  * @remarks 模块与字体按需准备；Mermaid 全局配置与异步渲染独立串行。
@@ -190,8 +206,9 @@ async function renderMermaidSvg(
 ): Promise<{ svg: string }> {
 	const mermaid = await loadMermaid();
 	options?.signal?.throwIfAborted();
-	await loadDiagramFonts(source);
+	await loadDiagramFonts();
 	options?.signal?.throwIfAborted();
+	const look = readDiagramLook(theme);
 	return scheduleMermaid(async () => {
 		// opacity 不影响图内 visibility 判定；离屏容器仍可用于字体与 SVG 测量。
 		const container = document.createElement("div");
@@ -200,39 +217,7 @@ async function renderMermaidSvg(
 		container.setAttribute("aria-hidden", "true");
 		try {
 			const { rendering } = await scheduleEnhancement(() => {
-				const themeVariables: MermaidThemeVariables = getThemeVariables(theme === "dark");
-				mermaid.initialize({
-					startOnLoad: false,
-					securityLevel: "strict",
-					look: "classic",
-					htmlLabels: false,
-					fontFamily: DIAGRAM_FONT_FAMILY,
-					altFontFamily: DIAGRAM_FONT_FAMILY,
-					themeCSS: `text, tspan, foreignObject, foreignObject * { font-family: ${DIAGRAM_FONT_FAMILY} !important; } .grid .tick text { font-size: 12px !important; }`,
-					sequence: {
-						actorFontFamily: DIAGRAM_FONT_FAMILY,
-						messageFontFamily: DIAGRAM_FONT_FAMILY,
-						noteFontFamily: DIAGRAM_FONT_FAMILY,
-					},
-					journey: {
-						taskFontFamily: DIAGRAM_FONT_FAMILY,
-						titleFontFamily: DIAGRAM_FONT_FAMILY,
-						textPlacement: "svg",
-					},
-					gantt: {
-						useWidth: 908, // 920px 正文宽度扣除两侧笔触边缘。
-						useMaxWidth: false,
-						fontSize: 14,
-						sectionFontSize: 14,
-						barHeight: 28,
-						barGap: 10,
-						topPadding: 64,
-					},
-					theme: theme === "dark" ? "dark" : "base",
-					themeVariables,
-					// 禁止 Mermaid 将解析错误画成挂在页面底部的 errorDiagram。
-					suppressErrorRendering: true,
-				});
+				mermaid.initialize(lakeConfig(look, theme));
 				const id = `diagram-render-${crypto.randomUUID()}`;
 				document.body.appendChild(container);
 				// 包装 Promise，使共享队列只等待同步启动，不等待 Mermaid 内部按需下载。
@@ -245,17 +230,10 @@ async function renderMermaidSvg(
 				if (!root) throw new Error("图表渲染未生成 SVG");
 				if (diagramType === "gantt") fitGanttTickLabels(root);
 				centerCircularLabels(root);
-				inkSvg(root, INK_OPTIONS);
-				const viewBox = root.getAttribute("viewBox")?.trim().split(/\s+/).map(Number);
-				if (viewBox?.length === 4) {
-					const [x, y, width, height] = viewBox;
-					// 为不规则笔触保留边缘，避免 SVG 视口裁掉轮廓。
-					root.setAttribute("viewBox", `${x - 6} ${y - 6} ${width + 12} ${height + 12}`);
-					root.setAttribute("width", String(width + 12));
-					root.setAttribute("height", String(height + 12));
-				}
-				root.style.maxWidth = "none";
-				root.style.flexShrink = "0";
+				if (RIPPLE.test(diagramType)) inkRipple(root, look, STEADY.test(diagramType));
+				fitCanvas(root, look.panel);
+				// 顺着连线流的光取这个颜色，见 useDiagramFlow
+				root.style.color = look.glint;
 				return { svg: root.outerHTML };
 			}, options);
 		} finally {

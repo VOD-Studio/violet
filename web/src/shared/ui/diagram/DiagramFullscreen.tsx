@@ -284,7 +284,7 @@ export function DiagramFullscreen({ svg, label, onClose, triggerRef }: DiagramFu
 						aria-label="图表缩放区"
 					>
 						<div
-							className="flex items-center justify-center rounded-lg bg-background p-6 shadow-2xl"
+							className="flex items-center justify-center shadow-2xl [&>svg]:rounded-3xl"
 							role="img"
 							aria-label={label}
 							// biome-ignore lint/security/noDangerouslySetInnerHtml: svg 经 renderMermaid 内 DOMPurify 清理：svg/svgFilters profile + foreignObject 内纯文本 HTML 白名单（div/span/p 等，无 href/src 能力）+ FORBID script/a + on* 事件属性与 CSS url() 剥除，与阅读端同防线
