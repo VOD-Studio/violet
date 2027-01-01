@@ -146,11 +146,7 @@ function ProgressCard({ progress, busiest }: ProgressCardProps) {
 			{commit_count > 0 && (
 				<>
 					<div aria-hidden="true" className={styles.water}>
-						<svg
-							aria-hidden="true"
-							viewBox="0 0 1440 92"
-							preserveAspectRatio="none"
-						>
+						<svg aria-hidden="true" viewBox="0 0 1440 92" preserveAspectRatio="none">
 							<path d={commitTide(progress.commit_slots, busiest)} />
 						</svg>
 						{[6, 12, 18].map((hour) => (
