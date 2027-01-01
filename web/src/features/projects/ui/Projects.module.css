@@ -1,0 +1,418 @@
+/* biome-ignore-all lint/correctness/noUnknownPseudoClass: CSS Modules 的 :global */
+/* 几行融成一片，间距和圆角与 ProjectRow 里 WaterNeck 的数一致 */
+.rows {
+	display: grid;
+	gap: 5px;
+	isolation: isolate;
+}
+
+.loading {
+	display: grid;
+	gap: 8px;
+}
+
+.row {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 330px) minmax(0, 1fr) 204px 132px;
+	gap: 8px 34px;
+	align-items: center;
+	min-height: 118px;
+	padding: 28px 34px 28px 42px;
+	border-radius: 34px;
+	background: var(--lake-bubble);
+}
+
+.neck {
+	color: var(--lake-bubble);
+}
+
+.name {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 14px;
+	min-width: 0;
+}
+
+.name h2 {
+	min-width: 0;
+	font-weight: 700;
+	font-size: 36px;
+	line-height: 1.2;
+	letter-spacing: -0.015em;
+	overflow-wrap: anywhere;
+}
+
+.name a {
+	transition: color 200ms;
+}
+
+.row:hover .name a {
+	color: var(--lake-deep);
+}
+
+/* 名字的链接铺满整行 */
+.name a::after {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	content: "";
+}
+
+.name a:focus-visible {
+	outline: none;
+}
+
+.name a:focus-visible::after {
+	border-radius: 34px;
+	outline: 2px solid var(--ring);
+	outline-offset: -4px;
+}
+
+.about {
+	min-width: 0;
+	font-size: 16.5px;
+	line-height: 1.7;
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.stack {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 18px;
+	color: var(--muted-foreground);
+	font-size: 15.5px;
+}
+
+p + .stack {
+	margin-top: 7px;
+}
+
+.release {
+	min-width: 0;
+	color: var(--muted-foreground);
+	font-size: 14.5px;
+	overflow-wrap: anywhere;
+}
+
+.release :is(a, b) {
+	color: var(--foreground);
+	font-weight: 650;
+	font-size: 17px;
+}
+
+.release a {
+	position: relative;
+	z-index: 1;
+	border-radius: 6px;
+}
+
+.release a:hover {
+	color: var(--lake-deep);
+}
+
+.links {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	justify-self: end;
+}
+
+.links a {
+	color: var(--muted-foreground);
+}
+
+/* 窄了就在逗号后面换行 */
+.release span {
+	white-space: nowrap;
+}
+
+/* 仓库进展：日期在左边，滚动时跟着走 */
+.note {
+	margin: -20px 0 30px 92px;
+	color: var(--muted-foreground);
+}
+
+.day {
+	display: grid;
+	grid-template-columns: 92px minmax(0, 1fr);
+	align-items: start;
+}
+
+.day + .day {
+	margin-top: 46px;
+}
+
+.date {
+	position: sticky;
+	top: 96px;
+	display: flex;
+	flex-direction: column;
+	padding-top: 2px;
+	color: var(--muted-foreground);
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.date b {
+	margin-bottom: 8px;
+	color: var(--foreground);
+	font-weight: 700;
+	font-size: 42px;
+	line-height: 1;
+	letter-spacing: -0.03em;
+	font-variant-numeric: tabular-nums;
+}
+
+.cards {
+	display: grid;
+	gap: 16px;
+}
+
+.card {
+	position: relative;
+	padding: 26px 36px;
+	overflow: hidden;
+	border-radius: 38px;
+	background: var(--lake-bubble);
+}
+
+.card header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 16px;
+	padding-top: 2px;
+}
+
+.card header a {
+	border-radius: 8px;
+	font-weight: 700;
+	font-size: 22px;
+	overflow-wrap: anywhere;
+}
+
+.card header a:hover,
+.commits a:hover {
+	color: var(--lake-deep);
+}
+
+.span {
+	margin-left: auto;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	font-variant-numeric: tabular-nums;
+}
+
+.water {
+	position: relative;
+	height: 92px;
+	margin: 8px -36px 0;
+	color: var(--muted-foreground);
+	font-weight: 500;
+	font-size: 13px;
+}
+
+.water svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	fill: var(--prose-mark);
+}
+
+.water span {
+	position: absolute;
+	bottom: 4px;
+	transform: translateX(-50%);
+}
+
+.card h3 {
+	margin: 20px 0 6px;
+	font-weight: 650;
+	font-size: 19px;
+	overflow-wrap: anywhere;
+}
+
+.commits {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0 40px;
+}
+
+.commits li {
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr);
+	gap: 12px;
+	padding: 6px 0;
+	font-size: 16px;
+	line-height: 1.6;
+}
+
+.commits small {
+	color: var(--muted-foreground);
+	font-size: 14px;
+	line-height: 1.83;
+}
+
+.commits a {
+	border-radius: 6px;
+	overflow-wrap: anywhere;
+}
+
+.card footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+	margin-top: 16px;
+}
+
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 10px;
+}
+
+.tags a {
+	display: block;
+	padding: 0 14px;
+	border-radius: 17px;
+	background: var(--lake-soft);
+	font-weight: 600;
+	font-size: 14.5px;
+	line-height: 34px;
+	font-variant-numeric: tabular-nums;
+}
+
+.tags a:hover,
+:global(.dark) .tags a {
+	background: var(--lake-soft-strong);
+}
+
+.rest {
+	margin-left: auto;
+}
+
+.more {
+	--selected: var(--lake-float);
+
+	display: grid;
+	gap: 12px;
+	justify-items: start;
+	margin: 46px 0 0 92px;
+}
+
+@media (max-width: 1180px) {
+	.row {
+		grid-template-columns: minmax(0, 226px) minmax(0, 1fr) 156px 114px;
+		gap: 8px 22px;
+		padding: 26px 24px 26px 32px;
+	}
+
+	.name h2 {
+		font-size: 31px;
+	}
+
+	.day {
+		grid-template-columns: 72px minmax(0, 1fr);
+	}
+
+	.note,
+	.more {
+		margin-left: 72px;
+	}
+}
+
+@media (max-width: 899px) {
+	.row {
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 8px 10px;
+		min-height: 0;
+		padding: 22px 16px 22px 24px;
+	}
+
+	.name h2 {
+		font-size: 28px;
+	}
+
+	.links {
+		grid-row: 1;
+		grid-column: 2;
+	}
+
+	.about {
+		grid-column: 1 / -1;
+		padding-right: 8px;
+	}
+
+	.release {
+		display: flex;
+		grid-column: 1 / -1;
+		align-items: baseline;
+		gap: 9px;
+	}
+
+	.release :is(a, b) {
+		font-size: 16px;
+	}
+
+	:is(.about, .release):empty {
+		display: none;
+	}
+
+	.note {
+		margin: -10px 0 22px;
+	}
+
+	.day {
+		display: block;
+	}
+
+	.day + .day {
+		margin-top: 40px;
+	}
+
+	.date {
+		position: static;
+		flex-direction: row;
+		align-items: baseline;
+		gap: 10px;
+		margin-bottom: 14px;
+		font-size: 15px;
+	}
+
+	.date b {
+		margin: 0;
+		font-size: 32px;
+	}
+
+	.card {
+		padding: 20px 22px 22px;
+		border-radius: 32px;
+	}
+
+	.water {
+		margin: 6px -22px 0;
+	}
+
+	.span {
+		width: 100%;
+		margin-left: 0;
+	}
+
+	.commits {
+		display: block;
+	}
+
+	.commits li {
+		grid-template-columns: 38px minmax(0, 1fr);
+		gap: 8px;
+		font-size: 15.5px;
+	}
+
+	.more {
+		margin-left: 0;
+	}
+}

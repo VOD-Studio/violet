@@ -49,7 +49,7 @@ import appCss from "../styles.css?url";
 const defaultIconProps = iconProps();
 
 /** 已换上湖面、新顶栏和新页脚的页面；别的页面仍用全站页头。 */
-const LAKE_PAGES = ["/", "/blog/*", "/tweets/*", "/galleries/*"];
+const LAKE_PAGES = ["/", "/blog/*", "/tweets/*", "/galleries/*", "/projects"];
 
 /** 缓存首次 getAuthSession 结果，客户端 SPA 导航复用避免网络阻塞 */
 let cachedClaims: ReturnType<typeof getAuthSession> extends Promise<infer T>

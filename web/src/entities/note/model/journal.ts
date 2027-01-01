@@ -36,6 +36,11 @@ export interface JournalProgressDay {
 	last_at: string;
 	commit_count: number;
 	release_count: number;
+	/** 按提交标题的 feat、fix 前缀计数，包含没展示的提交。 */
+	feature_count: number;
+	fix_count: number;
+	/** 上海时间一天 48 个半小时各有多少次提交。 */
+	commit_slots: number[];
 	summary: string;
 	/** 时间线最多六条；日卡详情返回当天全部提交。 */
 	commits: JournalCommit[];
