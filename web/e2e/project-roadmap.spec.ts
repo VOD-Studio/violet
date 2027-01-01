@@ -213,8 +213,8 @@ test.describe("未知 slug 与首屏直出", () => {
 		const response = await page.goto("/projects/no-such-project");
 
 		expect(response?.status()).toBe(404);
-		await expect(page.getByRole("heading", { name: /404/ })).toBeVisible();
-		await expect(page.getByText("页面不存在或已被移除。")).toBeVisible();
+		await expect(page.getByRole("heading", { name: "这一页不在这里" })).toBeVisible();
+		await expect(page.getByText("可能搬走了，也可能从来没有过。")).toBeVisible();
 	});
 
 	test("服务端直出头部、阶段与卡片，不依赖脚本；收起的已完成条目不在 HTML 里", async ({

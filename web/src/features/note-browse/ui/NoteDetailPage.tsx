@@ -5,7 +5,7 @@ import {
 	usePublishedNote,
 } from "@entities/note/api/queries";
 import type { PublicNote, PublicNotebookDetail } from "@entities/note/model/types";
-import { CommitRow } from "@entities/note/ui/JournalProgressCard";
+import { CommitRow } from "@entities/note/ui/CommitRow";
 import { useTags } from "@features/tags/api/queries";
 import { useArticleImagePreview } from "@shared/hooks/use-article-image-preview";
 import { copyText } from "@shared/lib/clipboard";

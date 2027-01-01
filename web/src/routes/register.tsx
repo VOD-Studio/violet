@@ -1,15 +1,31 @@
 import { useRegister, useVerifyEmail } from "@features/auth/api/mutations";
 import { useCsrfToken, useInvitePreview } from "@features/auth/api/queries";
+import { useFinishLogin } from "@features/auth/hooks/use-finish-login";
 import { parseAuthEntrySearch } from "@features/auth/lib/auth-entry-search";
 import { inviteRoleLabel } from "@features/auth/lib/invite-role";
 import { forgetInvite, pendingInvite, rememberInvite } from "@features/auth/lib/pending-invite";
 import { type RegisterFormData, registerSchema } from "@features/auth/model/schemas";
 import { AuthPageLayout } from "@features/auth/ui/AuthPageLayout";
+import {
+	AuthClosed,
+	AuthExits,
+	AuthFailure,
+	AuthNote,
+	AuthSubmit,
+} from "@features/auth/ui/AuthParts";
+import { OAuthEntry } from "@features/auth/ui/OAuthEntry";
 import { useSettings } from "@features/settings/api/queries";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiError } from "@shared/api/error";
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Alert, Button, Field, Input, InputOTP, ResendButton } from "@violet/ui";
+import {
+	InputOTP,
+	ResendButton,
+	WaterButton,
+	WaterField,
+	WaterInput,
+	WaterPassword,
+} from "@violet/ui";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -25,6 +41,7 @@ function RegisterPage() {
 	const navigate = useNavigate();
 	const { redirect, email, invite: inviteFromLink } = useSearch({ from: "/register" });
 	const csrfToken = useCsrfToken();
+	const finishLogin = useFinishLogin(redirect);
 	const { data: settings } = useSettings();
 	// 地址栏里的邀请优先；从登录页绕回来时沿用本标签页暂存的那一个。
 	const [inviteToken, setInviteToken] = useState(() => inviteFromLink ?? pendingInvite());
@@ -166,212 +183,187 @@ function RegisterPage() {
 		}
 	};
 
-	return (
-		<AuthPageLayout
-			title={registeredEmail ? "检查收件箱" : "注册"}
-			description={
-				registeredEmail ? (
-					<>
-						请输入发往{" "}
-						<span className="break-all font-medium text-foreground">
-							{registeredEmail}
-						</span>{" "}
-						的六位号码。
-					</>
-				) : (
-					"填写邮箱、用户名和密码，再验证邮箱。"
-				)
-			}
-		>
-			{registeredEmail ? (
-				<div className="space-y-5">
-					<Field
-						label="邮箱验证码"
-						error={verificationError}
-						checking={verifyMutation.isPending ? "正在验证…" : undefined}
-					>
-						<InputOTP
-							name="code"
-							value={code}
-							onChange={handleCodeChange}
-							onComplete={submitVerify}
-							invalid={invalidCode && !verifyMutation.isPending}
-							valid={verifyMutation.isSuccess}
-							required
-							disabled={verifyMutation.isPending || registerMutation.isPending}
-						/>
-					</Field>
-					{verificationError && !invalidCode && code.length === 6 ? (
-						<Button
-							onClick={() => submitVerify(code)}
-							disabled={verifyMutation.isPending}
-						>
-							重新验证
-						</Button>
-					) : null}
-					{submitError ? (
-						<p role="alert" className="text-sm text-destructive">
-							{submitError}
-						</p>
-					) : null}
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-						<ResendButton
-							onResend={handleResend}
-							resetKey={registeredEmail}
-							disabled={verifyMutation.isPending || !csrfToken}
-						/>
-						{registrationToken ? (
-							<Button
-								variant="ghost"
-								disabled={verifyMutation.isPending || registerMutation.isPending}
-								onClick={() => {
-									setRegisteredEmail(null);
-									setCode("");
-									setVerificationError("");
-									setInvalidCode(false);
-									setSubmitError("");
-								}}
-							>
-								更改邮箱
-							</Button>
-						) : null}
-					</div>
-				</div>
-			) : (
-				<div className="space-y-4">
-					<InviteNotice
-						valid={inviteValid}
-						role={invitePreview.data?.role}
-						reason={inviteReason}
-						inviteOnly={inviteOnly}
-						hasInvite={!!inviteToken}
-						checkFailed={inviteCheckFailed}
-						onRetry={() => void invitePreview.refetch()}
-					/>
-					{registrationClosed ? null : (
-						<form onSubmit={onSubmitRegister} className="space-y-2">
-							<Field label="邮箱" error={errors.email?.message}>
-								<Input
-									type="email"
-									autoComplete="email"
-									{...registerField("email")}
-								/>
-							</Field>
-							<Field label="用户名" error={errors.username?.message}>
-								<Input autoComplete="username" {...registerField("username")} />
-							</Field>
-							<Field label="密码" error={errors.password?.message}>
-								<Input
-									type="password"
-									passwordToggle
-									autoComplete="new-password"
-									{...registerField("password")}
-								/>
-							</Field>
-							<Field label="确认密码" error={errors.confirmPassword?.message}>
-								<Input
-									type="password"
-									passwordToggle
-									autoComplete="new-password"
-									{...registerField("confirmPassword")}
-								/>
-							</Field>
-							{submitError ? (
-								<p role="alert" className="text-sm text-destructive">
-									{submitError}
-								</p>
-							) : null}
-							<Button
-								variant="primary"
-								size="lg"
-								type="submit"
-								className="w-full"
-								disabled={
-									registerMutation.isPending || !csrfToken || checkingInvite
-								}
-							>
-								{registerMutation.isPending
-									? "正在发送验证码…"
-									: checkingInvite
-										? "正在核对邀请链接…"
-										: "注册"}
-							</Button>
-						</form>
-					)}
-				</div>
-			)}
-			<p className="text-center text-sm text-muted-foreground">
-				已有账号？{" "}
-				<Link
-					to="/login"
-					search={{ redirect, email: registeredEmail ?? email }}
-					className="font-semibold text-primary hover:underline"
+	if (registeredEmail) {
+		return (
+			<AuthPageLayout title="看一眼邮箱" description={`6 位数发到了 ${registeredEmail}。`}>
+				<WaterField
+					label="邮箱里的 6 位数"
+					error={verificationError}
+					checking={verifyMutation.isPending ? "正在验证…" : undefined}
 				>
-					去登录
-				</Link>
-			</p>
+					<InputOTP
+						name="code"
+						value={code}
+						onChange={handleCodeChange}
+						onComplete={submitVerify}
+						invalid={invalidCode && !verifyMutation.isPending}
+						valid={verifyMutation.isSuccess}
+						required
+						disabled={verifyMutation.isPending || registerMutation.isPending}
+					/>
+				</WaterField>
+				{verificationError && !invalidCode && code.length === 6 && (
+					<WaterButton
+						className="mt-2"
+						onClick={() => submitVerify(code)}
+						disabled={verifyMutation.isPending}
+					>
+						再验证一次
+					</WaterButton>
+				)}
+				<AuthFailure>{submitError}</AuthFailure>
+				<AuthExits>
+					{registrationToken && (
+						<button
+							type="button"
+							disabled={verifyMutation.isPending || registerMutation.isPending}
+							onClick={() => {
+								setRegisteredEmail(null);
+								setCode("");
+								setVerificationError("");
+								setInvalidCode(false);
+								setSubmitError("");
+							}}
+						>
+							换个邮箱
+						</button>
+					)}
+					<ResendButton
+						label="再发一次"
+						onResend={handleResend}
+						resetKey={registeredEmail}
+						disabled={verifyMutation.isPending || !csrfToken}
+					/>
+				</AuthExits>
+			</AuthPageLayout>
+		);
+	}
+
+	const loginLink = (
+		<Link to="/login" search={{ redirect, email }}>
+			已经有账号，去登录
+		</Link>
+	);
+
+	if (registrationClosed) {
+		return (
+			<AuthPageLayout
+				title="现在不开放注册"
+				description="这阵子只收邀请来的人。没有账号也能看所有公开的内容。"
+			>
+				<AuthClosed alert={!!inviteReason} exit={loginLink}>
+					{inviteReason
+						? `${inviteReason}，不能用它注册了。找站长要一个新的。`
+						: "手上有邀请链接的话，从链接点进来就能注册。"}
+				</AuthClosed>
+			</AuthPageLayout>
+		);
+	}
+
+	return (
+		<AuthPageLayout title="第一次来" description="评论、批注和聊天需要一个账号。">
+			<InviteNotice
+				valid={inviteValid}
+				role={invitePreview.data?.role}
+				reason={inviteReason}
+				checkFailed={inviteCheckFailed}
+				onRetry={() => void invitePreview.refetch()}
+			/>
+			<OAuthEntry
+				csrfToken={csrfToken}
+				redirectTo={redirect}
+				disabled={registerMutation.isPending || checkingInvite}
+				or="或者用邮箱"
+				onSuccess={finishLogin}
+				onError={setSubmitError}
+			/>
+			<form onSubmit={onSubmitRegister} noValidate>
+				<WaterField label="邮箱" error={errors.email?.message}>
+					<WaterInput
+						type="email"
+						controlSize="lg"
+						autoComplete="email"
+						{...registerField("email")}
+					/>
+				</WaterField>
+				<WaterField
+					label="用户名"
+					hint="字母、数字、下划线和连字符，别人用它提到你"
+					error={errors.username?.message}
+				>
+					<WaterInput
+						controlSize="lg"
+						autoComplete="username"
+						autoCapitalize="off"
+						maxLength={32}
+						{...registerField("username")}
+					/>
+				</WaterField>
+				<WaterField label="密码" hint="至少 8 位" error={errors.password?.message}>
+					<WaterPassword
+						controlSize="lg"
+						autoComplete="new-password"
+						{...registerField("password")}
+					/>
+				</WaterField>
+				<WaterField label="再写一遍密码" error={errors.confirmPassword?.message}>
+					<WaterPassword
+						controlSize="lg"
+						autoComplete="new-password"
+						{...registerField("confirmPassword")}
+					/>
+				</WaterField>
+				<AuthFailure>{submitError}</AuthFailure>
+				<AuthSubmit
+					disabled={!csrfToken || checkingInvite}
+					loading={registerMutation.isPending}
+				>
+					{checkingInvite ? "正在核对邀请…" : "下一步"}
+				</AuthSubmit>
+			</form>
+			<AuthExits>{loginLink}</AuthExits>
 		</AuthPageLayout>
 	);
 }
 
-/**
- * 注册表单上方的邀请提示：有效邀请说明注册后的角色；失效邀请写明原因；
- * 仅限邀请且没有邀请时说明怎么注册。普通开放注册不显示。
- */
+/** 表单上面那句关于邀请的话：有效时说明身份，失效时说明原因，没核对成可以重试。 */
 function InviteNotice({
 	valid,
 	role,
 	reason,
-	inviteOnly,
-	hasInvite,
 	checkFailed,
 	onRetry,
 }: {
 	valid: boolean;
 	role?: string;
 	reason?: string;
-	inviteOnly: boolean;
-	hasInvite: boolean;
 	checkFailed: boolean;
 	onRetry: () => void;
 }) {
 	if (valid) {
 		return (
-			<Alert
-				tone="success"
-				compact
-				title={`你正在通过邀请链接注册，验证邮箱后身份是${inviteRoleLabel(role)}`}
-			/>
+			<AuthNote role="status">
+				{`你是被邀请来的，验证邮箱后身份是${inviteRoleLabel(role)}。`}
+			</AuthNote>
 		);
 	}
 	if (reason) {
 		return (
-			<Alert
-				tone={inviteOnly ? "danger" : "warning"}
-				title={`${reason}，不能用它注册`}
-				description={
-					inviteOnly ? "请向站长要一个新的邀请链接。" : "你仍可以直接注册，注册后是读者。"
-				}
-			/>
+			<AuthNote role="alert">
+				{`${reason}，不能用它注册。`}
+				<p>你仍可以直接注册，注册后是读者。</p>
+			</AuthNote>
 		);
 	}
 	if (checkFailed) {
 		return (
-			<Alert
-				tone="warning"
-				title="暂时没能核对这个邀请链接"
-				description="可以重试；直接注册时也会带上邀请，由服务器再核对一次。"
-				action={{ label: "重试", onClick: onRetry }}
-			/>
-		);
-	}
-	if (inviteOnly && !hasInvite) {
-		return (
-			<Alert
-				tone="info"
-				title="本站目前仅限邀请注册"
-				description="请使用站长发给你的邀请链接打开注册页。"
-			/>
+			<AuthNote role="alert">
+				这个邀请暂时没能核对。
+				<p>直接注册也会带上它，由服务器再核对一次。</p>
+				<WaterButton variant="soft" size="sm" onClick={onRetry}>
+					再核对一次
+				</WaterButton>
+			</AuthNote>
 		);
 	}
 	return null;

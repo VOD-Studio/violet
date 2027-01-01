@@ -9,7 +9,9 @@ import {
 } from "date-fns";
 import { zhCN } from "date-fns/locale";
 
-export { SITE_TIME_ZONE } from "./site-time-zone";
+import { SITE_TIME_ZONE } from "./site-time-zone";
+
+export { SITE_TIME_ZONE };
 
 type DateDisplayStyle =
 	| "iso-date"
@@ -165,20 +167,29 @@ export function formatDateTime(
 	return formatPattern(inTimeZone(value, timeZone), DATE_TIME_FORMATS[style], fallback);
 }
 
+/** 站点时区的「12 月 31 日」式日期，不是今年的才写年份。 */
+export function formatRecentDate(value: DateInput, now: DateInput = Date.now()): string {
+	const year = (date: DateInput) => formatDate(date, "year", "", SITE_TIME_ZONE);
+	const style = year(value) === year(now) ? "long-month-day" : "long-date";
+	return formatDate(value, style, "", SITE_TIME_ZONE);
+}
+
 /**
  * 按站点约定格式化一天内的时间。
  *
  * @param value - Date、时间戳、ISO 8601 字符串或空值。
  * @param precision - 是否显示秒。
  * @param fallback - 无效输入的返回值；默认保留字符串输入，否则显示破折号。
- * @returns 格式化后的本地时间，或无效输入的兜底值。
+ * @param timeZone - 显式 IANA 时区，省略时按本地时区；SSR 与浏览器应传相同值。
+ * @returns 格式化后的时间，或无效输入的兜底值。
  */
 export function formatTime(
 	value: DateInput,
 	precision: TimeDisplayPrecision = "minute",
 	fallback = typeof value === "string" ? value : "—",
+	timeZone?: string,
 ): string {
-	return formatPattern(value, TIME_FORMATS[precision], fallback);
+	return formatPattern(inTimeZone(value, timeZone), TIME_FORMATS[precision], fallback);
 }
 
 /**

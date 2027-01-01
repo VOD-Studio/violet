@@ -4,6 +4,7 @@
 		position: relative;
 		display: flex;
 		block-size: 2.25rem;
+		max-inline-size: 100%;
 	}
 
 	.v-water-segments__drop {

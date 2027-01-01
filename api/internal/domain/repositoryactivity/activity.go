@@ -60,6 +60,9 @@ type Release struct {
 	OccurredAt time.Time `json:"occurred_at"`
 }
 
+// CommitSlotCount 一天里的半小时数。
+const CommitSlotCount = 48
+
 // Day 汇总一个公开项目在站点日历日中的活动。
 type Day struct {
 	// Day 为 Asia/Shanghai 日历日期（YYYY-MM-DD）。
@@ -72,6 +75,11 @@ type Day struct {
 	LastAt time.Time `json:"last_at"`
 	// CommitCount 包含预览未展示的提交。
 	CommitCount int `json:"commit_count"`
+	// FeatureCount 与 FixCount 按提交标题的约定式前缀（feat、fix）计数，同样包含预览未展示的提交。
+	FeatureCount int `json:"feature_count"`
+	FixCount     int `json:"fix_count"`
+	// CommitSlots 把上海时间的一天分成 48 个半小时，逐格记提交数。
+	CommitSlots [CommitSlotCount]int `json:"commit_slots"`
 	// ReleaseCount 当天已发布版本的数量。
 	ReleaseCount int `json:"release_count"`
 	// Summary 取最近活动的标题，不生成额外文案。

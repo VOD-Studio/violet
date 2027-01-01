@@ -36,6 +36,15 @@ export function LakeHead({ title, detail, children, inline = false }: LakeHeadPr
 	);
 }
 
+/** 页面下半截的一整块岸：比正文宽，伸到屏幕两边，圆角很大。里面的内容仍和正文对齐。 */
+export function LakeSheet({ className, children, ...props }: ComponentProps<"section">) {
+	return (
+		<section className={cn(styles.sheet, className)} {...props}>
+			<div className={styles.sheetBody}>{children}</div>
+		</section>
+	);
+}
+
 export interface LakeBackProps extends Pick<ComponentProps<typeof BackLink>, "to" | "history"> {
 	label: string;
 }

@@ -1,43 +1,34 @@
-import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
-import { ArrowLeft } from "lucide-react";
+import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
+import { WaterButton } from "@violet/ui";
+import { LakeNotice } from "./lake-page";
 
-export interface RouteErrorProps {
-	/** 路由错误对象（errorComponent 回传入参） */
-	error: unknown;
-	className?: string;
-}
-
-/**
- * RouteError - 公开路由错误态
- *
- * 与 NotFound 共享版面语言（mono 标题 + 静音描述 + 返回首页），但保留错误
- * 信息本身供排查。不自带方言类：路由级错误渲染在壳层内继承所在路由的作用域，
- * 根级错误渲染在壳层外落根作用域中性色——错误面不预设方言归属。
- */
-export default function RouteError({ error, className }: RouteErrorProps) {
+/** 路由出错时代替页面：写出错误本身方便排查，给重试和回首页两个出口。 */
+export default function RouteError({ error, reset }: ErrorComponentProps) {
+	const router = useRouter();
+	const retry = () => {
+		reset();
+		void router.invalidate();
+	};
 	return (
-		<div
-			className={cn(
-				// min-h 与 PageShell 同约定：撑起真实页面高度，避免页脚上跳
-				"container mx-auto flex min-h-[calc(100dvh-4rem)] flex-col items-center justify-center px-6 py-24 text-center",
-				className,
-			)}
-		>
-			<p className="mb-3 font-mono text-xs uppercase tracking-[0.3em] text-muted-foreground">
-				System Error
-			</p>
-			<h1 className="mb-4 font-mono text-3xl font-bold">出错了</h1>
-			<p className="mx-auto mb-8 max-w-md text-sm text-muted-foreground">
-				{error instanceof Error ? error.message : "未知错误，请稍后重试"}
-			</p>
-			<Link
-				to="/"
-				className="inline-flex items-center gap-2 rounded-lg border border-edge-hairline px-4 py-2 text-sm transition-colors hover:bg-accent"
-			>
-				<ArrowLeft className="size-4" />
-				返回首页
-			</Link>
-		</div>
+		<main className="mx-auto flex min-h-[78vh] max-w-2xl flex-col justify-center px-5 pt-20">
+			<LakeNotice
+				title="这一页出错了"
+				description={
+					<span className="wrap-anywhere">
+						{error instanceof Error && error.message
+							? error.message
+							: "没说清楚是什么错，过一会儿再试。"}
+					</span>
+				}
+				action={
+					<div className="flex gap-2.5">
+						<WaterButton onClick={retry}>再试一次</WaterButton>
+						<WaterButton asChild variant="soft">
+							<Link to="/">回首页</Link>
+						</WaterButton>
+					</div>
+				}
+			/>
+		</main>
 	);
 }

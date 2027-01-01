@@ -9,9 +9,10 @@ import { getDisplayName } from "@entities/user/model/display-name";
 import type { UserDTO } from "@entities/user/model/types";
 import { useMe } from "@features/auth/api/queries";
 import { copyText } from "@shared/lib/clipboard";
+import { Shimmer } from "@shared/ui/lake-page";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Avatar, Button, Card, Skeleton } from "@violet/ui";
+import { Avatar, Card, WaterButton } from "@violet/ui";
 import { ArrowUpRight, ChevronRight, Copy } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -32,16 +33,16 @@ export function BotLinkPage({ channel }: { channel?: string }) {
 
 	if (error && !data)
 		return (
-			<Card className="items-center gap-4 p-6 text-center">
+			<Card className="items-center gap-4 rounded-[40px] p-8 text-center">
 				<p role="alert" className="text-sm text-muted-foreground">
 					没有读到能绑定的平台：{error.message}
 				</p>
-				<Button variant="outline" onClick={() => refetch()}>
+				<WaterButton variant="soft" onClick={() => refetch()}>
 					重试
-				</Button>
+				</WaterButton>
 			</Card>
 		);
-	if (!data || !user) return <Skeleton className="h-72 w-full rounded-xl" />;
+	if (!data || !user) return <Shimmer className="h-72 w-full rounded-[40px]" />;
 	const current = data.find((c) => c.id === channel);
 	if (current) return <Bind key={current.id} channel={current} user={user} />;
 	return <Pick channels={data} missing={channel !== undefined} />;
@@ -50,12 +51,12 @@ export function BotLinkPage({ channel }: { channel?: string }) {
 function Pick({ channels, missing }: { channels: MofuBotLinkChannel[]; missing: boolean }) {
 	if (channels.length === 0)
 		return (
-			<Card className="p-6 text-center text-sm text-muted-foreground">
+			<Card className="rounded-[40px] p-8 text-center text-sm text-muted-foreground">
 				现在没有可以绑定的聊天平台。
 			</Card>
 		);
 	return (
-		<Card className="gap-4 p-6">
+		<Card className="gap-4 rounded-[40px] p-8">
 			<div>
 				<h1 className="text-lg font-semibold">绑定聊天平台</h1>
 				<p className="mt-1 text-sm text-muted-foreground">
@@ -68,7 +69,7 @@ function Pick({ channels, missing }: { channels: MofuBotLinkChannel[]; missing: 
 						<Link
 							to="/link-account"
 							search={{ channel: c.id }}
-							className="flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+							className="flex items-center gap-3 rounded-2xl p-2 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
 						>
 							<Avatar
 								src={c.avatar || undefined}
@@ -105,7 +106,7 @@ function Bind({ channel, user }: { channel: MofuBotLinkChannel; user: UserDTO })
 	const showLinks = fresh || (channel.links.length > 0 && !again);
 	const name = getDisplayName(user);
 	return (
-		<Card className="items-center gap-5 p-6 text-center">
+		<Card className="items-center gap-5 rounded-[40px] p-8 text-center">
 			<Avatar
 				src={channel.avatar || undefined}
 				name={channel.name}
@@ -124,24 +125,24 @@ function Bind({ channel, user }: { channel: MofuBotLinkChannel; user: UserDTO })
 						在{onPlatform(channel.platform)}私聊时，{channel.name}
 						会想起你在这里说过的事。
 					</p>
-					<div className="w-full rounded-lg bg-muted px-4 py-2 text-left">
+					<div className="w-full rounded-2xl bg-muted px-4 py-2 text-left">
 						<LinkedAccounts channel={channel} />
 					</div>
 					{fresh ? (
-						<Button asChild variant="outline">
+						<WaterButton asChild variant="soft">
 							<Link to="/settings">去设置里看看</Link>
-						</Button>
+						</WaterButton>
 					) : (
 						channel.available && (
-							<Button variant="outline" onClick={() => setAgain(true)}>
+							<WaterButton variant="soft" onClick={() => setAgain(true)}>
 								再绑一个账号
-							</Button>
+							</WaterButton>
 						)
 					)}
 				</>
 			) : (
 				<>
-					<div className="w-full rounded-lg bg-muted px-4 py-3 text-sm">
+					<div className="w-full rounded-2xl bg-muted px-4 py-3 text-sm">
 						<p className="text-muted-foreground">你现在登录的是</p>
 						<p className="mt-0.5 truncate font-medium">
 							{name}
@@ -180,16 +181,16 @@ function Start({ channel }: { channel: MofuBotLinkChannel }) {
 				<p role="alert" className="text-sm text-destructive">
 					{error.message}
 				</p>
-				<Button variant="outline" loading={isFetching} onClick={() => refetch()}>
+				<WaterButton variant="soft" loading={isFetching} onClick={() => refetch()}>
 					重试
-				</Button>
+				</WaterButton>
 			</>
 		);
-	if (!data) return <Skeleton className="h-10 w-full rounded-lg" />;
+	if (!data) return <Shimmer className="h-10 w-full" />;
 	return (
 		<>
 			{data.url ? (
-				<Button asChild variant="primary" className="w-full">
+				<WaterButton asChild className="w-full">
 					<a
 						href={data.url}
 						target="_blank"
@@ -199,16 +200,14 @@ function Start({ channel }: { channel: MofuBotLinkChannel }) {
 						{`打开${onPlatform(channel.platform).trimEnd()}`}
 						<ArrowUpRight aria-hidden className="size-4" />
 					</a>
-				</Button>
+				</WaterButton>
 			) : (
 				<div className="w-full space-y-3">
-					<code className="block rounded-lg border px-3 py-2 font-mono text-sm break-all">
+					<code className="block rounded-2xl bg-muted px-4 py-3 font-mono text-sm break-all">
 						{data.text}
 					</code>
-					<Button
-						variant="primary"
+					<WaterButton
 						className="w-full"
-						leftIcon={<Copy className="size-4" />}
 						onClick={async () => {
 							if (await copyText(data.text)) {
 								toast.success(
@@ -218,8 +217,9 @@ function Start({ channel }: { channel: MofuBotLinkChannel }) {
 							} else toast.error("没有复制成功，请选中上面的文字复制");
 						}}
 					>
+						<Copy aria-hidden="true" />
 						复制
-					</Button>
+					</WaterButton>
 					<p className="text-sm text-balance text-muted-foreground">
 						{`打开${onPlatform(channel.platform).trimEnd()}，私聊${channel.name}，粘贴发给它。`}
 					</p>
@@ -231,7 +231,7 @@ function Start({ channel }: { channel: MofuBotLinkChannel }) {
 					: "10 分钟内有效，只能用一次。"}
 			</p>
 			{left && (
-				<Button
+				<WaterButton
 					variant="ghost"
 					size="sm"
 					loading={isFetching}
@@ -241,7 +241,7 @@ function Start({ channel }: { channel: MofuBotLinkChannel }) {
 					}}
 				>
 					没有成功？换一个新的
-				</Button>
+				</WaterButton>
 			)}
 		</>
 	);

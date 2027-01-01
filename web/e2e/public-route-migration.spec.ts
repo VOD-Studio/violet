@@ -65,7 +65,7 @@ for (const path of RETIRED) {
 		const response = await request.get(path, { maxRedirects: 0 });
 		expect(response.status()).toBe(404);
 		expect(response.headers().location).toBeUndefined();
-		expect(await response.text()).toContain("页面不存在或已被移除");
+		expect(await response.text()).toContain("这一页不在这里");
 	});
 }
 
@@ -98,7 +98,9 @@ test("retired and unknown browser routes show the site 404 at the requested URL"
 		const response = await page.goto(path);
 		expect(response?.status()).toBe(404);
 		await expect(page).toHaveURL(path);
-		await expect(page.getByText("页面不存在或已被移除。", { exact: true })).toBeVisible();
+		await expect(
+			page.getByText("可能搬走了，也可能从来没有过。", { exact: true }),
+		).toBeVisible();
 	}
 });
 

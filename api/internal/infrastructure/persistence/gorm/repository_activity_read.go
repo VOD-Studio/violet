@@ -54,6 +54,9 @@ type activityDayRow struct {
 	LastAt       time.Time
 	CommitCount  int
 	ReleaseCount int
+	FeatureCount int
+	FixCount     int
+	CommitSlots  datatypes.JSON
 	Commits      datatypes.JSON
 	Releases     datatypes.JSON
 }
@@ -93,6 +96,14 @@ func (r *RepositoryActivityRepository) activityDays(ctx context.Context, binding
 			Day: row.Day, Project: activity.Project{ID: row.ProjectID.String(), Title: row.ProjectTitle, Slug: row.ProjectSlug},
 			FirstAt: row.FirstAt.In(activity.Location), LastAt: row.LastAt.In(activity.Location),
 			CommitCount: row.CommitCount, ReleaseCount: row.ReleaseCount,
+			FeatureCount: row.FeatureCount, FixCount: row.FixCount,
+		}
+		var slots []int
+		if err := json.Unmarshal(row.CommitSlots, &slots); err != nil {
+			return nil, fmt.Errorf("解析每日提交时段: %w", err)
+		}
+		for _, slot := range slots {
+			result.CommitSlots[slot]++
 		}
 		if err := json.Unmarshal(row.Commits, &result.Commits); err != nil {
 			return nil, fmt.Errorf("解析每日提交: %w", err)
@@ -126,6 +137,7 @@ WITH selected_days AS (
     FROM repository_activity_events e
     WHERE e.repository_id = s.repository_id `
 
+// 正则里不能写 ? ，它会被当成参数占位。
 const repositoryActivityDaysTail = `
     ORDER BY e.activity_day DESC
     LIMIT ?
@@ -134,12 +146,17 @@ const repositoryActivityDaysTail = `
   LIMIT ?
 )
 SELECT to_char(d.activity_day, 'YYYY-MM-DD') AS day, d.project_id, d.project_title, d.project_slug,
-       a.first_at, a.last_at, a.commit_count, a.release_count, a.commits, a.releases
+       a.first_at, a.last_at, a.commit_count, a.release_count,
+       a.feature_count, a.fix_count, a.commit_slots, a.commits, a.releases
 FROM selected_days d
 CROSS JOIN LATERAL (
   SELECT min(e.occurred_at) AS first_at, max(e.occurred_at) AS last_at,
          count(*) FILTER (WHERE e.kind = 'commit') AS commit_count,
          count(*) FILTER (WHERE e.kind = 'release') AS release_count,
+         count(*) FILTER (WHERE e.kind = 'commit' AND e.title ~* '^feat(\([^)]*\)){0,1}!{0,1}:') AS feature_count,
+         count(*) FILTER (WHERE e.kind = 'commit' AND e.title ~* '^fix(\([^)]*\)){0,1}!{0,1}:') AS fix_count,
+         COALESCE(jsonb_agg(floor(extract(epoch FROM (e.occurred_at AT TIME ZONE 'Asia/Shanghai')::time) / 1800)::int)
+           FILTER (WHERE e.kind = 'commit'), '[]'::jsonb) AS commit_slots,
          COALESCE(jsonb_agg(jsonb_build_object('sha', e.source_id, 'title', e.title, 'url', e.url, 'occurred_at', e.occurred_at)
            ORDER BY e.kind_rank) FILTER (WHERE e.kind = 'commit' AND e.kind_rank <= ?), '[]'::jsonb) AS commits,
          COALESCE(jsonb_agg(jsonb_build_object('tag', e.tag, 'title', e.title, 'url', e.url, 'occurred_at', e.occurred_at)

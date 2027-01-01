@@ -12,37 +12,20 @@
  *   直接整条静态展示
  */
 
+import {
+	markAnnouncementsRead,
+	useReadAnnouncements,
+} from "@features/announcement/hooks/use-read-announcements";
 import { useAnnouncements } from "@features/settings/api/queries";
 import { useBannerTicker, usePrefersReducedMotion } from "@shared/hooks/use-banner-ticker";
 import { AnnouncementBar as AnnouncementBarUnit } from "@violet/ui";
 import { cn } from "cn";
 import { useEffect, useMemo, useState } from "react";
 
-const STORAGE_KEY = "announcement:read-ids";
 /** 每条公告的驻留时长 */
 const ROTATE_MS = 6000;
 /** 淡出到可以换下一条的时长，与浮条自身 180ms 的淡入区分开 */
 const LEAVE_MS = 150;
-
-/** 读取已读 id 集合 */
-function readReadIds(): Set<number> {
-	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) return new Set();
-		return new Set(JSON.parse(raw).map(Number));
-	} catch {
-		return new Set();
-	}
-}
-
-/** 写入已读 id 集合；localStorage 不可用时静默降级 */
-function writeReadIds(ids: Set<number>) {
-	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids]));
-	} catch {
-		/* 隐私模式等场景下只是这次不记，下次仍会显示 */
-	}
-}
 
 /** 淡出中要提交的动作：切到下一条，或关闭后记已读 */
 type Pending = number | { readIds: number[] };
@@ -55,12 +38,11 @@ export interface AnnouncementBarProps {
 export default function AnnouncementBar({ className }: AnnouncementBarProps) {
 	const { data } = useAnnouncements();
 	const reduced = usePrefersReducedMotion();
-	const [readIds, setReadIds] = useState<Set<number> | null>(null);
-	const [shownIndex, setShownIndex] = useState(0);
-	const [pending, setPending] = useState<Pending | null>(null);
 	// 已读标记在 localStorage（客户端概念），SSR 与 hydration 首帧不渲染
 	// 浮条——否则先渲染出的条会在 hydration 读到已读后被移除，闪现空壳
-	useEffect(() => setReadIds(readReadIds()), []);
+	const readIds = useReadAnnouncements();
+	const [shownIndex, setShownIndex] = useState(0);
+	const [pending, setPending] = useState<Pending | null>(null);
 
 	// useMemo 稳定引用：下面两个 effect 依赖它，不稳定的 filter 产物会反复重启
 	const banners = useMemo(
@@ -90,9 +72,7 @@ export default function AnnouncementBar({ className }: AnnouncementBarProps) {
 		const timer = setTimeout(
 			() => {
 				if (typeof pending !== "number") {
-					const ids = new Set([...(readIds ?? []), ...pending.readIds]);
-					setReadIds(ids);
-					writeReadIds(ids);
+					markAnnouncementsRead(pending.readIds);
 					setShownIndex(0);
 				} else {
 					setShownIndex(pending);
@@ -102,7 +82,7 @@ export default function AnnouncementBar({ className }: AnnouncementBarProps) {
 			reduced ? 0 : LEAVE_MS,
 		);
 		return () => clearTimeout(timer);
-	}, [pending, readIds, reduced]);
+	}, [pending, reduced]);
 
 	if (readIds === null) return null;
 	const current = banners[Math.min(shownIndex, banners.length - 1)];

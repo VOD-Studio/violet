@@ -30,24 +30,24 @@ const link: FriendLinkPublicDTO = {
 
 describe("友链快照展示", () => {
 	it("站点和文章各有真实链接，失败不替换文章日期", () => {
-		render(<FriendGrid links={[link]} />);
+		render(<FriendGrid links={[link]} few />);
 		expect(screen.getByRole("link", { name: "朋友" }).getAttribute("href")).toBe(link.url);
 		expect(screen.getByRole("link", { name: "上次成功的文章" }).getAttribute("href")).toBe(
 			link.latest_url,
 		);
-		expect(screen.getByText("RSS 抓取失败")).toBeTruthy();
-		expect(screen.getByText("站点暂不可达")).toBeTruthy();
+		expect(screen.getByText("现在打不开，隔天再敲敲门")).toBeTruthy();
 		expect(document.querySelector("time")?.getAttribute("datetime")).toBe(
 			link.latest_published_at,
 		);
 	});
 
-	it("未配置、等待抓取与成功空源保持不同文案", () => {
+	it("订阅读不出来要说明，没有订阅或没有文章时只留名片", () => {
 		render(
 			<FriendGrid
-				links={(["no_feed", "pending", "empty"] as const).map((status, index) => ({
+				few={false}
+				links={(["error", "no_feed", "pending", "empty"] as const).map((status) => ({
 					...link,
-					id: String(index),
+					id: status,
 					feed_status: status,
 					site_status: "up",
 					latest_title: "",
@@ -56,8 +56,8 @@ describe("友链快照展示", () => {
 				}))}
 			/>,
 		);
-		for (const label of ["未提供 RSS", "等待更新", "暂无文章"])
-			expect(screen.getByText(label)).toBeTruthy();
+		expect(screen.getAllByText("订阅这会儿读不出来")).toHaveLength(1);
+		expect(screen.getAllByRole("link")).toHaveLength(4);
 		expect(document.querySelector("time")).toBeNull();
 	});
 });

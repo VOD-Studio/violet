@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ProfileActivityCalendar } from "../ProfileActivityCalendar";
 
@@ -19,15 +19,17 @@ describe("逐日公开活动", () => {
 				}}
 			/>,
 		);
-		const last = screen.getByRole("button", { name: "2026-11-10，2 次公开活动" });
-		last.focus();
+		const last = screen.getByRole("button", { name: "11 月 10 日，2 次" });
+		expect(screen.getByRole("status").textContent).toBe("1 天留下过东西，一共 2 次");
+		act(() => last.focus());
+		expect(screen.getByRole("status").textContent).toBe("11 月 10 日，2 次");
 		fireEvent.keyDown(last, { key: "ArrowLeft" });
 		expect(document.activeElement).toBe(
-			screen.getByRole("button", { name: "2026-11-03，0 次公开活动" }),
+			screen.getByRole("button", { name: "11 月 3 日，没有留下什么" }),
 		);
 		fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Home" });
 		expect(document.activeElement).toBe(
-			screen.getByRole("button", { name: "2026-11-01，0 次公开活动" }),
+			screen.getByRole("button", { name: "11 月 1 日，没有留下什么" }),
 		);
 	});
 });

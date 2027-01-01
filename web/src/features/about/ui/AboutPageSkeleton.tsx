@@ -1,49 +1,31 @@
-import { Skeleton } from "@violet/ui";
+import { LakePage, LakeRetry, Shimmer } from "@shared/ui/lake-page";
 
-import styles from "./AboutPage.module.css";
-
-/** 与关于页最终结构一致的加载占位。 */
+/** 站点设置还没到时先占住页头和那张图的位置。 */
 export function AboutPageSkeleton() {
 	return (
-		<main className={styles.page} aria-busy="true" aria-label="正在加载关于页">
-			<header className={styles.intro}>
-				<Skeleton className={styles.skeletonEyebrow} />
-				<Skeleton className={styles.skeletonTitle} />
-				<Skeleton className={styles.skeletonCopy} />
-			</header>
-			<div className={styles.skeletonFlow}>
-				{["story", "profile", "activity"].map((section) => (
-					<section key={section} className={styles.skeletonSection}>
-						<Skeleton className={styles.skeletonHeading} />
-						<Skeleton className={styles.skeletonLine} />
-						<Skeleton className={styles.skeletonLine} />
-						<Skeleton className={styles.skeletonLine} />
-					</section>
-				))}
-			</div>
-		</main>
+		<LakePage aria-busy="true" aria-label="正在加载关于页">
+			<Shimmer className="mb-3 h-16 w-105" />
+			<Shimmer className="mb-8 h-6 w-75" />
+			<Shimmer className="h-82 w-full rounded-[40px]" />
+		</LakePage>
 	);
 }
 
-interface AboutPageErrorProps {
+export interface AboutPageErrorProps {
 	onRetry: () => void;
 	isRetrying: boolean;
 }
 
-/** 站点设置不可用时保留页面身份与可恢复操作。 */
+/** 站点设置取不到，整页都排不出来。 */
 export function AboutPageError({ onRetry, isRetrying }: AboutPageErrorProps) {
 	return (
-		<main className={styles.statePage}>
-			<h1 className={styles.stateTitle}>关于</h1>
-			<p className={styles.stateCopy}>关于页内容暂时未能载入，请稍后重试。</p>
-			<button
-				type="button"
-				className={styles.stateAction}
-				disabled={isRetrying}
-				onClick={onRetry}
-			>
-				{isRetrying ? "正在重试" : "重新加载"}
-			</button>
-		</main>
+		<LakePage>
+			<LakeRetry
+				title="关于页没加载出来"
+				description="可能是网断了一下。"
+				retrying={isRetrying}
+				onRetry={onRetry}
+			/>
+		</LakePage>
 	);
 }
