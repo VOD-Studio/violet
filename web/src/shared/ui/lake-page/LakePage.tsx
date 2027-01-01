@@ -1,3 +1,4 @@
+import { BackLink } from "@shared/ui/back-link";
 import { WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import type { ComponentProps, ReactNode } from "react";
@@ -14,12 +15,14 @@ export interface LakeHeadProps {
 	detail?: ReactNode;
 	/** 筛选和切换，宽屏在右边，窄屏在下面。 */
 	children?: ReactNode;
+	/** 筛选很短时，窄屏也和标题排在一行。 */
+	inline?: boolean;
 }
 
 /** 页头：大标题、一句数量、右边的筛选。 */
-export function LakeHead({ title, detail, children }: LakeHeadProps) {
+export function LakeHead({ title, detail, children, inline = false }: LakeHeadProps) {
 	return (
-		<header className={styles.head}>
+		<header className={cn(styles.head, inline && styles.inline)}>
 			<div className={styles.titles}>
 				<h1>{title}</h1>
 				{detail !== undefined && (
@@ -31,6 +34,15 @@ export function LakeHead({ title, detail, children }: LakeHeadProps) {
 			{children && <div className={styles.tools}>{children}</div>}
 		</header>
 	);
+}
+
+export interface LakeBackProps extends Pick<ComponentProps<typeof BackLink>, "to" | "history"> {
+	label: string;
+}
+
+/** 页头上面那一颗「全部……」，回到上一级。 */
+export function LakeBack(props: LakeBackProps) {
+	return <BackLink {...props} className={styles.back} />;
 }
 
 export interface LakeNoticeProps {

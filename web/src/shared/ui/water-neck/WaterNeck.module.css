@@ -1,0 +1,23 @@
+/* 间距 4、圆角 26，与 WaterNeck.tsx 里的数一致 */
+.neck {
+	position: absolute;
+	z-index: -1;
+	top: -30px;
+	right: 0;
+	left: 0;
+	display: flex;
+	height: 56px;
+	pointer-events: none;
+}
+
+.neck svg {
+	flex: none;
+	fill: currentcolor;
+}
+
+.neck i {
+	flex: 1;
+	/* 压住两头之间的接缝 */
+	margin-inline: -1px;
+	background: currentcolor;
+}

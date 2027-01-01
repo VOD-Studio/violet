@@ -34,7 +34,8 @@ className="p-6 m-8"
 
 | 要做的东西 | 用 |
 | --- | --- |
-| 页面宽度、标题一行、空和出错、加载占位 | `shared/ui/lake-page` 的 `LakePage`、`LakeHead`、`LakeNotice`、`LakeRetry`、`Shimmer` |
+| 页面宽度、标题一行、返回上一级、空和出错、加载占位 | `shared/ui/lake-page` 的 `LakePage`、`LakeHead`、`LakeBack`、`LakeNotice`、`LakeRetry`、`Shimmer` |
+| 上下挨着的两块融成一块 | `shared/ui/water-neck` 的 `WaterNeck` |
 | 立在水边带倒影的封面 | `shared/ui/waterside`：一排用 `useWaterside`，排成几排用 `RackMirrors` |
 | 白色的岸和一行行的目录 | `shared/ui/shore` 的 `Shore`、`ShoreRow` |
 | 正文排版 | `shared/ui/lake-prose` 的 `LAKE_PROSE` |

@@ -1,4 +1,6 @@
 export {
+	LakeBack,
+	type LakeBackProps,
 	LakeHead,
 	type LakeHeadProps,
 	LakeNotice,
