@@ -10,6 +10,7 @@ import { formatRelativeTime } from "@shared/lib/date";
 import { Collapse } from "@shared/ui/disclosure";
 import { EmojiText } from "@shared/ui/emoji-text";
 import PendingBadge from "@shared/ui/pending-badge";
+import { Pond } from "@shared/ui/pond";
 import { Link } from "@tanstack/react-router";
 import { iconProps } from "@violet/ui";
 import { MessageCircle } from "lucide-react";
@@ -198,7 +199,7 @@ function AnnotationItem({
 					name={comment.author_name}
 					className="shrink-0 rounded-full"
 				>
-					{avatar}
+					<Pond size={reply ? 20 : 24}>{avatar}</Pond>
 				</AnnotationAuthorProfile>
 			) : (
 				avatar
@@ -210,7 +211,7 @@ function AnnotationItem({
 						<span className="annotation-item-reply-to">回复 @{replyToName}</span>
 					)}
 					{isAuthor && <span className="annotation-author-tag">作者</span>}
-					<AIBadge show={!!comment.is_ai} name={comment.author_name} />
+					<AIBadge show={!!comment.is_ai} />
 					<PendingBadge show={comment.status === "pending"} size="sm" />
 					<time className="annotation-item-time" suppressHydrationWarning>
 						{formatTimeAgo(comment.created_at)}

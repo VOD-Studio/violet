@@ -77,7 +77,7 @@ export function CommentQueueItem({
 							row={comment}
 							className="max-w-36 truncate text-sm font-medium text-foreground"
 						/>
-						<AIBadge show={!!comment.is_ai} name={comment.author_name} />
+						<AIBadge show={!!comment.is_ai} />
 						<span
 							className={cn(
 								"shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-none font-medium",
