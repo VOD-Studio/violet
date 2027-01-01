@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	domainsettings "violet-api/internal/domain/settings"
-	"violet-api/internal/domain/shared"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 )
 
 type memoryRuntimeStore struct {

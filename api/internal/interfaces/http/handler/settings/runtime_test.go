@@ -7,10 +7,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	appsettings "violet-api/internal/application/settings"
-	domainsettings "violet-api/internal/domain/settings"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	appsettings "violet-api/internal/application/settings"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 type runtimeHTTPStore struct {

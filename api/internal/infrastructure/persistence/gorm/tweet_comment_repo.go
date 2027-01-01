@@ -6,10 +6,10 @@ import (
 	"errors"
 	"strings"
 
+	"gorm.io/gorm"
 	domainshared "violet-api/internal/domain/shared"
 	domaintweet "violet-api/internal/domain/tweet"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
-	"gorm.io/gorm"
 )
 
 // TweetCommentRepository 推文评论 GORM 实现。

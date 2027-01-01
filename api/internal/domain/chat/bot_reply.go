@@ -89,6 +89,8 @@ type BotToolCall struct {
 	Omitted int    `json:"omitted,omitempty"`
 	// Files 是这一步改动的文件。
 	Files []BotFileChange `json:"files,omitempty"`
+	// Attachments 是这一步看的图片或文件。
+	Attachments []BotStepAttachment `json:"attachments,omitempty"`
 	// Status 执行阶段；空值按 completed 处理。
 	Status BotToolCallStatus `json:"status,omitempty"`
 	// Arguments 调用参数的原始文本，只有早先外部程序的回复才有。
@@ -196,7 +198,7 @@ func clipBotSteps(steps []BotToolCall) []BotToolCall {
 			}
 		}
 		s.Sources = sources
-		s.Plan, s.Files = clipBotPlan(s.Plan), clipBotFiles(s.Files)
+		s.Plan, s.Files, s.Attachments = clipBotPlan(s.Plan), clipBotFiles(s.Files), clipBotAttachments(s.Attachments)
 		s.Output, s.Omitted = clipRunes(s.Output, maxBotStepText), max(s.Omitted, 0)
 		s.Tasks = slices.Clone(s.Tasks[:min(len(s.Tasks), maxBotStepTasks)])
 		for j := range s.Tasks {
@@ -228,8 +230,14 @@ func (r *BotReply) Settled() bool {
 }
 
 // StatusAt 返回 now 时应当展示的阶段：中断的回复视为失败，不会一直显示正在生成。
+//
+// 等人同意时本来就没有更新，从到期那一刻起算。
 func (r *BotReply) StatusAt(now time.Time) BotReplyStatus {
-	if !r.Settled() && now.Sub(r.updatedAt) > botReplyTimeout {
+	since := r.updatedAt
+	if a := r.details.Approval; a != nil && a.ExpiresAt.After(since) {
+		since = since.Add(min(a.ExpiresAt.Sub(since), maxApprovalWait))
+	}
+	if !r.Settled() && now.Sub(since) > botReplyTimeout {
 		return BotReplyFailed
 	}
 	return r.status

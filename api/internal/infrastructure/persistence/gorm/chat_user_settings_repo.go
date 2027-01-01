@@ -4,12 +4,12 @@ import (
 	"context"
 	"time"
 
-	domainchat "violet-api/internal/domain/chat"
-	domainshared "violet-api/internal/domain/shared"
-	"violet-api/internal/infrastructure/persistence/gorm/model"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 type ChatUserSettingsRepository struct {

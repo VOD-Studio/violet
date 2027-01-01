@@ -114,3 +114,17 @@ func TestSaveBotReplyInOneGo(t *testing.T) {
 	assert.Len(t, observer.saved, 1)
 	assert.Len(t, push.sent, 1)
 }
+
+func TestSaveBotReplyCutShort(t *testing.T) {
+	svc, repo, conversationID, _, botID, _ := newBotReadService(t)
+	observer, push := &recordingObserver{}, &countingPush{}
+	svc.observer, svc.push = observer, push
+	require.NoError(t, svc.SaveBotReply(context.Background(), BotReplyInput{
+		UserID: botID, ConversationID: conversationID, IdempotencyKey: "long", Status: domainchat.BotReplyFailed, Content: "先说前半",
+		Details: domainchat.BotReplyDetails{Reason: domainchat.BotReasonLength},
+	}))
+	require.NotNil(t, repo.saved)
+	assert.Equal(t, domainchat.BotReasonLength, repo.saved.BotReply().Details().Reason)
+	assert.Len(t, observer.saved, 1, "写到长度上限也算回答过")
+	assert.Len(t, push.sent, 1)
+}

@@ -114,19 +114,19 @@ func idStrings(ids []shared.ID) []string {
 
 // UserDTO 用户读模型（管理后台）
 type UserDTO struct {
-	ID                  string `json:"id"`
-	Username            string `json:"username"`
-	DisplayName         string `json:"display_name"`
-	Email               string `json:"email"`
-	Role                string `json:"role"`
-	IsRoot              bool   `json:"is_root"`
-	EmailVerified       bool   `json:"email_verified"`
-	IsActive            bool   `json:"is_active"`
+	ID            string `json:"id"`
+	Username      string `json:"username"`
+	DisplayName   string `json:"display_name"`
+	Email         string `json:"email"`
+	Role          string `json:"role"`
+	IsRoot        bool   `json:"is_root"`
+	EmailVerified bool   `json:"email_verified"`
+	IsActive      bool   `json:"is_active"`
 	// IsDeleted 是否已注销（软删除），后台「已注销」筛选视图用
-	IsDeleted bool `json:"is_deleted"`
-	Bio                 string `json:"bio"`
-	AvatarURL           string `json:"avatar_url"`
-	CreatedAt           string `json:"created_at"`
+	IsDeleted bool   `json:"is_deleted"`
+	Bio       string `json:"bio"`
+	AvatarURL string `json:"avatar_url"`
+	CreatedAt string `json:"created_at"`
 	// LoginMethods 账号当前能用来登录的方式：password（设置了密码）、github、google（已绑定），按此顺序；
 	// 只在后台用户接口返回，不含第三方账号 ID。
 	LoginMethods []string `json:"login_methods"`
@@ -177,12 +177,12 @@ func (s *Service) GetDetail(ctx context.Context, id string) (UserDTO, error) {
 type CreateInput struct {
 	Username    string
 	DisplayName string
-	Email     string
-	Password  string
-	Role      string
-	IsActive  bool
-	IPAddress string
-	UserAgent string
+	Email       string
+	Password    string
+	Role        string
+	IsActive    bool
+	IPAddress   string
+	UserAgent   string
 }
 
 // Create 创建用户
@@ -693,8 +693,8 @@ func toDTO(u *domainuser.User) UserDTO {
 		ID: u.GetID().String(), Username: u.Username().String(), DisplayName: u.DisplayName().String(), Email: u.Email().String(),
 		Role: string(u.Role()), IsRoot: u.IsRoot(),
 		EmailVerified: u.EmailVerified(), IsActive: u.IsActive(),
-		IsDeleted:     u.IsDeleted(),
-		AvatarURL:     u.AvatarURL(), Bio: u.Bio(),
+		IsDeleted: u.IsDeleted(),
+		AvatarURL: u.AvatarURL(), Bio: u.Bio(),
 		CreatedAt:    u.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
 		LoginMethods: loginMethods(u),
 	}

@@ -38,8 +38,8 @@ const (
 // SubscriptionFetched.FeedErrorKind 字段的合法取值。
 // 空串表示非 feed 层错误或成功。
 const (
-	FeedErrKindTransient   = "transient"   // 瞬时错误（网络/超时/5xx）
-	FeedErrKindPermanent   = "permanent"   // 永久错误（4xx/malformed XML）
+	FeedErrKindTransient   = "transient"    // 瞬时错误（网络/超时/5xx）
+	FeedErrKindPermanent   = "permanent"    // 永久错误（4xx/malformed XML）
 	FeedErrKindRateLimited = "rate_limited" // 429 + Retry-After
 )
 
@@ -408,20 +408,20 @@ func (s *Subscription) IsDue(now time.Time) bool {
 
 // --- 访问器 ---
 
-func (s *Subscription) ID() shared.ID           { return s.id }
-func (s *Subscription) UserID() shared.ID       { return s.userID }
-func (s *Subscription) SourceType() string      { return s.sourceType }
-func (s *Subscription) FeedURL() string         { return s.feedURL }
-func (s *Subscription) Title() string           { return s.title }
-func (s *Subscription) Interval() string        { return s.interval }
-func (s *Subscription) AutoPublish() bool       { return s.autoPublish }
-func (s *Subscription) CanonicalOverride() string { return s.canonicalOverride }
-func (s *Subscription) Tags() []string          { return s.tags }
-func (s *Subscription) Status() string          { return s.status }
-func (s *Subscription) ConsecutiveFailures() int { return s.consecutiveFailures }
-func (s *Subscription) LastError() string       { return s.lastError }
-func (s *Subscription) LastFetchedAt() *time.Time { return s.lastFetchedAt }
-func (s *Subscription) NextFetchAt() *time.Time   { return s.nextFetchAt }
+func (s *Subscription) ID() shared.ID               { return s.id }
+func (s *Subscription) UserID() shared.ID           { return s.userID }
+func (s *Subscription) SourceType() string          { return s.sourceType }
+func (s *Subscription) FeedURL() string             { return s.feedURL }
+func (s *Subscription) Title() string               { return s.title }
+func (s *Subscription) Interval() string            { return s.interval }
+func (s *Subscription) AutoPublish() bool           { return s.autoPublish }
+func (s *Subscription) CanonicalOverride() string   { return s.canonicalOverride }
+func (s *Subscription) Tags() []string              { return s.tags }
+func (s *Subscription) Status() string              { return s.status }
+func (s *Subscription) ConsecutiveFailures() int    { return s.consecutiveFailures }
+func (s *Subscription) LastError() string           { return s.lastError }
+func (s *Subscription) LastFetchedAt() *time.Time   { return s.lastFetchedAt }
+func (s *Subscription) NextFetchAt() *time.Time     { return s.nextFetchAt }
 func (s *Subscription) RetryAfterUntil() *time.Time { return s.retryAfterUntil }
-func (s *Subscription) CreatedAt() time.Time    { return s.createdAt }
-func (s *Subscription) UpdatedAt() time.Time    { return s.updatedAt }
+func (s *Subscription) CreatedAt() time.Time        { return s.createdAt }
+func (s *Subscription) UpdatedAt() time.Time        { return s.updatedAt }

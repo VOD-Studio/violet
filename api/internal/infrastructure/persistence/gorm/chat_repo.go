@@ -218,6 +218,7 @@ func (r *ChatRepository) SaveMember(ctx context.Context, member *domainchat.Memb
 				"is_muted":   po.IsMuted,
 				"removed":    false,
 				"removed_by": nil,
+				"invited_by": po.InvitedBy,
 			}),
 		}).Create(po).Error
 	})
@@ -1004,8 +1005,13 @@ func conversationToDomain(po model.ChatConversation) *domainchat.Conversation {
 }
 
 func memberToPO(m *domainchat.Member) *model.ChatConversationMember {
+	var invitedBy *uuid.UUID
+	if id := m.InvitedBy(); id != nil {
+		raw := id.UUID()
+		invitedBy = &raw
+	}
 	return &model.ChatConversationMember{
-		ConversationID: m.ConversationID().UUID(), UserID: m.UserID().UUID(), Role: string(m.Role()),
+		InvitedBy: invitedBy, ConversationID: m.ConversationID().UUID(), UserID: m.UserID().UUID(), Role: string(m.Role()),
 		JoinedAt: m.JoinedAt(), LeftAt: m.LeftAt(), IsMuted: m.IsMuted(),
 		Silenced: m.IsSilenced(), SilencedUntil: m.SilencedUntil(), SilencedReason: m.SilencedReason(),
 	}
@@ -1017,6 +1023,10 @@ func memberToDomain(po model.ChatConversationMember) *domainchat.Member {
 		member.SetSilence(true, po.SilencedUntil, po.SilencedReason)
 	}
 	member.SetPinnedAt(po.PinnedAt)
+	if po.InvitedBy != nil {
+		id := domainshared.IDFromUUID(*po.InvitedBy)
+		member.SetInvitedBy(&id)
+	}
 	return member
 }
 

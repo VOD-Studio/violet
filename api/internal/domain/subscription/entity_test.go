@@ -36,7 +36,7 @@ func TestNewSubscription_ValidatesFeedURLAndInterval(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, StatusActive, s.Status())
 		assert.Equal(t, SourceTypeRSS, s.SourceType()) // 本期固定 rss
-		assert.False(t, s.AutoPublish())              // 默认建草稿
+		assert.False(t, s.AutoPublish())               // 默认建草稿
 		require.NotNil(t, s.NextFetchAt())
 		assert.Equal(t, now.Add(24*time.Hour), *s.NextFetchAt())
 	})

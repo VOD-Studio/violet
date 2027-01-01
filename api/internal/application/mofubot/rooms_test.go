@@ -34,6 +34,7 @@ type roomSite struct {
 
 	sent     []appchat.SendMessageInput
 	written  []appchat.BotReplyInput
+	queued   [][]shared.ID
 	refuse   error
 	lose     bool
 	comments []apptweet.CreateCommentInput
@@ -196,6 +197,11 @@ func (s *roomSite) SendBotMessage(_ context.Context, in appchat.SendMessageInput
 	}
 	s.sent = append(s.sent, in)
 	return appchat.MessageDTO{}, nil
+}
+
+func (s *roomSite) SetBotQueue(_ context.Context, _, _ shared.ID, messageIDs []shared.ID) error {
+	s.queued = append(s.queued, messageIDs)
+	return nil
 }
 
 func (s *roomSite) SaveBotReply(_ context.Context, in appchat.BotReplyInput) error {
@@ -746,6 +752,22 @@ func TestSplitRawChunksForLimitPreservesMentions(t *testing.T) {
 		assert.LessOrEqual(t, len([]rune(expanded)), 90)
 		assert.NotContains(t, expanded, "<@", "不应把 <@uuid> 切碎")
 	}
+}
+
+func TestRoomsPassOnQueueAndWhyItEnded(t *testing.T) {
+	rooms, site, _, _ := roomSetup(t)
+	room, waiting, resets := uuid.NewString(), shared.NewID(), time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, rooms.send(t.Context(), Outgoing{RoomID: room, Queue: &Queue{MessageIDs: []string{waiting.String(), "不是编号"}}}))
+	require.NoError(t, rooms.send(t.Context(), Outgoing{RoomID: room, Queue: &Queue{}}))
+	assert.Equal(t, [][]shared.ID{{waiting}, {}}, site.queued)
+
+	files := []domainchat.BotStepAttachment{{MessageID: waiting.String(), Name: "清单.pdf", Pages: 12}}
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: uuid.NewString(), RoomID: room, Process: &Process{
+		State: "stopped", Problem: "额度用完了。", Reason: domainchat.BotReasonQuota, ResetsAt: &resets, Steps: []Step{{ID: "1", Title: "读文件", Status: "ok", Attachments: files}},
+	}}))
+	require.Len(t, site.written, 1)
+	assert.Equal(t, domainchat.BotReplyDetails{Reference: site.written[0].Details.Reference, Problem: "额度用完了。", Reason: domainchat.BotReasonQuota, ResetsAt: &resets}, site.written[0].Details)
+	assert.Equal(t, files, site.written[0].Steps[0].Attachments)
 }
 
 func TestRoomsStopRemainingChunksOnConflict(t *testing.T) {

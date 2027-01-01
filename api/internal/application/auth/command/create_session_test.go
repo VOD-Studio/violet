@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/stretchr/testify/mock"
 	"violet-api/internal/application/mocks"
 	domainuser "violet-api/internal/domain/user"
-	"github.com/stretchr/testify/mock"
 )
 
 // TestCreateSession_PersistsAndReturnsID 验证 CreateSession 持久化 session 并返回非空 id 与 csrf。

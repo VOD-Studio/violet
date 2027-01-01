@@ -54,6 +54,7 @@ type Service struct {
 	channelBotOptions       func(context.Context) ([]BotRef, error)
 	localBotCommands        LocalBotCommands
 	botReplyControl         BotReplyControl
+	botActivity             domainchat.BotActivityRepository
 	federatedBotCommands    FederatedBotCommands
 	botCommandsMu           sync.Mutex
 	botCommandsCache        map[botCommandsKey]*botCommandsEntry
@@ -291,6 +292,8 @@ type BotToolCallDTO struct {
 	Omitted int    `json:"omitted,omitempty"`
 	// Files 是这一步改动的文件。
 	Files []domainchat.BotFileChange `json:"files,omitempty"`
+	// Attachments 是这一步看的图片或文件。
+	Attachments []domainchat.BotStepAttachment `json:"attachments,omitempty"`
 	// Status running、completed 或 failed；已存记录恒有值。
 	Status string `json:"status"`
 	// Arguments 调用参数原文。
@@ -321,6 +324,9 @@ type BotReplyDTO struct {
 	StoppedByUser bool `json:"stopped_by_user,omitempty"`
 	// Problem 没有写完的原因。
 	Problem string `json:"problem,omitempty"`
+	// Reason 是没有写完的原因类别，ResetsAt 是额度恢复的时间。
+	Reason   domainchat.BotReplyReason `json:"reason,omitempty"`
+	ResetsAt *time.Time                `json:"resets_at,omitempty"`
 	// Choices 是反问时给出的现成答案。
 	Choices []domainchat.BotChoice `json:"choices,omitempty"`
 	// Approval 是正在等提出要求的人同意的一件事。
@@ -400,6 +406,8 @@ type MemberDTO struct {
 	SilencedReason string `json:"silenced_reason,omitempty"`
 	// Description 机器人成员的一句话简介，会话列表不返回。
 	Description string `json:"description,omitempty"`
+	// InvitedBy 是谁把这个机器人请进来的，会话列表不返回，没有记下时省略。
+	InvitedBy *UserDTO `json:"invited_by,omitempty"`
 }
 
 // MessageDTO 消息读模型。
@@ -417,6 +425,8 @@ type MessageDTO struct {
 	// Sender 发送者资料。
 	Sender   UserDTO      `json:"sender"`
 	BotReply *BotReplyDTO `json:"bot_reply,omitempty"`
+	// BotQueued 表示灵伴正在回答别的，答完就回这条。
+	BotQueued bool `json:"bot_queued,omitempty"`
 	// Type 消息类型。
 	Type string `json:"type"`
 	// Content 文本内容；删除消息为空。
@@ -512,6 +522,8 @@ type ConversationDTO struct {
 	Members []MemberDTO `json:"members,omitempty"`
 	// LastMessage 最近一条消息。
 	LastMessage *MessageDTO `json:"last_message,omitempty"`
+	// ActiveReplies 灵伴还在写的回复，先写的在前；没有时省略。
+	ActiveReplies []MessageDTO `json:"active_replies,omitempty"`
 	// UnreadCount 当前用户未读数。
 	UnreadCount int64 `json:"unread_count"`
 	// IsPinned 当前用户是否把会话置顶。
@@ -655,7 +667,9 @@ func (s *Service) CreateConversation(ctx context.Context, in CreateConversationI
 	}
 	members = append(members, mustMember(conversation.ID(), in.UserID, ownerRole, now))
 	for _, participantID := range participants {
-		members = append(members, mustMember(conversation.ID(), participantID, domainchat.MemberMember, now))
+		member := mustMember(conversation.ID(), participantID, domainchat.MemberMember, now)
+		member.SetInvitedBy(&in.UserID)
+		members = append(members, member)
 	}
 	if err := s.repo.SaveConversation(ctx, conversation, members); err != nil {
 		return ConversationDTO{}, err
@@ -1922,7 +1936,13 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 
 func (s *Service) membersToDTO(ctx context.Context, members []*domainchat.Member, viewerID domainshared.ID) ([]MemberDTO, error) {
 	ids := memberIDs(members)
-	users, err := s.users.FindByIDs(ctx, ids)
+	lookup := slices.Clone(ids)
+	for _, member := range members {
+		if inviter := member.InvitedBy(); inviter != nil {
+			lookup = append(lookup, *inviter)
+		}
+	}
+	users, err := s.users.FindByIDs(ctx, uniqueIDs(lookup))
 	if err != nil {
 		return nil, err
 	}
@@ -1945,6 +1965,11 @@ func (s *Service) membersToDTO(ctx context.Context, members []*domainchat.Member
 			continue
 		}
 		online := !user.IsBot() && s.isOnline(member.UserID()) && (member.UserID().Equal(viewerID) || !hidden[member.UserID()])
+		var invitedBy *UserDTO
+		if inviter := member.InvitedBy(); user.IsBot() && inviter != nil && byID[inviter.String()] != nil {
+			who := userToDTO(byID[inviter.String()])
+			invitedBy = &who
+		}
 		out = append(out, MemberDTO{
 			User:           userToDTO(user),
 			Role:           string(member.Role()),
@@ -1955,6 +1980,7 @@ func (s *Service) membersToDTO(ctx context.Context, members []*domainchat.Member
 			SilencedUntil:  formatOptionalTime(member.SilencedUntil()),
 			SilencedReason: member.SilencedReason(),
 			Description:    descriptions[user.GetID()],
+			InvitedBy:      invitedBy,
 		})
 	}
 	return out, nil
@@ -2110,7 +2136,7 @@ func botToolCallDTOs(calls []domainchat.BotToolCall) []BotToolCallDTO {
 	out := make([]BotToolCallDTO, 0, len(calls))
 	for _, call := range calls {
 		out = append(out, BotToolCallDTO{
-			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Tasks: call.Tasks, Plan: call.Plan, Output: call.Output, Omitted: call.Omitted, Files: call.Files, Status: string(call.Status),
+			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Tasks: call.Tasks, Plan: call.Plan, Output: call.Output, Omitted: call.Omitted, Files: call.Files, Attachments: call.Attachments, Status: string(call.Status),
 			Arguments: call.Arguments, Result: call.Result, Error: call.Error, DurationMS: call.DurationMS,
 		})
 	}

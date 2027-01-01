@@ -48,6 +48,7 @@ type QuotaRepository interface {
 	SaveWithQuota(ctx context.Context, e *CustomEmoji, maxPerUser int64) error
 	AddFavoriteWithQuota(ctx context.Context, userID, emojiID shared.ID, maxPerUser int64) error
 }
+
 // OwnerRef 上传者只读视图（后台管理列表展示上传者用）。
 type OwnerRef struct {
 	// ID 上传者用户 ID

@@ -140,6 +140,8 @@ type Client interface {
 	ChatCommands(ctx context.Context, in CommandsRequest) ([]appchat.BotCommand, error)
 	// StopChat 让它停下正在写的发言，已经不在写时返回 appchat.ErrBotReplyGone。
 	StopChat(ctx context.Context, roomID, chatID string) error
+	// NextChat 让它停下正在写的，先回应排队的 messageID，不再排队时返回 appchat.ErrBotReplyGone。
+	NextChat(ctx context.Context, roomID, messageID string) error
 	// DecideChat 转达对一件等人同意的事的决定，已经过期时返回 appchat.ErrBotReplyGone。
 	DecideChat(ctx context.Context, approvalID string, in ChatDecision) error
 	Finish(ctx context.Context, callID string, result Result) error
@@ -372,6 +374,8 @@ type Outgoing struct {
 	Reaction *Reaction `json:"reaction"`
 	// Process 不为空时这条发言还在写，同一个 ID 会多次送达，每次都是完整内容。
 	Process *Process `json:"process"`
+	// Queue 现在排队等回应的消息，单独成一条，每次都是完整的。
+	Queue *Queue `json:"queue"`
 }
 
 // Reaction 表示 MofuBot 对聊天室中某条消息添加或取消的表情回应。
@@ -379,6 +383,11 @@ type Reaction struct {
 	MessageID string `json:"message_id"`
 	Emoji     string `json:"emoji"`
 	Remove    bool   `json:"remove,omitempty"`
+}
+
+// Queue 是排队等回应的消息，先回应的在前。
+type Queue struct {
+	MessageIDs []string `json:"message_ids"`
 }
 
 // ChatDecision 是提出要求的人对一件事的决定。
@@ -401,6 +410,9 @@ type Process struct {
 	// StoppedByUser 与 Problem 说明为什么是 stopped。
 	StoppedByUser bool   `json:"stopped_by_user"`
 	Problem       string `json:"problem"`
+	// Reason 是 Problem 的类别，ResetsAt 是额度恢复的时间。
+	Reason   domainchat.BotReplyReason `json:"reason"`
+	ResetsAt *time.Time                `json:"resets_at"`
 	// Choices 是反问时给出的现成答案，对方选中时作为普通消息发出。
 	Choices []domainchat.BotChoice `json:"choices"`
 	// Approval 是正在等提出要求的人同意的一件事。
@@ -425,6 +437,8 @@ type Step struct {
 	Output  string                     `json:"output"`
 	Omitted int                        `json:"omitted"`
 	Files   []domainchat.BotFileChange `json:"files"`
+	// Attachments 是这一步看的图片或文件。
+	Attachments []domainchat.BotStepAttachment `json:"attachments"`
 }
 
 // PlanItem 是计划里的一项，Status 为空表示还没开始，其余取值与 Step 相同。

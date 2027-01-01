@@ -16,10 +16,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	appsystem "violet-api/internal/application/system"
-	domainshared "violet-api/internal/domain/shared"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/lib/pq"
+	appsystem "violet-api/internal/application/system"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 const (

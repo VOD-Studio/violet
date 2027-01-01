@@ -1,9 +1,9 @@
 package tweet
 
 import (
-	"violet-api/internal/domain/shared"
 	"github.com/stretchr/testify/require"
 	"testing"
+	"violet-api/internal/domain/shared"
 )
 
 func TestParseXURL(t *testing.T) {

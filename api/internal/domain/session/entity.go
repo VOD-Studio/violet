@@ -34,8 +34,8 @@ type Claims struct {
 //   - id 创建后永不变：续期只更新 lastSeenAt 与 Redis TTL，绝不轮换 id
 //     （命门不变量②；一旦轮换 id 就要在 SSR 写 Set-Cookie，重新撞透传卡点）
 //   - 过期权威由两套机制取先到者：
-//       idle：lastSeenAt + idleTTL（滑动窗口，活跃用户不过期）
-//       max：absoluteDeadline（若 max>0 时设置；登录起算的硬上限）
+//     idle：lastSeenAt + idleTTL（滑动窗口，活跃用户不过期）
+//     max：absoluteDeadline（若 max>0 时设置；登录起算的硬上限）
 //
 // 聚合根只做纯领域逻辑（IsExpired/Touch/Claims），不访问 Redis；
 // 持久化由 SessionStore 完成。
@@ -75,14 +75,14 @@ func NewSession(snap UserSnapshot, now time.Time, absoluteTTL time.Duration) (*S
 		return nil, err
 	}
 	s := &Session{
-		id:                  id,
-		userID:              snap.UserID.String(),
-		email:               snap.Email,
-		role:                snap.Role,
-		isRoot:             snap.IsRoot,
-		csrf:                csrf,
-		createdAt:           now,
-		lastSeenAt:          now,
+		id:         id,
+		userID:     snap.UserID.String(),
+		email:      snap.Email,
+		role:       snap.Role,
+		isRoot:     snap.IsRoot,
+		csrf:       csrf,
+		createdAt:  now,
+		lastSeenAt: now,
 	}
 	if absoluteTTL > 0 {
 		s.absoluteDeadline = now.Add(absoluteTTL)
@@ -99,15 +99,15 @@ func Reconstruct(
 	csrf CSRFToken, createdAt, lastSeenAt, absoluteDeadline time.Time,
 ) *Session {
 	return &Session{
-		id:                  id,
-		userID:              userID,
-		email:               email,
-		role:                role,
-		isRoot:             isRoot,
-		csrf:                csrf,
-		createdAt:           createdAt,
-		lastSeenAt:          lastSeenAt,
-		absoluteDeadline:    absoluteDeadline,
+		id:               id,
+		userID:           userID,
+		email:            email,
+		role:             role,
+		isRoot:           isRoot,
+		csrf:             csrf,
+		createdAt:        createdAt,
+		lastSeenAt:       lastSeenAt,
+		absoluteDeadline: absoluteDeadline,
 	}
 }
 
@@ -134,11 +134,11 @@ func (s *Session) AbsoluteDeadline() time.Time { return s.absoluteDeadline }
 // 供鉴权中间件注入 context、/auth/session 端点返回给 SSR。
 func (s *Session) Claims() Claims {
 	return Claims{
-		UserID:              s.userID,
-		Email:               s.email,
-		Role:                s.role,
-		IsRoot:             s.isRoot,
-		CSRFToken:           string(s.csrf),
+		UserID:    s.userID,
+		Email:     s.email,
+		Role:      s.role,
+		IsRoot:    s.isRoot,
+		CSRFToken: string(s.csrf),
 	}
 }
 

@@ -20,11 +20,11 @@ type OutputChunk struct {
 // OOMKilled 为 true 时 Status 由调用方映射为 OomKilled（容器被 OOM killer 杀）。
 // TimedOut 为 true 时映射为 Timeout（context 超时强杀）。
 type RunOutcome struct {
-	ExitCode   *int
-	Stdout     string
-	Stderr     string
-	OOMKilled  bool // 容器被 OOM killer 杀掉；true 时调用方将 Status 映射为 oom_killed
-	TimedOut   bool // context 超时强杀容器；true 时调用方将 Status 映射为 timeout
+	ExitCode  *int
+	Stdout    string
+	Stderr    string
+	OOMKilled bool // 容器被 OOM killer 杀掉；true 时调用方将 Status 映射为 oom_killed
+	TimedOut  bool // context 超时强杀容器；true 时调用方将 Status 映射为 timeout
 }
 
 // SandboxRunner 沙箱执行器端口（基础设施接口）。

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"sync"
 
-	domainshared "violet-api/internal/domain/shared"
 	"github.com/rs/zerolog"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // ConnectionManager 维护用户聊天 SSE 连接。

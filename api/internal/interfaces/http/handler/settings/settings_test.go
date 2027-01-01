@@ -5,7 +5,6 @@
 package settings
 
 import (
-	authcmd "violet-api/internal/application/auth/command"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	authcmd "violet-api/internal/application/auth/command"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,9 +90,9 @@ func TestGetPublicSettings_OK_ReturnsPublicFields(t *testing.T) {
 // TestGetPublicSettings_OmitsSensitiveFields 公开配置不得泄露敏感字段（如 github_token / llm_api_key）。
 func TestGetPublicSettings_OmitsSensitiveFields(t *testing.T) {
 	store := &stubSettingsStore{all: map[string]string{
-		"site_name":    "Violet",
-		"github_token": "secret-should-not-leak",
-		"llm_api_key":  "sk-should-not-leak",
+		"site_name":          "Violet",
+		"github_token":       "secret-should-not-leak",
+		"llm_api_key":        "sk-should-not-leak",
 		"overview_view_goal": "25000",
 	}}
 	h := newSettingsHandler(store)

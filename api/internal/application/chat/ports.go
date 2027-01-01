@@ -1,9 +1,9 @@
 package chat
 
 import (
-	apptweet "violet-api/internal/application/tweet"
 	"context"
 	"errors"
+	apptweet "violet-api/internal/application/tweet"
 
 	domainchat "violet-api/internal/domain/chat"
 	domainmusic "violet-api/internal/domain/music"

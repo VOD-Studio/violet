@@ -458,15 +458,17 @@ func (s *Service) RoomManagement(ctx context.Context, userID, conversationID dom
 
 // admitMember 让邀请的人加入房间并通知所有人。actorID 是向对方站点同步时的操作人，inviterID 是邀请的人。
 func (s *Service) admitMember(ctx context.Context, conversation *domainchat.Conversation, actorID, inviterID domainshared.ID, invitee *domainuser.User) error {
-	if err := s.joinRoom(ctx, conversation.ID(), actorID, invitee.GetID()); err != nil {
+	if err := s.joinRoom(ctx, conversation.ID(), actorID, inviterID, invitee.GetID()); err != nil {
 		return err
 	}
 	return s.announceMember(ctx, conversation, inviterID, invitee)
 }
 
 // joinRoom 把人存成房间成员，不能再加入的人由仓储拒绝。
-func (s *Service) joinRoom(ctx context.Context, conversationID, actorID, inviteeID domainshared.ID) error {
-	return s.repo.SaveMember(domainchat.WithFederationActor(ctx, actorID), mustMember(conversationID, inviteeID, domainchat.MemberMember, s.now()))
+func (s *Service) joinRoom(ctx context.Context, conversationID, actorID, inviterID, inviteeID domainshared.ID) error {
+	member := mustMember(conversationID, inviteeID, domainchat.MemberMember, s.now())
+	member.SetInvitedBy(&inviterID)
+	return s.repo.SaveMember(domainchat.WithFederationActor(ctx, actorID), member)
 }
 
 // announceMember 收掉多余的申请，再告诉大家新成员来了。
@@ -520,7 +522,7 @@ func (s *Service) DecideJoinRequest(ctx context.Context, userID, conversationID,
 	action := domainchat.RoomActionDeclineJoin
 	if accept {
 		action = domainchat.RoomActionAcceptJoin
-		if err := s.joinRoom(ctx, conversationID, userID, applicantID); err != nil {
+		if err := s.joinRoom(ctx, conversationID, userID, request.InvitedBy, applicantID); err != nil {
 			// 没加入成功就放回申请，请求中断了也要放回，否则没人能再批准。
 			return errors.Join(err, rooms.SaveJoinRequest(context.WithoutCancel(ctx), conversationID, *request))
 		}

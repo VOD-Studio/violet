@@ -49,7 +49,7 @@ func TestNotificationRepository_SaveAndFind(t *testing.T) {
 }
 
 // TestNotificationRepository_Save_Idempotent 同一事件给同一接收者重复写只保留一行
-//（N2 验收：同一 EventID 不重复写）。
+// （N2 验收：同一 EventID 不重复写）。
 func TestNotificationRepository_Save_Idempotent(t *testing.T) {
 	repo := setupNotificationDB(t)
 

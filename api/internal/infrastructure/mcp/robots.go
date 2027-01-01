@@ -44,7 +44,6 @@ func NewRobotsChecker() *RobotsChecker {
 	}
 }
 
-
 // Allowed 判断 target URL 是否被目标站点 robots.txt 允许抓取。
 // 第二返回值为拒绝原因。
 //

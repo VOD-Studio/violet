@@ -41,6 +41,7 @@ type ChatConversationMember struct {
 	PinnedAt       *time.Time `gorm:"column:pinned_at" json:"-"`
 	Removed        bool       `gorm:"column:removed;not null;default:false" json:"-"`
 	RemovedBy      *uuid.UUID `gorm:"type:uuid;column:removed_by" json:"-"`
+	InvitedBy      *uuid.UUID `gorm:"type:uuid;column:invited_by" json:"-"`
 }
 
 // TableName 显式指定表名。

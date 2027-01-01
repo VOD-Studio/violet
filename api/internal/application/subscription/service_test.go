@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainsubscription "violet-api/internal/domain/subscription"
 	"violet-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
 )
 
 // fakeRepo 内存版订阅仓储，记录被调参数。seam #2：不依赖 DB。

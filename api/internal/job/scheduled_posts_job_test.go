@@ -6,8 +6,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"violet-api/internal/job"
 	"github.com/stretchr/testify/require"
+	"violet-api/internal/job"
 )
 
 type dueBacklog struct {

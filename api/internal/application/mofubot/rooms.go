@@ -87,6 +87,8 @@ type RoomChat interface {
 	SendBotMessage(ctx context.Context, in appchat.SendMessageInput) (appchat.MessageDTO, error)
 	SetTyping(ctx context.Context, in appchat.SetTypingInput) error
 	SaveBotReply(ctx context.Context, in appchat.BotReplyInput) error
+	// SetBotQueue 保存排队等它回应的消息。
+	SetBotQueue(ctx context.Context, botUserID, conversationID shared.ID, messageIDs []shared.ID) error
 }
 
 type RoomTweets interface {
@@ -739,6 +741,15 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 	if out.Reaction != nil {
 		return r.sendReaction(ctx, bot, conversationID, *out.Reaction)
 	}
+	if out.Queue != nil {
+		ids := make([]shared.ID, 0, len(out.Queue.MessageIDs))
+		for _, raw := range out.Queue.MessageIDs {
+			if id, err := shared.ParseID(raw); err == nil {
+				ids = append(ids, id)
+			}
+		}
+		return r.Chat.SetBotQueue(ctx, bot.UserID(), conversationID, ids)
+	}
 	in := appchat.SendMessageInput{UserID: bot.UserID(), ConversationID: conversationID, Type: domainchat.MessageText, IdempotencyKey: messageID(out.ID)}
 	if out.ReplyTo != "" {
 		if in.ReplyToID, err = shared.ParseID(out.ReplyTo); err != nil {
@@ -1012,7 +1023,7 @@ func botReply(in appchat.SendMessageInput, id string, p Process) appchat.BotRepl
 	}
 	steps := make([]domainchat.BotToolCall, len(p.Steps))
 	for i, s := range p.Steps {
-		step := domainchat.BotToolCall{ID: s.ID, Name: s.Title, Icon: s.Icon, Detail: s.Detail, Text: s.Text, Sources: s.Sources, DurationMS: s.MS, Output: s.Output, Omitted: s.Omitted, Files: s.Files}
+		step := domainchat.BotToolCall{ID: s.ID, Name: s.Title, Icon: s.Icon, Detail: s.Detail, Text: s.Text, Sources: s.Sources, DurationMS: s.MS, Output: s.Output, Omitted: s.Omitted, Files: s.Files, Attachments: s.Attachments}
 		if s.Kind == domainchat.BotStepThink {
 			step.Kind, step.Name = domainchat.BotStepThink, "思考"
 		}
@@ -1034,7 +1045,7 @@ func botReply(in appchat.SendMessageInput, id string, p Process) appchat.BotRepl
 		UserID: in.UserID, ConversationID: in.ConversationID, ReplyToID: in.ReplyToID, IdempotencyKey: in.IdempotencyKey,
 		Content: in.Content, Steps: steps, Status: status,
 		Details: domainchat.BotReplyDetails{
-			Reference: id, Model: p.Model, Tokens: p.Tokens, DurationMS: p.MS, StoppedByUser: p.StoppedByUser, Problem: p.Problem,
+			Reference: id, Model: p.Model, Tokens: p.Tokens, DurationMS: p.MS, StoppedByUser: p.StoppedByUser, Problem: p.Problem, Reason: p.Reason, ResetsAt: p.ResetsAt,
 			Choices: p.Choices, Approval: p.Approval, Picks: p.Picks,
 		},
 	}
@@ -1048,6 +1059,11 @@ func (r *Rooms) StopReply(ctx context.Context, conversationID shared.ID, referen
 // DecideApproval 见 appchat.BotReplyControl。
 func (r *Rooms) DecideApproval(ctx context.Context, conversationID, userID shared.ID, approvalID string, decision appchat.BotDecision) error {
 	return r.client.DecideChat(ctx, approvalID, ChatDecision{RoomID: conversationID.String(), UserID: userID.String(), Decision: decision})
+}
+
+// AnswerNext 见 appchat.BotReplyControl。
+func (r *Rooms) AnswerNext(ctx context.Context, conversationID, messageID shared.ID) error {
+	return r.client.NextChat(ctx, conversationID.String(), messageID.String())
 }
 
 // stepStatus 返回步骤的阶段，没有成功时附带原因。

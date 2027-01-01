@@ -414,6 +414,8 @@ func TestAnswerRoom(t *testing.T) {
 	require.Equal(t, []RoomResult{{Access: true, Manage: true, Name: "永无止境"}}, bot.rooms)
 }
 
+func (f *fakeBot) NextChat(context.Context, string, string) error { return nil }
+
 func (f *fakeBot) StopChat(context.Context, string, string) error { return nil }
 
 func (f *fakeBot) DecideChat(context.Context, string, ChatDecision) error { return nil }

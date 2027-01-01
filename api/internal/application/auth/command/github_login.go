@@ -68,7 +68,6 @@ func (h *GithubLoginHandler) Handle(ctx context.Context, in GithubLoginInput) (L
 		return LoginOutput{}, err
 	}
 
-
 	// 查找顺序：绑定身份（provider id）优先，email 其次（同 Google 登录，
 	// 绑定后用户改 GitHub primary email 仍按 id 命中，防建号分支撞唯一索引）。
 	u, err := h.userRepo.FindByGithubID(ctx, githubIDStr)
@@ -100,7 +99,7 @@ func (h *GithubLoginHandler) Handle(ctx context.Context, in GithubLoginInput) (L
 		if profile.Login != "" {
 			u.SetGithubLogin(profile.Login)
 		}
-		
+
 		if profile.AvatarURL != "" {
 			u.UpdateProfile(profile.AvatarURL, "")
 		}

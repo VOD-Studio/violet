@@ -208,16 +208,16 @@ func Reconstruct(id, userID, name, tokenHash string, scopes []string, expiresAt,
 	return p
 }
 
-func (p *PAT) ID() string            { return p.id }
-func (p *PAT) UserID() string        { return p.userID }
-func (p *PAT) Name() string          { return p.name }
+func (p *PAT) ID() string        { return p.id }
+func (p *PAT) UserID() string    { return p.userID }
+func (p *PAT) Name() string      { return p.name }
 func (p *PAT) TokenHash() string { return p.tokenHash }
 
 // Token 返回内存持有的明文凭据；空串表示未加密存储、未解密或不可回看。
 func (p *PAT) Token() string { return p.token }
 
 // ClearToken 清除内存持有的明文凭据，在仓储未落密文时用于如实反映不可回看状态。
-func (p *PAT) ClearToken() { p.token = "" }
+func (p *PAT) ClearToken()           { p.token = "" }
 func (p *PAT) Scopes() []string      { return p.scopes }
 func (p *PAT) ExpiresAt() time.Time  { return p.expiresAt }
 func (p *PAT) LastUsedAt() time.Time { return p.lastUsedAt }

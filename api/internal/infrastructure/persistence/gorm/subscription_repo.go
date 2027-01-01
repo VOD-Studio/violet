@@ -8,8 +8,8 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 
-	domainsubscription "violet-api/internal/domain/subscription"
 	domainshared "violet-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 

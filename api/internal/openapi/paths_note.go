@@ -247,7 +247,7 @@ func registerNotePaths(t *openapi3.T) {
 		Tags: []string{"笔记管理"}, Summary: "删除笔记本",
 		Description: "删除笔记本本身，原归属该笔记本的笔记会保留并自动解除归属。需 note:manage 权限。",
 		Security:    secure, Parameters: openapi3.Parameters{pathStrParam("id", "笔记本 UUID"), csrfHeaderParam()},
-		Responses:   responses(204, noContentResponse("笔记本已删除"), 401, errorResponse("未认证"), 403, errorResponse("缺少 note:manage 权限"), 404, errorResponse("笔记本不存在")),
+		Responses: responses(204, noContentResponse("笔记本已删除"), 401, errorResponse("未认证"), 403, errorResponse("缺少 note:manage 权限"), 404, errorResponse("笔记本不存在")),
 	})
 	put(t, "/admin/notebooks/{id}/notes/order", &openapi3.Operation{
 		Tags: []string{"笔记管理"}, Summary: "调整笔记本内笔记排序",

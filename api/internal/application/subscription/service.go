@@ -83,25 +83,25 @@ type UpdateInput struct {
 // SubscriptionDTO 订阅读模型（序列化跨层传输）。
 // UserID：admin 视角标识归属者；用户视角即调用者本人，无额外暴露。
 type SubscriptionDTO struct {
-	ID                 string   `json:"id"`
-	UserID             string   `json:"user_id,omitempty"`
-	FeedURL            string   `json:"feed_url"`
-	Title              string   `json:"title"`
-	SourceType         string   `json:"source_type"`
-	Interval           string   `json:"interval"`
-	AutoPublish        bool     `json:"auto_publish"`
-	CanonicalOverride  string   `json:"canonical_override,omitempty"`
-	Tags               []string `json:"tags"`
-	Status             string   `json:"status"` // 状态：active（参与定时调度）/paused（手动暂停或失败计数达阈值自动暂停）
-	ConsecutiveFailures int     `json:"consecutive_failures"`
-	LastError          string   `json:"last_error,omitempty"` // 最近一次抓取失败原因；空串=无错误
-	LastFetchedAt      string   `json:"last_fetched_at,omitempty"` // RFC3339
-	NextFetchAt        string   `json:"next_fetch_at,omitempty"` // 下次抓取时间（RFC3339）；空串=未排程（paused 态或重建兜底）
-	RetryAfterUntil    string   `json:"retry_after_until,omitempty"` // 429 Retry-After 延迟截止时间（RFC3339）；空串=无延迟限制
+	ID                  string   `json:"id"`
+	UserID              string   `json:"user_id,omitempty"`
+	FeedURL             string   `json:"feed_url"`
+	Title               string   `json:"title"`
+	SourceType          string   `json:"source_type"`
+	Interval            string   `json:"interval"`
+	AutoPublish         bool     `json:"auto_publish"`
+	CanonicalOverride   string   `json:"canonical_override,omitempty"`
+	Tags                []string `json:"tags"`
+	Status              string   `json:"status"` // 状态：active（参与定时调度）/paused（手动暂停或失败计数达阈值自动暂停）
+	ConsecutiveFailures int      `json:"consecutive_failures"`
+	LastError           string   `json:"last_error,omitempty"`        // 最近一次抓取失败原因；空串=无错误
+	LastFetchedAt       string   `json:"last_fetched_at,omitempty"`   // RFC3339
+	NextFetchAt         string   `json:"next_fetch_at,omitempty"`     // 下次抓取时间（RFC3339）；空串=未排程（paused 态或重建兜底）
+	RetryAfterUntil     string   `json:"retry_after_until,omitempty"` // 429 Retry-After 延迟截止时间（RFC3339）；空串=无延迟限制
 	// Imports 本源导入文章的当前状态计数；仅后台列表填充。
-	Imports *ImportStats `json:"imports,omitempty"`
-	CreatedAt          string   `json:"created_at"`
-	UpdatedAt          string   `json:"updated_at"`
+	Imports   *ImportStats `json:"imports,omitempty"`
+	CreatedAt string       `json:"created_at"`
+	UpdatedAt string       `json:"updated_at"`
 }
 
 // --- CRUD 用例 ---
@@ -439,15 +439,15 @@ func (s *Service) findByID(ctx context.Context, id, userID string) (*domainsubsc
 // FetchReport 单次 FetchOne 的抓取报告（T8 调度器记日志用）。
 type FetchReport struct {
 	SubscriptionID    string
-	FeedEntryCount    int // feed 里总条目数
-	NewEntries        int // 首次见到（去重后实际处理）
-	Imported          int // 成功建草稿
-	Failed            int // 抓正文失败（含重试中的 failed）
-	Dead              int // 本次新触发 dead（达 fail_count 上限）
-	Skipped           int // 已处理（imported/dead），跳过
-	SubscriptionError string // feed 拉取层面的错误描述（非空表示整轮失败）
+	FeedEntryCount    int        // feed 里总条目数
+	NewEntries        int        // 首次见到（去重后实际处理）
+	Imported          int        // 成功建草稿
+	Failed            int        // 抓正文失败（含重试中的 failed）
+	Dead              int        // 本次新触发 dead（达 fail_count 上限）
+	Skipped           int        // 已处理（imported/dead），跳过
+	SubscriptionError string     // feed 拉取层面的错误描述（非空表示整轮失败）
 	FeedErr           *FeedError // 结构化 feed 错误，T8 据此分类；非 feed 错误为 nil
-	FeedTitle         string    // feed 级标题（Parse 成功时非空），供 FetchNow 回填事件 title
+	FeedTitle         string     // feed 级标题（Parse 成功时非空），供 FetchNow 回填事件 title
 }
 
 // FetchOne 单订阅单次抓取编排（T7 核心）。

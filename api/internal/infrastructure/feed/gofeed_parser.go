@@ -155,6 +155,5 @@ func parseRetryAfter(resp *http.Response, now time.Time) *time.Time {
 	return nil
 }
 
-
 // 编译期断言：实现 FeedParser 端口。
 var _ appsub.FeedParser = (*GoFeedParser)(nil)

@@ -306,7 +306,7 @@ func registerPostPaths(t *openapi3.T) {
 		Tags:        []string{"文章"},
 		Summary:     "按 slug 获取已发布文章",
 		Description: "不含后台系列归属；公开系列与可见章序由 GET /series/context/{postSlug} 返回。",
-		Parameters: openapi3.Parameters{pathStrParam("slug", "文章 slug")},
+		Parameters:  openapi3.Parameters{pathStrParam("slug", "文章 slug")},
 		Responses: responses(
 			200, dataResponse("PostDTO", "文章详情", 200),
 			404, errorResponse("文章不存在或未公开"),

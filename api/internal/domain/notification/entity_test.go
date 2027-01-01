@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	domainshared "violet-api/internal/domain/shared"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func newID() domainshared.ID { return domainshared.NewID() }
@@ -50,7 +50,6 @@ func TestNewNotification_EmptyTitle(t *testing.T) {
 	_, err := NewNotification(newID(), newID(), SourceCommentApproved, newID(), "", "", nil)
 	assert.Error(t, err)
 }
-
 
 func TestMarkAsRead(t *testing.T) {
 	n := mustNew(t)

@@ -593,6 +593,7 @@ func registerChatRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/forward", h.ForwardMessage)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/collect", h.CollectMessage)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/stop", h.StopBotReply)
+		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/answer-next", h.AnswerNext)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/picks/{index}/collect", h.CollectBotPick)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/messages/{messageId}/approvals/{approvalId}", h.DecideBotApproval)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/polls", h.CreatePoll)

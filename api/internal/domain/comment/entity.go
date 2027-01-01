@@ -407,8 +407,8 @@ func (c *Comment) SetModerationHits(hits []ModerationHit) {
 	}
 	c.moderationHits = hits
 }
-func (c *Comment) CreatedAt() time.Time         { return c.timestamps.CreatedAt }
-func (c *Comment) UpdatedAt() time.Time         { return c.timestamps.UpdatedAt }
+func (c *Comment) CreatedAt() time.Time { return c.timestamps.CreatedAt }
+func (c *Comment) UpdatedAt() time.Time { return c.timestamps.UpdatedAt }
 
 // 校验 path 格式
 func IsValidPath(p string) bool { return pathPattern.MatchString(p) }

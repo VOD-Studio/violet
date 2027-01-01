@@ -78,7 +78,6 @@ func (h *GoogleLoginHandler) Handle(ctx context.Context, in GoogleLoginInput) (L
 		}
 	}
 
-
 	if u == nil {
 		inviteID, err := admitInvite(ctx, h.invites, in.InviteToken)
 		if err != nil {
@@ -96,12 +95,12 @@ func (h *GoogleLoginHandler) Handle(ctx context.Context, in GoogleLoginInput) (L
 		u = user.NewUser(shared.NewID(), email, username, user.NewPasswordHash(""))
 		u.VerifyEmail() // 谷歌账号已验证
 		u.SetGoogleID(subject)
-		
+
 		if profile.Picture != "" {
 			u.UpdateProfile(profile.Picture, "")
 		}
 
-		u.Activate()          // 激活账号
+		u.Activate() // 激活账号
 		if err := h.userRepo.Save(ctx, u); err != nil {
 			return LoginOutput{}, err
 		}
