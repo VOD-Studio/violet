@@ -51,7 +51,7 @@ function UserUsagePage() {
 }
 
 export const Route = createFileRoute("/users/$username/usage")({
-	ssr: false,
+	ssr: "data-only",
 	beforeLoad: requireLogin,
 	head: () => ({ meta: [{ title: "用量" }] }),
 	component: UserUsagePage,

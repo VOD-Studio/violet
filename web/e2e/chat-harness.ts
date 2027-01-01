@@ -166,7 +166,7 @@ export async function prepareChat(
 		if (path === "/api/v1/chat/appearances") return reply(route, {});
 		if (path === "/api/v1/chat/badges") return reply(route, []);
 		if (path === "/api/v1/chat/settings") return reply(route, { hide_online: false });
-		if (path === "/api/v1/chat/unread-count") return reply(route, { unread_count: 0 });
+		if (path === "/api/v1/chat/unread-count") return reply(route, { unread_count: unread });
 		if (path === "/api/v1/custom-emojis/mine")
 			return reply(route, { owned: [], favorited: [] });
 		if (path === "/api/v1/chat/events")
