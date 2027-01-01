@@ -8,7 +8,11 @@ import {
 	useMemo,
 	useRef,
 } from "react";
-import { createTimelineMotion, type TimelineMotion } from "../lib/timeline-motion";
+import {
+	createTimelineMotion,
+	type TimelineFold,
+	type TimelineMotion,
+} from "../lib/timeline-motion";
 import type { LakeWave } from "../ui/lake/lake-wave";
 
 /** 消息迟迟没有出现，就不再从那里飞，毫秒。 */
@@ -39,6 +43,8 @@ export interface ChatMotion {
 	react: TimelineMotion["react"];
 	/** 没有动效时直接调用 `done`。 */
 	retract: TimelineMotion["retract"];
+	/** 列表还没排好时没有返回值。 */
+	fold: (...args: Parameters<TimelineMotion["fold"]>) => TimelineFold | undefined;
 	bump: TimelineMotion["bump"];
 	/** 跳到这条消息：气泡抖一下，水面从它荡开。 */
 	pulse: TimelineMotion["pulse"];
@@ -117,6 +123,7 @@ export function useTimelineMotion(
 				if (motion.current) motion.current.retract(bud, done);
 				else done();
 			},
+			fold: (article, open) => motion.current?.fold(article, open),
 			bump: (article) => motion.current?.bump(article),
 			pulse: (article) => motion.current?.pulse(article),
 			launchFrom(element) {

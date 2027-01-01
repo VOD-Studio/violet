@@ -1,17 +1,12 @@
-import { type SpringTarget, springSet, springStop, springTo } from "@shared/lib/spring";
 import { cn } from "cn";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { useMessageActions } from "../hooks/use-message-actions";
+import { UNFOLD_ROW, useUnfold } from "../hooks/use-unfold";
 import { type BotStep, botUsage, formatStepDuration, isBotReplyActive } from "../lib/bot-process";
-import { MAKE_ROOM } from "../lib/timeline-motion";
 import type { ChatMessage } from "../model/types";
 import { hasStepBody } from "./agent/StepBody";
 import { Thought } from "./agent/Thought";
 import { BotSiteStack } from "./BotSources";
-
-interface Unfolding extends SpringTarget {
-	shown: number;
-}
 
 export interface UnfoldProps {
 	open: boolean;
@@ -20,81 +15,29 @@ export interface UnfoldProps {
 	children: ReactNode;
 }
 
-/**
- * 在一行下面展开一块内容。底板和字从上往下一起露出来，收起时原路退回。
- *
- * @remarks 占的高度一步到位，下面的消息由列表用同一根弹簧让开，两边的边缘始终对齐。
- */
+/** 在一行下面展开一块内容，从上往下露出来，收起时原路退回。 */
 export function Unfold({ open, line, children }: UnfoldProps) {
 	const ref = useRef<HTMLDivElement>(null);
-	const spring = useRef<Unfolding | null>(null);
-	const settle = useRef<() => void>(undefined);
-	const actions = useMessageActions();
-	const actionsRef = useRef(actions);
-	actionsRef.current = actions;
-	const [mounted, setMounted] = useState(open);
-	const shownOnce = useRef(open);
-	if (open && !mounted) setMounted(true);
-
-	useLayoutEffect(() => {
-		if (open === shownOnce.current) return;
-		shownOnce.current = open;
-		const panel = ref.current;
-		if (!panel) return;
-		const full = panel.scrollHeight;
-		const target: Unfolding = spring.current ?? { shown: open ? 0 : full, paint: () => {} };
-		spring.current = target;
-		target.paint = () => {
-			const rest = full - target.shown;
-			// 底板的边是虚的，比内容大出一圈
-			panel.style.clipPath = `inset(-12px -14px ${Math.max(-12, rest).toFixed(1)}px)`;
-		};
-		if (open) {
-			if (line.current) actionsRef.current?.makeRoom(line.current, panel);
-		}
-		target.paint();
-		// 列表要等这一帧排好版才开始让位，晚一帧起步才能对齐
-		const frame = requestAnimationFrame(() =>
-			springTo(target, "shown", open ? full : 0, { ...MAKE_ROOM, onDone: finish }),
-		);
-		const finish = () => {
-			cancelAnimationFrame(frame);
-			springStop(target);
-			springSet(target, "shown", open ? full : 0);
-			spring.current = null;
-			settle.current = undefined;
-			panel.style.clipPath = "";
-			if (!open) setMounted(false);
-		};
-		settle.current = finish;
-		return () => cancelAnimationFrame(frame);
-	}, [open, line]);
-
-	useLayoutEffect(
-		() => () => {
-			if (spring.current) springStop(spring.current);
-		},
-		[],
-	);
-
-	if (!mounted) return null;
+	const present = useUnfold({ open, panel: ref, line });
+	if (!present) return null;
 	return (
 		<div className={cn("relative", !open && "h-0")} inert={!open}>
-			<div ref={ref}>{children}</div>
+			<div ref={ref} className="relative">
+				{children}
+			</div>
 		</div>
 	);
 }
 
-/** 一串水滴里的一颗。 */
-function Bead({ tone = "step" }: { tone?: "step" | "thought" | "failed" | "end" }) {
+/** 每一步前面的一道细光，搭在竖线上。 */
+function Glint({ tone = "step" }: { tone?: "step" | "thought" | "failed" | "end" }) {
+	const small = tone === "thought" || tone === "end";
 	return (
 		<i
 			aria-hidden="true"
 			className={cn(
-				"relative shrink-0 rounded-full",
-				tone === "step" || tone === "failed"
-					? "mt-1.5 ml-0.5 size-2.5"
-					: "mt-2 mr-0.5 ml-1 size-1.5",
+				"relative shrink-0 rounded-[50%]",
+				small ? "mt-2.25 mr-0.25 ml-0.5 h-0.75 w-2.25" : "mt-2.25 -mr-0.25 h-0.875 w-3.25",
 				tone === "failed" ? "bg-(--lake-coral)" : "bg-(--lake-deep)",
 				tone === "end" && "opacity-45",
 			)}
@@ -113,12 +56,18 @@ function Took({ ms }: { ms: number }) {
 
 const ROW = "relative flex w-full gap-2.75 py-1.25 text-start leading-normal";
 
+/** 收起时露出两行，像素。 */
+const PEEK = 42;
+
 /** 想过的一段。先露两行，点开看全。 */
 function ThoughtRow({ step }: { step: BotStep }) {
 	const [whole, setWhole] = useState(false);
+	const rowRef = useRef<HTMLDivElement>(null);
+	const textRef = useRef<HTMLDivElement>(null);
+	const expanded = useUnfold({ open: whole, panel: textRef, line: rowRef, peek: PEEK });
 	return (
-		<div className={ROW}>
-			<Bead tone="thought" />
+		<div ref={rowRef} className={ROW} {...{ [UNFOLD_ROW]: "" }}>
+			<Glint tone="thought" />
 			{step.text ? (
 				<button
 					type="button"
@@ -131,13 +80,12 @@ function ThoughtRow({ step }: { step: BotStep }) {
 			<div
 				className={cn(
 					"min-w-0 flex-1 wrap-anywhere",
-					whole
-						? "relative"
-						: "pointer-events-none max-h-10.5 overflow-hidden [&_a]:text-inherit",
+					whole ? "relative" : "pointer-events-none max-h-10.5 [&_a]:text-inherit",
+					!expanded && "overflow-hidden",
 				)}
 				inert={!whole}
 			>
-				{step.text ? <Thought text={step.text} /> : "想了想"}
+				<div ref={textRef}>{step.text ? <Thought text={step.text} /> : "想了想"}</div>
 			</div>
 			<Took ms={step.ms} />
 		</div>
@@ -148,7 +96,7 @@ function ThoughtRow({ step }: { step: BotStep }) {
 function ToolRow({ step, onOpen }: { step: BotStep; onOpen?: () => void }) {
 	const content = (
 		<>
-			<Bead tone={step.state === "failed" ? "failed" : "step"} />
+			<Glint tone={step.state === "failed" ? "failed" : "step"} />
 			<span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.25 gap-y-0.25 wrap-anywhere">
 				<b className="font-semibold text-foreground">{step.title}</b>
 				{step.detail && (
@@ -173,10 +121,17 @@ function ToolRow({ step, onOpen }: { step: BotStep; onOpen?: () => void }) {
 			<Took ms={step.ms} />
 		</>
 	);
-	if (!onOpen) return <div className={ROW}>{content}</div>;
+	if (!onOpen) {
+		return (
+			<div className={ROW} {...{ [UNFOLD_ROW]: "" }}>
+				{content}
+			</div>
+		);
+	}
 	return (
 		<button
 			type="button"
+			{...{ [UNFOLD_ROW]: "" }}
 			onClick={onOpen}
 			className={cn(
 				ROW,
@@ -224,8 +179,8 @@ export function BotTrail({ message, steps }: BotTrailProps) {
 					))}
 				</ol>
 				{usage && (
-					<p className={cn(ROW, "text-[12.5px] tabular-nums")}>
-						<Bead tone="end" />
+					<p {...{ [UNFOLD_ROW]: "" }} className={cn(ROW, "text-[12.5px] tabular-nums")}>
+						<Glint tone="end" />
 						{usage}
 					</p>
 				)}

@@ -37,6 +37,7 @@
 			"specs": [
 				"e2e/chat-appearance.spec.ts",
 				"e2e/chat-bot-streaming.spec.ts",
+				"e2e/chat-companion-fold.spec.ts",
 				"e2e/chat-file-drop.spec.ts",
 				"e2e/chat-message-display.spec.ts",
 				"e2e/chat-message-menu.spec.ts",
