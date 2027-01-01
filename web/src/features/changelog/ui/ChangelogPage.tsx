@@ -1,222 +1,108 @@
-import { useScrollSpy } from "@features/changelog/hooks/use-scroll-spy";
-import { cleanItem, groupItems } from "@features/changelog/model/clean-item";
-import { VersionNav, versionAnchorId } from "@features/changelog/ui/VersionNav";
 import { useReleases } from "@shared/api/releases";
-import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
-import { Button, Empty, iconProps, PageHeader } from "@violet/ui";
+import { LakeHead, LakeNotice, LakePage, LakeRetry, Shimmer } from "@shared/ui/lake-page";
+import { WaterButton } from "@violet/ui";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useScrollSpy } from "../hooks/use-scroll-spy";
+import { versionAnchorId } from "../lib/version-anchor";
+import styles from "./Changelog.module.css";
+import { ReleaseArticle } from "./ReleaseArticle";
+import { VersionNav } from "./VersionNav";
 
-import { RefreshCw, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
-import { ChangelogPageSkeleton } from "./ChangelogPageSkeleton";
+/** 一次列出多少版。 */
+const PAGE = 10;
 
-/** 单分类条目超过该数折叠（如 v2.4.0 的「修复」18 条），点「展开全部」兜底 */
-const COLLAPSE_ITEMS = 6;
-
-/** 分类标签配色：浅底深字 badge（对齐全站 severity 标签范式），按 label 关键词匹配。
- * 语义归位：破坏→warning、修复→destructive、新增→主色、优化→success、重构→中性。 */
-const labelColorRules: { match: string; cls: string }[] = [
-	{ match: "破坏", cls: "bg-warning/10 text-warning" },
-	{ match: "新功能", cls: "bg-primary/10 text-primary" },
-	{ match: "新增", cls: "bg-primary/10 text-primary" },
-	{ match: "Bug", cls: "bg-destructive/10 text-destructive" },
-	{ match: "修复", cls: "bg-destructive/10 text-destructive" },
-	{ match: "性能", cls: "bg-success/10 text-success" },
-	{ match: "优化", cls: "bg-success/10 text-success" },
-];
-
-function categoryColor(label: string): string {
-	for (const rule of labelColorRules) {
-		if (label.includes(rule.match)) return rule.cls;
-	}
-	return "bg-muted/50 text-muted-foreground";
-}
-
-/**
- * ChangelogPage - 更新日志独立页（/changelog）
- *
- * 布局：桌面端左 sticky 版本目录（scroll-spy 高亮阅读位置）+ 右侧时间线；
- * 移动端版本目录收成吸顶横向 chip 条。条目经 cleanItem 清洗（issue 引用
- * 收成行尾小链接、任务号剥除），同分类内 ≥2 次的 scope 聚合为子组。
- */
+/** 更新日志：左边版本目录，右边从新到旧一版一版地写；地址带着版本锚点时直接翻到那一版。 */
 export function ChangelogPage() {
-	const { data, isPending, error, refetch } = useReleases();
-	const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-
-	const anchorIds = useMemo(
-		() => (data?.releases ?? []).map((r) => versionAnchorId(r.tag)),
-		[data],
-	);
+	const { data, isPending, isFetching, refetch } = useReleases();
+	const [shown, setShown] = useState(PAGE);
+	const releases = useMemo(() => data?.releases ?? [], [data]);
+	const visible = useMemo(() => releases.slice(0, shown), [releases, shown]);
+	const anchorIds = useMemo(() => visible.map(({ tag }) => versionAnchorId(tag)), [visible]);
 	const activeId = useScrollSpy(anchorIds);
 
-	// 加载中：整页骨架屏（布局 1:1 模拟，避免白屏跳变）
-	if (isPending) return <ChangelogPageSkeleton />;
+	const target = useRef("");
 
-	// 失败：错误态 + 重试（独立页无内容可降级，必须可重试）
-	if (error) {
+	// 链接指向的那一版可能还没列出来，浏览器自己跳不过去：先列到那里，画出来以后再滚
+	useEffect(() => {
+		const id = decodeURIComponent(window.location.hash.slice(1));
+		const index = releases.findIndex(({ tag }) => versionAnchorId(tag) === id);
+		if (index < PAGE) return;
+		target.current = id;
+		setShown(index + 1);
+	}, [releases]);
+	useEffect(() => {
+		const element = visible.length > 0 && document.getElementById(target.current);
+		if (!element) return;
+		target.current = "";
+		element.scrollIntoView();
+	}, [visible]);
+
+	if (isPending)
 		return (
-			<main className="mx-auto w-full max-w-4xl px-6 py-20">
-				<Empty
-					title="更新日志加载失败"
-					description="无法获取版本发布记录，请稍后重试"
-					action={
-						<Button variant="outline" size="sm" onClick={() => refetch()}>
-							<RefreshCw className="size-4" />
-							重试
-						</Button>
-					}
-				/>
-			</main>
+			<Frame detail="">
+				<div className={styles.layout}>
+					<Shimmer className={styles.navLoading} />
+					<Shimmer className={styles.loading} />
+				</div>
+			</Frame>
 		);
-	}
+	if (!data)
+		return (
+			<Frame>
+				<LakeRetry
+					title="更新日志没加载出来"
+					description="可能是网断了一下。"
+					retrying={isFetching}
+					onRetry={() => void refetch()}
+				/>
+			</Frame>
+		);
+	const oldest = releases.at(-1);
+	if (!oldest)
+		return (
+			<Frame>
+				<LakeNotice title="还没有发过版" />
+			</Frame>
+		);
 
-	if (!data || data.releases.length === 0) return null;
-
-	const current = data.current_version;
-	const toggle = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
-	const navItems = data.releases.map((r) => ({
-		tag: r.tag,
-		itemCount: r.categories.reduce((n, c) => n + c.items.length, 0),
-	}));
-
+	const more = shown < releases.length ? () => setShown(shown + PAGE) : undefined;
 	return (
-		<main className="mx-auto w-full max-w-6xl px-6 py-20">
-			<PageHeader title="更新日志" description="本站各版本的变更记录" className="mb-16" />
-
-			<div className="lg:grid lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-16">
-				<VersionNav items={navItems} current={current} activeId={activeId} />
-
-				<div className="relative space-y-14 lg:border-l lg:border-edge-hairline lg:pl-10">
-					{data.releases.map((release) => {
-						const isCurrent = release.tag === current;
-						return (
-							<article
-								key={release.tag}
-								id={versionAnchorId(release.tag)}
-								// 吸顶 Header(h-16) + 移动端 chip 条：锚点跳转需留出遮挡高度
-								className="relative scroll-mt-32 lg:scroll-mt-24"
-							>
-								{/* 时间线节点：当前版本实心强调，历史版本淡化；移动端无时间线不渲染 */}
-								<span
-									className={`absolute top-2 -left-11.75 hidden size-3.5 rounded-full border-2 border-background lg:block ${
-										isCurrent ? "bg-primary" : "bg-muted-foreground/40"
-									}`}
-								/>
-								<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-									<h2 className="font-mono text-2xl font-bold tracking-tight">
-										{release.tag}
-									</h2>
-									{release.published_at ? (
-										<span className="text-sm text-muted-foreground">
-											{formatDate(
-												release.published_at,
-												"iso-date",
-												"",
-												SITE_TIME_ZONE,
-											)}
-										</span>
-									) : null}
-									{isCurrent ? (
-										<span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-											当前版本
-										</span>
-									) : null}
-									{release.breaking ? (
-										<span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2.5 py-0.5 text-xs font-semibold text-warning">
-											<TriangleAlert {...iconProps(14)} />
-											破坏性变更
-										</span>
-									) : null}
-								</div>
-
-								{release.categories.length > 0 ? (
-									<div className="mt-6 space-y-7">
-										{release.categories.map((cat) => {
-											const key = `${release.tag}:${cat.label}`;
-											const showAll =
-												expanded[key] || cat.items.length <= COLLAPSE_ITEMS;
-											const groups = groupItems(cat.items.map(cleanItem));
-											// 折叠按条目数跨组截断；组内可见条目为空则不渲染该组
-											let budget = showAll
-												? Number.POSITIVE_INFINITY
-												: COLLAPSE_ITEMS;
-											return (
-												<section key={cat.label}>
-													<h3
-														className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${categoryColor(cat.label)}`}
-													>
-														{cat.label}
-													</h3>
-													<div className="mt-4 space-y-5">
-														{groups.map((g) => {
-															if (budget <= 0) return null;
-															const visible = g.items.slice(
-																0,
-																budget,
-															);
-															budget -= visible.length;
-															return (
-																<div key={g.scope ?? "loose"}>
-																	{g.scope ? (
-																		<p className="mb-1.5 text-sm font-semibold text-foreground">
-																			{g.scope}
-																		</p>
-																	) : null}
-																	<ul className="list-disc space-y-2.5 pl-5 marker:text-muted-foreground/40">
-																		{visible.map(
-																			(item, idx) => (
-																				<li
-																					key={idx}
-																					className="wrap-break-word text-base leading-relaxed text-foreground/80"
-																				>
-																					{item.text}
-																					{item.refs.map(
-																						(ref) => (
-																							<a
-																								key={
-																									ref.label
-																								}
-																								href={
-																									ref.url
-																								}
-																								target="_blank"
-																								rel="noreferrer"
-																								className="ml-1.5 align-baseline text-xs font-medium text-muted-foreground/70 underline decoration-muted-foreground/30 underline-offset-2 transition-colors hover:text-link-hover hover:decoration-link-hover"
-																							>
-																								{
-																									ref.label
-																								}
-																							</a>
-																						),
-																					)}
-																				</li>
-																			),
-																		)}
-																	</ul>
-																</div>
-															);
-														})}
-													</div>
-													{cat.items.length > COLLAPSE_ITEMS && (
-														<button
-															type="button"
-															onClick={() => toggle(key)}
-															className="mt-2.5 text-sm font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
-														>
-															{showAll
-																? "收起"
-																: `展开全部 ${cat.items.length - COLLAPSE_ITEMS} 条`}
-														</button>
-													)}
-												</section>
-											);
-										})}
-									</div>
-								) : null}
-							</article>
-						);
-					})}
+		<Frame detail={`从 ${oldest.tag} 到现在，一共 ${releases.length} 版`}>
+			<div className={styles.layout}>
+				<VersionNav
+					items={visible}
+					activeId={activeId}
+					onJump={(tag) =>
+						document
+							.getElementById(versionAnchorId(tag))
+							?.scrollIntoView({ behavior: "smooth", block: "start" })
+					}
+					onMore={more}
+				/>
+				<div className={styles.sheet}>
+					{visible.map((release) => (
+						<ReleaseArticle
+							key={release.tag}
+							release={release}
+							current={release.tag === data.current_version}
+						/>
+					))}
+					{more && (
+						<WaterButton variant="soft" onClick={more}>
+							再往前翻
+						</WaterButton>
+					)}
 				</div>
 			</div>
-		</main>
+		</Frame>
+	);
+}
+
+function Frame({ detail, children }: { detail?: string; children: ReactNode }) {
+	return (
+		<LakePage>
+			<LakeHead title="更新日志" detail={detail} />
+			{children}
+		</LakePage>
 	);
 }

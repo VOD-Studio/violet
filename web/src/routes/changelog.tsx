@@ -8,5 +8,8 @@ export const Route = createFileRoute("/changelog")({
 			.ensureQueryData({ queryKey: releasesKeys.all, queryFn: fetchReleases })
 			.catch(() => {});
 	},
+	head: () => ({
+		meta: [{ title: "更新日志" }, { name: "description", content: "这个站每一版改了什么。" }],
+	}),
 	component: ChangelogPage,
 });
