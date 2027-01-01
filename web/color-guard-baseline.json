@@ -512,42 +512,6 @@
 			"count": 1
 		},
 		{
-			"file": "src/features/about/ui/SkillsSection.tsx",
-			"rule": "raw-color",
-			"value": "#00add8",
-			"count": 1
-		},
-		{
-			"file": "src/features/about/ui/SkillsSection.tsx",
-			"rule": "raw-color",
-			"value": "#087ea4",
-			"count": 1
-		},
-		{
-			"file": "src/features/about/ui/SkillsSection.tsx",
-			"rule": "raw-color",
-			"value": "#0ea5e9",
-			"count": 2
-		},
-		{
-			"file": "src/features/about/ui/SkillsSection.tsx",
-			"rule": "raw-color",
-			"value": "#3178c6",
-			"count": 1
-		},
-		{
-			"file": "src/features/about/ui/SkillsSection.tsx",
-			"rule": "raw-color",
-			"value": "#336791",
-			"count": 1
-		},
-		{
-			"file": "src/features/about/ui/SkillsSection.tsx",
-			"rule": "raw-color",
-			"value": "#663399",
-			"count": 1
-		},
-		{
 			"file": "src/features/admin-media/ui/Cover.tsx",
 			"rule": "tailwind-palette",
 			"value": "from-black",

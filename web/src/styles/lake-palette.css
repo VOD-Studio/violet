@@ -145,6 +145,12 @@
 	--lake-film-line: #ffffffd9;
 	--lake-film-hover: #ffffff9e;
 	--lake-film-field: #ffffffd1;
+	/* 关于页的水位：后面一层、水面、底下深的一层 */
+	--lake-tide-back: #8cc3d5;
+	--lake-tide: #7db9cc;
+	--lake-tide-deep: #2f7f99;
+	--lake-tide-ink: #fff;
+	--lake-tide-ring: #ffffffb8;
 	/* 直接放在水面上的次要按钮 */
 	--lake-float: color-mix(in oklab, var(--lake-bubble) 72%, transparent);
 }
@@ -159,6 +165,10 @@
 	--lake-film-line: #6bbddb70;
 	--lake-film-hover: #2f6275;
 	--lake-film-field: #1d4c5d;
+	--lake-tide-back: #154657;
+	--lake-tide: #1d5e74;
+	--lake-tide-deep: #0f4457;
+	--lake-tide-ring: #bfe9f585;
 	--lake-sheet: #0f2a35;
 }
 

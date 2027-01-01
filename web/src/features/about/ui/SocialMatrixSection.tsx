@@ -1,9 +1,9 @@
+import { AnchoredHeading } from "@shared/ui/anchored-heading";
 import { GithubIcon, iconProps } from "@violet/ui";
 import { ArrowUpRight, AtSign, Mail, Rss, Share2, Tv } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 
-import { AboutChapter } from "./AboutChapter";
-import styles from "./AboutSections.module.css";
+import styles from "./About.module.css";
 import type { AboutSectionProps } from "./types";
 
 interface SocialEntry {
@@ -70,11 +70,11 @@ export function SocialMatrixSection({ settings }: AboutSectionProps) {
 	if (entries.length === 0) return null;
 
 	return (
-		<AboutChapter
-			id="social_matrix"
-			title="还可以在哪里找到我？"
-			intro="如果想聊技术、交换友链，或者继续看看我在写什么，下面这些入口都可以。"
-		>
+		<>
+			<AnchoredHeading id="social_matrix" copyLabel="复制“还可以在哪里找到我”的链接">
+				还可以在哪里找到我
+			</AnchoredHeading>
+			<p>如果想聊技术、交换友链，或者继续看看我在写什么，下面这些入口都可以。</p>
 			<nav className={styles.socialList} aria-label="站长公开链接">
 				{entries.map(({ label, href, target, Icon }) => {
 					const isExternal = href.startsWith("http");
@@ -99,7 +99,7 @@ export function SocialMatrixSection({ settings }: AboutSectionProps) {
 					);
 				})}
 			</nav>
-		</AboutChapter>
+		</>
 	);
 }
 

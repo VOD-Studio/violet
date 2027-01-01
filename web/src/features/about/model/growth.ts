@@ -83,6 +83,12 @@ export function growthDayLabel(day: number) {
 	return formatDate(dateKey(day), "long-date");
 }
 
+/** 不是今年的才写年份。 */
+export function growthShortDay(day: number, today: number) {
+	const sameYear = growthDate(day).getUTCFullYear() === growthDate(today).getUTCFullYear();
+	return formatDate(dateKey(day), sameYear ? "long-month-day" : "long-date");
+}
+
 /** 日历周只预览到本站今天，不宣称未来几天已发生。 */
 export function growthWeekLabel(week: GrowthWeek, today: number) {
 	return `${growthDayLabel(week.start)} 至 ${growthDayLabel(Math.min(week.start + 6, today))}`;

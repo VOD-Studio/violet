@@ -1,0 +1,679 @@
+/* biome-ignore-all lint/correctness/noUnknownPseudoClass: CSS Modules 的 :global */
+/* 水要漫到屏幕两边，正文自己不限宽，里面各段各自居中 */
+.page {
+	position: relative;
+	padding: 118px 0 70px;
+}
+
+.head {
+	display: flex;
+	gap: 24px;
+	align-items: flex-end;
+	justify-content: space-between;
+	width: min(1200px, 100% - 56px);
+	margin: 0 auto;
+}
+
+.head h1 {
+	font-weight: 700;
+	font-size: 60px;
+	line-height: 1.15;
+	letter-spacing: -0.025em;
+}
+
+.head p {
+	max-width: 560px;
+	margin-top: 14px;
+	color: var(--muted-foreground);
+	font-size: 18px;
+	line-height: 1.75;
+}
+
+.head p + p {
+	margin-top: 2px;
+}
+
+.begun {
+	border-radius: 6px;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in oklab, currentcolor 35%, transparent);
+	text-underline-offset: 4px;
+}
+
+.begun:hover {
+	color: var(--lake-deep);
+}
+
+.head nav {
+	position: relative;
+	z-index: 3;
+	display: flex;
+	flex: none;
+	gap: 8px;
+}
+
+/* 水位 */
+.tide {
+	--tide-height: 470px;
+	--tide-inset: max(28px + 18px, (100% - 1200px) / 2 + 12px);
+
+	position: relative;
+	margin-top: -26px;
+}
+
+.water {
+	height: var(--tide-height);
+	padding-inline: var(--tide-inset);
+	overflow: hidden;
+}
+
+.field {
+	position: relative;
+	height: 100%;
+}
+
+.field > svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.back {
+	fill: var(--lake-tide-back);
+	animation: sway 9s ease-in-out infinite alternate;
+}
+
+.front {
+	fill: var(--lake-tide);
+}
+
+.deep {
+	fill: var(--lake-tide-deep);
+}
+
+@keyframes sway {
+	from {
+		transform: translate(-7px, -8px);
+	}
+
+	to {
+		transform: translate(25px, -16px);
+	}
+}
+
+.ring {
+	position: absolute;
+	width: var(--size);
+	height: var(--size);
+	border: 2px solid var(--lake-tide-ring);
+	border-radius: 50%;
+	translate: -50% -50%;
+}
+
+.month {
+	position: absolute;
+	bottom: 62px;
+	color: var(--lake-tide-ink);
+	font-weight: 600;
+	font-size: 15px;
+	line-height: 1;
+	white-space: nowrap;
+	translate: -50% 0;
+}
+
+/* 整层跟着移动，位移按自己的宽高算，不用量图有多宽 */
+.pointer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pointer::before {
+	position: absolute;
+	top: 0;
+	left: -1px;
+	width: 2px;
+	height: 100%;
+	background: var(--lake-tide-ink);
+	opacity: 0.75;
+	content: "";
+}
+
+.pointer i {
+	position: absolute;
+	top: -3px;
+	left: -13px;
+	width: 26px;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--lake-coral);
+	box-shadow: 0 0 0 2px var(--lake-tide-ink);
+}
+
+.weeks {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	min-width: 0;
+	margin-inline: calc(-50% / max(1, var(--weeks) - 1));
+	touch-action: pan-y;
+}
+
+.weeks button {
+	flex: 1;
+	min-width: 0;
+	border-radius: 14px;
+	cursor: pointer;
+}
+
+.weeks button:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -4px;
+}
+
+.noteRail {
+	position: absolute;
+	inset: 0 var(--tide-inset);
+	z-index: 2;
+	pointer-events: none;
+	transform: translate(var(--x), var(--y));
+	transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.note {
+	position: absolute;
+	top: -70px;
+	left: 26px;
+	width: max-content;
+	padding: 16px 22px 17px;
+	border-radius: 26px;
+	background: var(--lake-pop);
+}
+
+[data-side="left"] > .note {
+	right: calc(100% + 26px);
+	left: auto;
+}
+
+.note :is(small, span) {
+	display: block;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1.6;
+}
+
+.note b {
+	display: block;
+	font-weight: 700;
+	font-size: 25px;
+	line-height: 1.4;
+	letter-spacing: -0.01em;
+}
+
+.note a {
+	border-radius: 6px;
+	color: var(--lake-deep);
+	font-weight: 650;
+	pointer-events: auto;
+}
+
+.tideLoading {
+	width: min(1200px, 100% - 56px);
+	height: 330px;
+	margin: 34px auto 0;
+	border-radius: 40px;
+}
+
+.missing {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 20px;
+	align-items: center;
+	width: min(1200px, 100% - 56px);
+	margin: 34px auto 0;
+}
+
+/* 岸 */
+.page .sheet {
+	margin-top: 34px;
+}
+
+.page .afloat {
+	position: relative;
+	z-index: 1;
+	margin-top: -52px;
+}
+
+.columns {
+	display: grid;
+	grid-template-columns: 320px repeat(auto-fit, minmax(260px, 1fr));
+	gap: 64px;
+	align-items: start;
+}
+
+.owner > :global(.v-avatar) {
+	--v-avatar-size: 104px;
+	--v-avatar-bg: var(--lake-soft);
+	--v-avatar-fg: var(--lake-deep);
+}
+
+.owner h2 {
+	margin-top: 16px;
+	font-weight: 700;
+	font-size: 28px;
+	line-height: 1.3;
+}
+
+.owner p {
+	color: var(--muted-foreground);
+	overflow-wrap: anywhere;
+}
+
+.ownerLinks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 20px;
+}
+
+.ownerLoading {
+	height: 240px;
+}
+
+.columns .retry {
+	padding: 20px 0;
+}
+
+.list {
+	min-width: 0;
+}
+
+.list h2 {
+	margin-bottom: 8px;
+	font-weight: 700;
+	font-size: 22px;
+}
+
+.list li > a {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0 10px;
+	align-items: baseline;
+	margin-inline: -16px;
+	padding: 11px 16px 12px;
+	border-radius: 20px;
+}
+
+.list li > a:hover {
+	background: var(--lake-soft);
+}
+
+.list li b {
+	font-weight: 650;
+	font-size: 16.5px;
+}
+
+.list li :is(small, time) {
+	overflow: hidden;
+	color: var(--muted-foreground);
+	font-size: 14px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.list li span {
+	grid-column: 1 / -1;
+	overflow: hidden;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1.6;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* 占着几行的高度，取到以后下面的正文不会跳 */
+.quiet {
+	color: var(--muted-foreground);
+}
+
+.list[aria-busy] .quiet {
+	min-height: 260px;
+}
+
+.list > a {
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+	margin-top: 10px;
+	border-radius: 6px;
+	color: var(--lake-deep);
+	font-weight: 600;
+}
+
+.history {
+	margin-top: 44px;
+}
+
+.history summary {
+	width: fit-content;
+	border-radius: 6px;
+	color: var(--lake-deep);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.history > ol {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 20px 40px;
+	margin-top: 18px;
+	font-size: 15px;
+}
+
+.history strong {
+	display: block;
+	font-weight: 600;
+}
+
+.history :is(span, time) {
+	color: var(--muted-foreground);
+}
+
+.history ol ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+}
+
+.history ol ul a {
+	margin-right: 6px;
+	border-radius: 6px;
+	color: var(--lake-deep);
+	font-weight: 600;
+}
+
+/* 正文 */
+.body {
+	display: grid;
+	grid-template-columns: minmax(0, 760px) 1fr;
+	gap: 90px;
+	align-items: start;
+	margin-top: 74px;
+}
+
+.story > :first-child {
+	margin-top: 0;
+}
+
+.story > h2 {
+	font-weight: 700;
+}
+
+.skills h3 {
+	font-weight: 650;
+	font-size: 22px;
+}
+
+.skills dl {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 4px 30px;
+	margin-top: 10px;
+}
+
+.skills dl > div {
+	padding: 6px 0;
+	line-height: 1.6;
+}
+
+.skills dt {
+	font-weight: 650;
+	font-size: 18px;
+}
+
+.skills dd {
+	color: var(--muted-foreground);
+	font-size: 15.5px;
+}
+
+.stats {
+	display: grid;
+	gap: 26px;
+	color: var(--muted-foreground);
+}
+
+.stats b {
+	display: block;
+	color: var(--foreground);
+	font-weight: 700;
+	font-size: 44px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+}
+
+.statsLoading {
+	height: 264px;
+}
+
+.socialList {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 12px;
+}
+
+.socialList .socialLink {
+	display: grid;
+	grid-template-columns: 38px minmax(0, 1fr) auto;
+	gap: 12px;
+	align-items: center;
+	padding: 13px 16px 13px 13px;
+	border-radius: 22px;
+	background: var(--lake-soft);
+	color: inherit;
+	line-height: 1.45;
+	text-decoration: none;
+}
+
+.socialList .socialLink:hover {
+	background: var(--lake-soft-strong);
+}
+
+.socialIconWrap {
+	display: grid;
+	place-items: center;
+	width: 38px;
+	height: 38px;
+	border-radius: 14px;
+	background: var(--lake-sheet);
+	color: var(--lake-deep);
+}
+
+.socialText {
+	min-width: 0;
+}
+
+.socialLabel {
+	display: block;
+	font-weight: 650;
+	font-size: 15px;
+}
+
+.socialTarget {
+	display: block;
+	overflow: hidden;
+	color: var(--muted-foreground);
+	font-size: 13.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.socialArrow {
+	align-self: start;
+	color: var(--muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.back {
+		animation: none;
+	}
+
+	.pointer,
+	.noteRail {
+		transition: none;
+	}
+}
+
+@media (max-width: 1080px) {
+	.head h1 {
+		font-size: 50px;
+	}
+
+	.columns {
+		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+		gap: 44px 50px;
+	}
+
+	.owner {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: auto 1fr;
+		gap: 0 22px;
+		align-items: center;
+	}
+
+	.owner h2 {
+		margin-top: 0;
+	}
+
+	.ownerLinks {
+		grid-column: 1 / -1;
+	}
+
+	.ownerLoading {
+		grid-column: 1 / -1;
+	}
+
+	.body {
+		gap: 40px;
+	}
+}
+
+@media (max-width: 899px) {
+	.page {
+		padding-top: 84px;
+	}
+
+	.head {
+		flex-direction: column;
+		gap: 16px;
+		align-items: flex-start;
+		width: calc(100% - 40px);
+	}
+
+	.head h1 {
+		font-size: 37px;
+	}
+
+	.head p {
+		margin-top: 8px;
+		font-size: 16px;
+	}
+
+	.tide {
+		--tide-height: 330px;
+		--tide-inset: 22px;
+
+		margin-top: 0;
+	}
+
+	.ring {
+		scale: 0.6;
+	}
+
+	.month {
+		bottom: 52px;
+		font-size: 13px;
+	}
+
+	/* 图太窄，说明放到岸上，不跟着手指走 */
+	.noteRail {
+		inset: auto 20px 0;
+		transform: none;
+		transition: none;
+	}
+
+	.noteRail > .note {
+		top: -14px;
+		right: 0;
+		left: 0;
+		width: auto;
+		padding-inline: 0;
+		background: none;
+	}
+
+	.page .sheet {
+		margin-inline: 0;
+	}
+
+	.page .afloat {
+		margin-top: -32px;
+		padding-top: 142px;
+	}
+
+	.tideLoading,
+	.missing {
+		width: calc(100% - 40px);
+	}
+
+	.columns {
+		display: block;
+	}
+
+	.list {
+		margin-top: 38px;
+	}
+
+	.owner {
+		gap: 0 18px;
+	}
+
+	.owner > :global(.v-avatar) {
+		--v-avatar-size: 84px;
+	}
+
+	.body {
+		display: block;
+		margin-top: 44px;
+	}
+
+	.body > aside {
+		margin-top: 44px;
+	}
+
+	.stats {
+		grid-template-columns: repeat(3, 1fr);
+		gap: 8px;
+	}
+
+	.stats b {
+		font-size: 28px;
+	}
+
+	.statsLoading {
+		height: 64px;
+	}
+
+	.skills dl {
+		grid-template-columns: 1fr;
+		gap: 0;
+	}
+
+	.socialList {
+		grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+	}
+}

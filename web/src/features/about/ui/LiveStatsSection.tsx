@@ -1,88 +1,31 @@
-import { usePublicStats } from "@features/about/api/queries";
 import { useCountUp } from "@shared/hooks/use-count-up";
-import { Skeleton } from "@violet/ui";
+import { Shimmer } from "@shared/ui/lake-page";
+import { usePublicStats } from "../api/queries";
+import { compactCount } from "../lib/compact-count";
+import styles from "./About.module.css";
 
-import { AboutChapter } from "./AboutChapter";
-import { AboutSectionState } from "./AboutSectionState";
-import styles from "./AboutSections.module.css";
-import type { AboutSectionProps } from "./types";
-
-/** 展示站点公开统计，并在数据到达时平滑更新数字。 */
-export function LiveStatsSection(_: AboutSectionProps) {
-	const { data, isPending, isError, isFetching, refetch } = usePublicStats();
-
-	if (isPending) {
-		return (
-			<AboutChapter
-				id="live_stats"
-				title="Violet 写下了多少东西？"
-				intro="数字不是成绩单，只是这座站确实一直在生长的证据。"
-			>
-				<div className={styles.loadingRows} role="status" aria-label="正在加载站点统计">
-					{["posts", "words", "comments"].map((key) => (
-						<div key={key} className={styles.loadingCell}>
-							<Skeleton className={styles.loadingValue} />
-							<Skeleton className={styles.loadingLabel} />
-						</div>
-					))}
-				</div>
-			</AboutChapter>
-		);
-	}
-
-	if (isError) {
-		return (
-			<AboutChapter
-				id="live_stats"
-				title="Violet 写下了多少东西？"
-				intro="数字不是成绩单，只是这座站确实一直在生长的证据。"
-			>
-				<AboutSectionState
-					message="站点统计暂时未能抵达。"
-					isRetrying={isFetching}
-					onRetry={() => void refetch()}
-				/>
-			</AboutChapter>
-		);
-	}
-
-	if (!data) {
-		return (
-			<AboutChapter
-				id="live_stats"
-				title="Violet 写下了多少东西？"
-				intro="数字不是成绩单，只是这座站确实一直在生长的证据。"
-			>
-				<AboutSectionState message="站点统计尚未公开。" />
-			</AboutChapter>
-		);
-	}
-
+/** 正文旁边的三个数：文章、字数、评论。没取到时整块不显示。 */
+export function LiveStatsSection() {
+	const { data, isPending } = usePublicStats();
+	if (isPending) return <Shimmer className={styles.statsLoading} />;
+	if (!data) return null;
 	const items = [
-		{ label: "文章", value: data.posts_count },
-		{ label: "总字数", value: data.total_words },
-		{ label: "评论", value: data.comments_count },
+		{ label: "篇文章", value: data.posts_count },
+		{ label: "个字", value: data.total_words },
+		{ label: "条评论", value: data.comments_count },
 	];
-
 	return (
-		<AboutChapter
-			id="live_stats"
-			title="Violet 写下了多少东西？"
-			intro="数字不是成绩单，只是这座站确实一直在生长的证据。"
-		>
-			<div className={styles.statsGrid}>
-				{items.map((item) => (
-					<div key={item.label} className={styles.stat}>
-						<CountUp to={item.value} className={styles.statValue} />
-						<span className={styles.statLabel}>{item.label}</span>
-					</div>
-				))}
-			</div>
-		</AboutChapter>
+		<ul aria-label="站点数字" className={styles.stats}>
+			{items.map((item) => (
+				<li key={item.label}>
+					<CountUp to={item.value} />
+					{item.label}
+				</li>
+			))}
+		</ul>
 	);
 }
 
-function CountUp({ to, className }: { to: number; className: string }) {
-	const value = useCountUp(to, 900);
-	return <span className={className}>{value.toLocaleString("zh-CN")}</span>;
+function CountUp({ to }: { to: number }) {
+	return <b>{compactCount(useCountUp(to, 900))}</b>;
 }

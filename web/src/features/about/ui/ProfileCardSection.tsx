@@ -1,7 +1,6 @@
-import styles from "./AboutSections.module.css";
 import type { AboutSectionProps } from "./types";
 
-/** 将当前身份、所在地与联系状态写成文章中的一段话。 */
+/** 把身份、所在地和最近的状态写成正文里的一段。 */
 export function ProfileCardSection({ settings }: AboutSectionProps) {
 	const role = settings.profile_role.trim();
 	const location = settings.profile_location.trim();
@@ -11,29 +10,24 @@ export function ProfileCardSection({ settings }: AboutSectionProps) {
 	if (!role && !location && !availableFor && !email) return null;
 
 	return (
-		<section id="profile_card" className={styles.profileNote} aria-label="当前状态">
-			<p>
-				{role ? (
-					<>
-						现在，我以 <strong>{role}</strong> 这个身份工作。
-					</>
-				) : null}
-				{location ? <>坐标 {location}。</> : null}
-				{availableFor ? (
-					<>
-						最近：<mark className={styles.inlineMark}>{availableFor}</mark>。
-					</>
-				) : null}
-				{email ? (
-					<>
-						也可以直接
-						<a className={styles.inlineLink} href={`mailto:${email}`}>
-							写邮件
-						</a>
-						。
-					</>
-				) : null}
-			</p>
-		</section>
+		<p id="profile_card">
+			{role ? (
+				<>
+					现在，我以 <strong>{role}</strong> 这个身份工作。
+				</>
+			) : null}
+			{location ? <>坐标 {location}。</> : null}
+			{availableFor ? (
+				<>
+					最近：<mark>{availableFor}</mark>。
+				</>
+			) : null}
+			{email ? (
+				<>
+					也可以直接
+					<a href={`mailto:${email}`}>写邮件</a>。
+				</>
+			) : null}
+		</p>
 	);
 }
