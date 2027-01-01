@@ -112,7 +112,7 @@
 }
 
 .badge {
-	color: var(--primary);
+	color: var(--primary-text);
 	font-weight: 600;
 }
 
@@ -174,7 +174,7 @@
 
 @media (hover: hover) {
 	.post:hover .title a {
-		color: var(--primary);
+		color: var(--primary-text);
 	}
 
 	.post:hover .cover img {

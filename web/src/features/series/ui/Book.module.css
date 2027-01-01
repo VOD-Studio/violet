@@ -5,13 +5,13 @@
 	flex-direction: column;
 	justify-content: space-between;
 	padding: 26px 20px 22px 30px;
-	background: linear-gradient(90deg, #0000002e, #ffffff2b 9px, #0000 13px, #0000);
-	color: #fff;
+	background: var(--lake-book-spine);
+	color: var(--lake-book-ink);
 }
 
 /* 照片上压一层暗，书名才看得清 */
 .jacket[data-photo] {
-	background-color: #04141b73;
+	background-color: var(--lake-book-shade);
 }
 
 .jacket b {

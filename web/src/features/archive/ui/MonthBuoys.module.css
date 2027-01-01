@@ -59,7 +59,7 @@
 }
 
 .month[aria-current] b {
-	color: var(--primary);
+	color: var(--primary-text);
 	font-weight: 650;
 }
 

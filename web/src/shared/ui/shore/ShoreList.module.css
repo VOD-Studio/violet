@@ -31,7 +31,7 @@
 .lead {
 	flex: none;
 	min-width: 26px;
-	color: var(--primary);
+	color: var(--primary-text);
 	font-weight: 600;
 	font-size: 17px;
 	font-variant-numeric: tabular-nums;

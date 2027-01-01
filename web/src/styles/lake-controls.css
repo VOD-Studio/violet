@@ -64,7 +64,7 @@
 }
 
 .site-lake .lake-pick-panel .v-picker-option[data-selected] {
-	color: var(--primary);
+	color: var(--primary-text);
 }
 
 /* 选项多的时候铺成一片，不用往下滚很久 */

@@ -139,7 +139,7 @@ export function BlogDetailPage({ slug, initialPost }: BlogDetailPageProps) {
 				viewCount={post.view_count + 1}
 				chapter={chapterCtx ?? null}
 			/>
-			<article className={styles.paper}>
+			<article className={styles.sheet}>
 				<div className={styles.columns} data-toc={hasToc || undefined}>
 					{hasToc && (
 						<aside className={styles.toc}>

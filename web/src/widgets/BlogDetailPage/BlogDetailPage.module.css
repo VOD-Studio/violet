@@ -3,7 +3,7 @@
 }
 
 /* 正文底下是安静的白纸，不放会动的水。纸上的组件把它当作页面底色 */
-.paper {
+.sheet {
 	--background: var(--lake-sheet);
 
 	position: relative;
@@ -57,7 +57,7 @@
 }
 
 @media (max-width: 899px) {
-	.paper {
+	.sheet {
 		margin: 0;
 		padding: 38px 0 28px;
 		border-radius: 32px;

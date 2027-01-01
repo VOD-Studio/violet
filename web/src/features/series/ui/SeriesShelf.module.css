@@ -77,7 +77,7 @@
 
 @media (hover: hover) {
 	.book:hover .text h2 a {
-		color: var(--primary);
+		color: var(--primary-text);
 	}
 
 	.book:hover .cover img {

@@ -11,7 +11,7 @@
 
 /* 长目录自己会滚，上下淡出 */
 .toc[data-long] {
-	mask-image: linear-gradient(transparent, #000 30px, #000 calc(100% - 46px), transparent);
+	mask-image: linear-gradient(transparent, var(--foreground) 30px, var(--foreground) calc(100% - 46px), transparent);
 }
 
 .toc[data-expanded] {
@@ -94,7 +94,7 @@
 }
 
 .row[aria-current] {
-	color: var(--primary);
+	color: var(--primary-text);
 }
 
 .row:focus-visible {

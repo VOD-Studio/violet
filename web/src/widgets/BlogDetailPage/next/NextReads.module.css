@@ -58,7 +58,7 @@
 
 .caption small {
 	display: block;
-	color: var(--primary);
+	color: var(--primary-text);
 	font-weight: 600;
 	font-size: 15px;
 }

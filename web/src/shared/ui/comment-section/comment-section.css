@@ -54,7 +54,7 @@
 }
 
 .site-lake .comment-section .v-comment__author {
-	color: var(--primary);
+	color: var(--primary-text);
 }
 
 .site-lake .comment-section .v-comment__time,
