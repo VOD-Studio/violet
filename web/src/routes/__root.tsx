@@ -12,6 +12,7 @@ import {
 } from "@shared/lib/decoration-preference";
 import { CUSTOM_THEME_STYLE_ID, generateCustomThemeCss } from "@shared/lib/theme-css";
 import { getClientThemeState, renderedTheme } from "@shared/lib/theme-preference";
+import { matchesAny } from "@shared/lib/view-transition";
 import { SystemAppearanceTransition } from "@shared/ui/appearance-transition";
 import { AsyncContent } from "@shared/ui/deferred-content/DeferredContent";
 import NotFound from "@shared/ui/not-found";
@@ -29,6 +30,7 @@ import AnnouncementBar from "@widgets/AnnouncementBar";
 import { useCommandUIStore } from "@widgets/CommandPalette/command-ui-store";
 import Footer from "@widgets/Footer";
 import Header from "@widgets/Header";
+import { LakeShell } from "@widgets/LakeShell/LakeShell";
 import MofuBot from "@widgets/MofuBot";
 import SiteBackdrop from "@widgets/SiteBackdrop";
 import { cn } from "cn";
@@ -45,6 +47,9 @@ import { getSSRThemeState } from "../shared/server/theme";
 import appCss from "../styles.css?url";
 
 const defaultIconProps = iconProps();
+
+/** 已换上湖面、新顶栏和新页脚的页面；别的页面仍用全站页头。 */
+const LAKE_PAGES = ["/", "/blog/*"];
 
 /** 缓存首次 getAuthSession 结果，客户端 SPA 导航复用避免网络阻塞 */
 let cachedClaims: ReturnType<typeof getAuthSession> extends Promise<infer T>
@@ -137,7 +142,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
  * 正在显示的那一页的路径，布局按它选。
  *
  * @remarks 不能用 `location.pathname`：点下链接时它就变了，而新页面的代码还没下载完，`Outlet`
- * 里仍是旧页面。那样会用新布局包住旧页面，首页自带的顶栏就会和全站页头同时挂着。
+ * 里仍是旧页面。那样会用新布局包住旧页面，旧页面靠外壳提供的东西会落空。
  */
 function renderedPathname({ matches, location }: RouterState): string {
 	const page = matches.at(-1);
@@ -172,7 +177,7 @@ function RootComponent() {
 		pathname === "/resume/" ||
 		/^\/users\/[^/]+\/resume\/?$/.test(pathname);
 	const isResumeEditorRoute = pathname.startsWith("/resumes/") && pathname !== "/resumes/";
-	const isHomeRoute = pathname === "/";
+	const isLakeRoute = matchesAny(LAKE_PAGES, pathname);
 	const isAuthEntryRoute =
 		pathname === "/login" || pathname === "/register" || pathname === "/forgot-password";
 	const showBackdrop = !isSettingsRoute && !isFullscreenRoute && !isResumeWorkspaceRoute;
@@ -191,11 +196,13 @@ function RootComponent() {
 			) : isAdminRoute ? (
 				// 后台路由：完全独立的布局，不包含前台 Header/Footer
 				<Outlet />
-			) : isHomeRoute ? (
-				// 首页自己带着湖面、顶栏和页脚，公告和播放器跟着换成湖面配色
+			) : isLakeRoute ? (
+				// 公告和播放器也在里面，跟着换成湖面配色
 				<div className="site-lake relative isolate min-h-dvh bg-background">
-					<AnnouncementBar className="top-18.5 max-[899px]:top-16.5" />
-					<Outlet />
+					<LakeShell isAuthenticated={auth.isAuthenticated}>
+						<AnnouncementBar className="top-18.5 max-[899px]:top-16.5" />
+						<Outlet />
+					</LakeShell>
 					<SiteMusicPlayer />
 				</div>
 			) : isAuthEntryRoute ? (
