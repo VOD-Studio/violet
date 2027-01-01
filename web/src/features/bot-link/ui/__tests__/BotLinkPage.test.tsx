@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotLinkPage } from "../BotLinkPage";
 
 vi.mock("@tanstack/react-router", () => ({
+	useHydrated: () => true,
 	Link: ({ children, search }: { children: ReactNode; search?: { channel: string } }) => (
 		<a href={`/link-account?channel=${search?.channel}`}>{children}</a>
 	),

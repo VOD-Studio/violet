@@ -497,6 +497,8 @@ type Chapter struct {
 	Title string
 	// Excerpt 文章摘要
 	Excerpt string
+	// CoverImage 封面图 URL，没有封面为空串
+	CoverImage string
 	// ContentLength 正文字符数，用来估算阅读时长
 	ContentLength int
 	// Status 文章状态（published/draft/archived；公开目录仅含 published）

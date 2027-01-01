@@ -1,6 +1,6 @@
 import { sortedByPosition } from "@entities/gallery/model/sort";
 import type { PublishedGallery, PublishedGalleryItem } from "@entities/gallery/model/types";
-import { formatDate } from "@shared/lib/date";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { contentImageUrl } from "@shared/lib/image-url";
 import { buttonVariants } from "@violet/ui";
 import { ArrowUpRight } from "lucide-react";
@@ -58,7 +58,7 @@ export function GalleryAlbumContent({ gallery, featured = false }: GalleryAlbumC
 		})
 		.slice(0, featured ? 3 : 1);
 	const date = gallery.published_at
-		? formatDate(gallery.published_at, "dotted-date", "").slice(0, 7)
+		? formatDate(gallery.published_at, "dotted-date", "", SITE_TIME_ZONE).slice(0, 7)
 		: "";
 
 	return (

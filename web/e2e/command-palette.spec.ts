@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loadClient } from "./client";
-import { openClientPage } from "./support";
+import { LEGACY_SHELL_PAGE, openClientPage } from "./support";
 
 test("全文命中在窄屏仍可见，方向键将当前结果滚入视口", async ({ page, context }) => {
 	await loadClient(context);
@@ -22,7 +22,7 @@ test("全文命中在窄屏仍可见，方向键将当前结果滚入视口", as
 	);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await openClientPage(page, "/blog");
+	await openClientPage(page, LEGACY_SHELL_PAGE);
 	await page
 		.getByRole("navigation", { name: "主导航" })
 		.getByRole("button", { name: /^搜索/ })
@@ -65,7 +65,7 @@ test("长查询的空状态不会撑宽面板，清空后可继续选择命令",
 	);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await openClientPage(page, "/blog");
+	await openClientPage(page, LEGACY_SHELL_PAGE);
 	const trigger = page
 		.getByRole("navigation", { name: "主导航" })
 		.getByRole("button", { name: /^搜索/ });

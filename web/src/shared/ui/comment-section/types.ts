@@ -34,6 +34,8 @@ export interface CommentDisplayItem<T extends CommentRaw = CommentRaw> {
 	authorProfileUrl?: string;
 	/** 是否作者本人（作者徽章） */
 	isAuthor?: boolean;
+	/** 是否当前登录者发的，湖面页面上靠右显示 */
+	isSelf?: boolean;
 	/** 是否待审核（明确显示「待审核 · 仅自己可见」）；推文即发即出恒 false。 */
 	isPending?: boolean;
 	/** 已删除时保留条目位置，不再显示原文或交互。 */

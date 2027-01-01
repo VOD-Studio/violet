@@ -5,8 +5,8 @@
  * 新增一对 morph 页面时在这里登记范围，再在两端放 SharedElement、在来源链接上调用 markSharedSource。
  */
 
-/** 博客列表卡片封面 ↔ 文章详情封面。 */
-export const BLOG_SCOPE = ["/blog", "/blog/$slug"] as const;
+/** 首页与博客列表的封面 ↔ 文章详情封面。 */
+export const BLOG_SCOPE = ["/", "/blog", "/blog/$slug"] as const;
 
 /** 系列书架书封 ↔ 系列详情书封。 */
 export const SERIES_SCOPE = ["/blog/series", "/blog/series/$slug"] as const;

@@ -1,8 +1,15 @@
 import type { SeriesDetail } from "@features/series/model/types";
 import { Link } from "@tanstack/react-router";
-import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@violet/ui";
-import { BookOpen } from "lucide-react";
-import { useState } from "react";
+import {
+	Sheet,
+	SheetBody,
+	SheetContent,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+	Skeleton,
+} from "@violet/ui";
+import { type ReactNode, useState } from "react";
 
 function ChapterList({
 	detail,
@@ -20,15 +27,10 @@ function ChapterList({
 			to="/blog/$slug"
 			params={{ slug }}
 			onClick={onNavigate}
-			className={`flex items-baseline gap-2 rounded-md px-2 py-1.5 text-xs leading-snug transition-colors ${
-				slug === currentSlug
-					? "bg-primary/10 text-primary font-medium"
-					: "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-			}`}
+			aria-current={slug === currentSlug ? "page" : undefined}
+			className="flex items-baseline gap-2.5 rounded-xl px-3 py-2 text-[0.9375rem] leading-normal text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current]:bg-muted aria-[current]:font-medium aria-[current]:text-primary"
 		>
-			<span className="w-5 shrink-0 font-mono text-[10px] opacity-60">
-				{String(chapterNo).padStart(2, "0")}
-			</span>
+			<span className="w-5 shrink-0 tabular-nums">{chapterNo}</span>
 			<span className="min-w-0 flex-1 truncate">{title}</span>
 		</Link>
 	);
@@ -38,7 +40,7 @@ function ChapterList({
 			{detail.sections.map((sec) => (
 				<div key={sec.section.id} className="space-y-1">
 					{sec.chapters.length > 0 && (
-						<p className="text-muted-foreground/70 px-2 pt-1.5 font-mono text-[10px] tracking-wider uppercase">
+						<p className="px-3 pt-3 font-semibold text-primary text-sm">
 							{sec.section.title}
 						</p>
 					)}
@@ -49,40 +51,39 @@ function ChapterList({
 	);
 }
 
-/**
- * 全书目录浮动按钮 + 右侧悬浮面板（全宽度单一入口，不占正文布局列）。
- * 与章内 TOC 分列两个入口；空书/无章节渲染 null。
- */
-export function SeriesTocFab({
-	detail,
-	currentSlug,
-}: {
-	detail: SeriesDetail;
+export interface SeriesTocSheetProps {
+	title: string;
+	/** 还没取到时面板里先放占位。 */
+	detail?: SeriesDetail;
 	currentSlug: string;
-}) {
-	const [open, setOpen] = useState(false);
-	if (detail.chapter_count === 0) return null;
+	/** 打开面板的按钮，只放一个元素。 */
+	children: ReactNode;
+}
 
+/** 从右侧打开的全书目录，与章内目录分列两个入口。 */
+export function SeriesTocSheet({ title, detail, currentSlug, children }: SeriesTocSheetProps) {
+	const [open, setOpen] = useState(false);
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
-			<button
-				type="button"
-				onClick={() => setOpen(true)}
-				aria-label="打开全书目录"
-				className="flex size-11 items-center justify-center rounded-full border border-edge-hairline bg-background/80 text-muted-foreground shadow-lg backdrop-blur transition-colors duration-300 hover:border-selected-foreground hover:bg-accent hover:text-foreground"
-			>
-				<BookOpen className="size-5" />
-			</button>
-			<SheetContent size="sm" aria-describedby={undefined}>
+			<SheetTrigger asChild>{children}</SheetTrigger>
+			<SheetContent size="sm" aria-describedby={undefined} className="site-lake">
 				<SheetHeader>
-					<SheetTitle>《{detail.title}》目录</SheetTitle>
+					<SheetTitle>《{title}》目录</SheetTitle>
 				</SheetHeader>
 				<SheetBody className="scrollbar-none">
-					<ChapterList
-						detail={detail}
-						currentSlug={currentSlug}
-						onNavigate={() => setOpen(false)}
-					/>
+					{detail ? (
+						<ChapterList
+							detail={detail}
+							currentSlug={currentSlug}
+							onNavigate={() => setOpen(false)}
+						/>
+					) : (
+						<div className="space-y-2" aria-busy="true">
+							<Skeleton className="h-10" />
+							<Skeleton className="h-10" />
+							<Skeleton className="h-10" />
+						</div>
+					)}
 				</SheetBody>
 			</SheetContent>
 		</Sheet>

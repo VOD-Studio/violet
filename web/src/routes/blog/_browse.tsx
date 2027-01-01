@@ -25,6 +25,7 @@ function BlogLayout() {
 		<BlogPage
 			view={view}
 			search={search}
+			limit={match.loaderData?.limit}
 			onSearchChange={(next) => {
 				void navigate({
 					to: BLOG_VIEW_PATHS[view],

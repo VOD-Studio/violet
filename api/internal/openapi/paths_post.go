@@ -51,6 +51,7 @@ func registerPostPaths(t *openapi3.T) {
 		"series":               &openapi3.SchemaRef{Ref: "#/components/schemas/PostSeriesDTO"},
 		"edited_at":            optStr("发布后最近一次版本快照时间（RFC3339，可空）；缺省=发布后未编辑过"),
 		"edited_version_count": optInt("发布后版本快照数；缺省=发布后未编辑过"),
+		"reading_minutes":      optInt("按正文字数估算的阅读分钟数，至少为 1"),
 		"tags":                 strArray("标签名称列表"),
 		"created_at":           optStr("创建时间（RFC3339）"),
 		"updated_at":           optStr("更新时间（RFC3339）"),
@@ -189,9 +190,16 @@ func registerPostPaths(t *openapi3.T) {
 		"items": refArray("该年全部文章（倒序）", "ArchiveItemDTO"),
 	})
 
-	// 归档年份索引
-	registerSchema(t, "ArchiveYearsDTO", openapi3.Schemas{
-		"years": intArray("含已发布文章的年份列表（倒序）"),
+	registerSchema(t, "ArchiveMonthDTO", openapi3.Schemas{
+		"year":  optInt("年份"),
+		"month": optInt("月份（1–12）"),
+		"count": optInt("该月文章数"),
+	})
+
+	// 归档索引
+	registerSchema(t, "ArchiveIndexDTO", openapi3.Schemas{
+		"years":  intArray("含已发布文章的年份列表（倒序）"),
+		"months": refArray("含已发布文章的月份与篇数（倒序）", "ArchiveMonthDTO"),
 	})
 
 	// 文章版本快照
@@ -280,12 +288,12 @@ func registerPostPaths(t *openapi3.T) {
 
 	get(t, "/posts/archive", &openapi3.Operation{
 		Tags:    []string{"文章"},
-		Summary: "归档年份索引",
-		Description: "返回含匹配 tag/source 的已发布且未软删除文章的年份（倒序）。" +
+		Summary: "归档索引",
+		Description: "返回含匹配 tag/source 的已发布且未软删除文章的年份与各月篇数（倒序）。" +
 			"同样的筛选条件应传给 /posts/archive/{year}。",
 		Parameters: openapi3.Parameters{queryStrParam("tag", "按标签 slug 过滤"), postSourceParam()},
 		Responses: responses(
-			200, dataResponse("ArchiveYearsDTO", "归档年份索引", 200),
+			200, dataResponse("ArchiveIndexDTO", "归档索引", 200),
 			400, errorResponse("无效的文章来源"),
 		),
 	})

@@ -1,0 +1,163 @@
+/*
+ * 湖面页面上的评论：说的话装在浅底气泡里，头像在左下，自己说的靠右。
+ * 名字和正文是组件库给的两个元素，同宽才能拼成一个气泡，所以把 main 拆开由外层网格排。
+ */
+.site-lake .comment-section .v-comment-header {
+	margin-bottom: 22px;
+}
+
+.site-lake .comment-section .v-comment-header__title {
+	gap: 9px;
+	font-weight: 700;
+	font-size: 26px;
+}
+
+.site-lake .comment-section .v-comment-header__count {
+	font-family: inherit;
+	font-weight: 500;
+	font-size: 20px;
+}
+
+.site-lake .comment-section .v-comment {
+	--v-comment-avatar-size: 40px;
+	--pad: 17px;
+
+	display: grid;
+	grid-template-columns: 40px fit-content(calc(100% - 54px)) minmax(0, 1fr);
+	gap: 0;
+	column-gap: 14px;
+}
+
+.site-lake .comment-section .v-comment__main {
+	display: contents;
+}
+
+.site-lake .comment-section .v-comment__avatar {
+	grid-row: 1 / span 2;
+	align-self: end;
+}
+
+/* 作者不再圈一道描边，名字后面已经写着 */
+.site-lake .comment-section .v-comment__avatar::before,
+.site-lake .comment-section .v-comment__crown {
+	display: none;
+}
+
+.site-lake .comment-section .v-comment__meta {
+	grid-row: 1;
+	grid-column: 2;
+	column-gap: 9px;
+	padding: 9px var(--pad) 0;
+	border-radius: 19px 19px 0 0;
+	background: var(--muted);
+	line-height: 1.6;
+}
+
+.site-lake .comment-section .v-comment__author {
+	color: var(--primary-text);
+}
+
+.site-lake .comment-section .v-comment__time,
+.site-lake .comment-section .v-comment__reply-to {
+	font-family: inherit;
+	font-size: 13px;
+}
+
+.site-lake .comment-section .v-comment__bubble {
+	display: block;
+	grid-row: 2;
+	grid-column: 2;
+	margin: 0;
+	padding: 0 var(--pad) 11px;
+	border-radius: 0 0 19px 5px;
+	background: var(--muted);
+	font-size: 16px;
+	line-height: 1.7;
+}
+
+.site-lake .comment-section .v-comment[data-status="pending"] .v-comment__bubble {
+	opacity: 1;
+	color: var(--muted-foreground);
+}
+
+/* 气泡下面的一行动作、回复框和回复 */
+.site-lake .comment-section .v-comment__main > :not(.v-comment__meta, .v-comment__bubble) {
+	grid-column: 2 / -1;
+}
+
+.site-lake .comment-section .v-comment__reply-form {
+	min-width: 0;
+}
+
+.site-lake .comment-section .v-comment-replies {
+	margin-top: 12px;
+	padding: 0;
+}
+
+.site-lake .comment-section .v-comment-replies::before {
+	display: none;
+}
+
+/* 自己说的靠右，用深水底，不再放头像 */
+.site-lake .comment-section .v-comment[data-self] {
+	grid-template-columns: minmax(0, 1fr) fit-content(calc(100% - 54px));
+	column-gap: 0;
+}
+
+.site-lake .comment-section .v-comment[data-self] > .v-comment__avatar {
+	display: none;
+}
+
+.site-lake .comment-section .v-comment[data-self] > .v-comment__main > .v-comment__meta {
+	color: var(--lake-mine-ink);
+	background: var(--lake-mine-from);
+}
+
+.site-lake
+	.comment-section
+	.v-comment[data-self]
+	> .v-comment__main
+	> .v-comment__meta
+	:is(.v-comment__author, .v-comment__time, .v-comment__reply-to, .v-comment__pending) {
+	color: var(--lake-mine-ink-soft);
+}
+
+.site-lake .comment-section .v-comment[data-self] > .v-comment__main > .v-comment__bubble {
+	border-radius: 0 0 5px 19px;
+	color: var(--lake-mine-ink);
+	background: var(--lake-mine-from);
+}
+
+.site-lake .comment-section .v-comment[data-self] > .v-comment__main > .v-comment__actions {
+	grid-column: 1 / -1;
+	justify-content: flex-end;
+	margin-right: -6px;
+}
+
+.site-lake
+	.comment-section
+	.v-comment[data-self]
+	> .v-comment__main
+	> :is(.v-comment__reply-form, .v-comment-replies) {
+	grid-column: 1 / -1;
+}
+
+@media (max-width: 899px) {
+	.site-lake .comment-section .v-comment {
+		--v-comment-avatar-size: 36px;
+
+		grid-template-columns: 36px fit-content(calc(100% - 48px)) minmax(0, 1fr);
+		column-gap: 12px;
+	}
+
+	.site-lake .comment-section .v-comment[data-self] {
+		grid-template-columns: minmax(0, 1fr) fit-content(calc(100% - 48px));
+		column-gap: 0;
+	}
+
+	/* 回复只缩进一点，窄屏上字才不挤 */
+	.site-lake .comment-section .v-comment__main > .v-comment-replies {
+		grid-column: 1 / -1;
+		padding-left: 28px;
+	}
+}

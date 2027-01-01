@@ -2,7 +2,6 @@
 .unavailable {
 	display: inline-flex;
 	align-items: baseline;
-	gap: 0.28em;
 	border-radius: 0.25rem;
 	font: inherit;
 	font-weight: 620;
@@ -20,14 +19,6 @@
 	transition:
 		color 160ms ease-out,
 		text-decoration-color 160ms ease-out;
-}
-
-.trigger > span {
-	width: 0.28rem;
-	height: 0.28rem;
-	border-radius: 999px;
-	background: var(--primary);
-	transform: translateY(-0.08em);
 }
 
 .trigger:hover {

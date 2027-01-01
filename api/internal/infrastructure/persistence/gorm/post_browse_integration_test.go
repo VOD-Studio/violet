@@ -33,21 +33,21 @@ func TestPostRepositoryIntegration_PublicBrowse(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		filter    post.BrowseFilter
-		years     []int
+		months    []post.ArchiveMonth
 		posts2025 []string
 	}{
-		{name: "旧合同", years: []int{2025, 2024, 2023}, posts2025: []string{"repost-go", "original-empty"}},
-		{name: "显式全部", filter: post.BrowseFilter{Source: "all"}, years: []int{2025, 2024, 2023}, posts2025: []string{"repost-go", "original-empty"}},
-		{name: "原创标签", filter: post.BrowseFilter{Tag: "go", Source: "original"}, years: []int{2025, 2024}, posts2025: []string{"original-empty"}},
-		{name: "转载标签", filter: post.BrowseFilter{Tag: "go", Source: "repost"}, years: []int{2025}, posts2025: []string{"repost-go"}},
-		{name: "单标签", filter: post.BrowseFilter{Tag: "web"}, years: []int{2025, 2023}, posts2025: []string{"repost-go"}},
-		{name: "空交集", filter: post.BrowseFilter{Tag: "web", Source: "original"}, years: []int{}, posts2025: []string{}},
-		{name: "仅隐藏文章", filter: post.BrowseFilter{Tag: "hidden"}, years: []int{}, posts2025: []string{}},
+		{name: "旧合同", months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 2}, {Year: 2024, Month: 4, Count: 1}, {Year: 2023, Month: 4, Count: 1}}, posts2025: []string{"repost-go", "original-empty"}},
+		{name: "显式全部", filter: post.BrowseFilter{Source: "all"}, months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 2}, {Year: 2024, Month: 4, Count: 1}, {Year: 2023, Month: 4, Count: 1}}, posts2025: []string{"repost-go", "original-empty"}},
+		{name: "原创标签", filter: post.BrowseFilter{Tag: "go", Source: "original"}, months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 1}, {Year: 2024, Month: 4, Count: 1}}, posts2025: []string{"original-empty"}},
+		{name: "转载标签", filter: post.BrowseFilter{Tag: "go", Source: "repost"}, months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 1}}, posts2025: []string{"repost-go"}},
+		{name: "单标签", filter: post.BrowseFilter{Tag: "web"}, months: []post.ArchiveMonth{{Year: 2025, Month: 4, Count: 1}, {Year: 2023, Month: 4, Count: 1}}, posts2025: []string{"repost-go"}},
+		{name: "空交集", filter: post.BrowseFilter{Tag: "web", Source: "original"}, months: []post.ArchiveMonth{}, posts2025: []string{}},
+		{name: "仅隐藏文章", filter: post.BrowseFilter{Tag: "hidden"}, months: []post.ArchiveMonth{}, posts2025: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			years, err := repo.FindArchiveYears(ctx, tc.filter)
+			months, err := repo.FindArchiveMonths(ctx, tc.filter)
 			require.NoError(t, err)
-			assert.Equal(t, tc.years, years)
+			assert.Equal(t, tc.months, months)
 			posts, err := repo.FindPublishedByYear(ctx, 2025, tc.filter)
 			require.NoError(t, err)
 			slugs := make([]string, 0, len(posts))
@@ -62,7 +62,7 @@ func TestPostRepositoryIntegration_PublicBrowse(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ArchiveYears(w, httptest.NewRequest(http.MethodGet, "/posts/archive?tag=go&source=repost", nil))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	assert.JSONEq(t, `{"data":{"years":[2025]}}`, w.Body.String())
+	assert.JSONEq(t, `{"data":{"years":[2025],"months":[{"year":2025,"month":4,"count":1}]}}`, w.Body.String())
 	w = httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodGet, "/posts/archive/2025?tag=go&source=original", nil)
 	r.SetPathValue("year", "2025")
@@ -76,6 +76,38 @@ func TestPostRepositoryIntegration_PublicBrowse(t *testing.T) {
 	assert.Equal(t, 1, body.Data.Count)
 	require.Len(t, body.Data.Items, 1)
 	assert.Equal(t, "original-empty", body.Data.Items[0].Slug)
+}
+
+// 归档的年月按 UTC 分：数据库会话在别的时区时，年初的文章也不能被算到另一年。
+func TestPostRepositoryIntegration_ArchiveUsesUTC(t *testing.T) {
+	db := setupIntegrationDB(t)
+	author := preseedAuthor(t, db)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, db.Exec("SET TIME ZONE 'Asia/Shanghai'").Error)
+
+	last := time.Date(2024, time.December, 31, 23, 30, 0, 0, time.UTC)
+	for slug, at := range map[string]time.Time{"last": last, "first": last.Add(time.Hour)} {
+		require.NoError(t, db.Create(&model.Post{
+			ID: uuid.New(), Title: slug, Slug: slug, AuthorID: author.UUID(),
+			Status: "published", PublishedAt: &at,
+		}).Error)
+	}
+
+	repo := NewPostRepository(db)
+	months, err := repo.FindArchiveMonths(context.Background(), post.BrowseFilter{})
+	require.NoError(t, err)
+	assert.Equal(t, []post.ArchiveMonth{
+		{Year: 2025, Month: 1, Count: 1},
+		{Year: 2024, Month: 12, Count: 1},
+	}, months)
+	for year, slug := range map[int]string{2024: "last", 2025: "first"} {
+		posts, err := repo.FindPublishedByYear(context.Background(), year, post.BrowseFilter{})
+		require.NoError(t, err)
+		require.Len(t, posts, 1)
+		assert.Equal(t, slug, posts[0].Slug())
+	}
 }
 
 func seedPublicBrowseSeries(t *testing.T, db *gorm.DB, authorID domainshared.ID, posts []model.Post) {

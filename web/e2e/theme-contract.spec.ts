@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { generateScales, normalizeTheme } from "@violetjs/theme";
 import { SEASONS, type Season, THEME_COOKIE_NAME } from "../src/shared/lib/theme-preference";
 import { THEME_PRESETS } from "../src/shared/lib/theme-presets";
+import { LEGACY_SHELL_PAGE } from "./support";
 import {
 	appearanceContext,
 	CONTRACT_ORIGIN,
@@ -71,7 +72,7 @@ for (const theme of SEASONS) {
 					});
 					const firstPage = await firstContext.newPage();
 					await firstPage.setViewportSize(viewport);
-					await firstPage.goto("/blog", { waitUntil: "load" });
+					await firstPage.goto(LEGACY_SHELL_PAGE, { waitUntil: "load" });
 					const resolved = appearance === "system" ? "dark" : appearance;
 					await expect(firstPage.locator("html")).toHaveClass(
 						new RegExp(`\\b${resolved}\\b`),
@@ -122,7 +123,7 @@ for (const theme of SEASONS) {
 							hydrationErrors.push(error.message);
 					});
 					await page.setViewportSize(viewport);
-					await page.goto("/blog", { waitUntil: "load" });
+					await page.goto(LEGACY_SHELL_PAGE, { waitUntil: "load" });
 					const label =
 						appearance === "system"
 							? "跟随系统"

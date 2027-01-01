@@ -1,129 +1,103 @@
-import type { SeriesChapter, SeriesDetail } from "@features/series/model/types";
-import { BookCover } from "@features/series/ui/BookCover";
 import { formatDate } from "@shared/lib/date";
-import { SharedElement } from "@shared/lib/view-transition";
+import { BackLink } from "@shared/ui/back-link";
+import { Shore, ShoreRow } from "@shared/ui/shore";
+import { RackMirrors, waterside } from "@shared/ui/waterside";
 import { Link } from "@tanstack/react-router";
-import { Button, iconProps } from "@violet/ui";
-import { BookOpen } from "lucide-react";
+import { WaterButton } from "@violet/ui";
+import { cn } from "cn";
+import { useMemo, useRef } from "react";
+import type { SeriesChapter, SeriesDetail } from "../model/types";
+import { Book } from "./Book";
+import styles from "./SeriesDetailBody.module.css";
 
-interface ChapterRowProps {
-	chapter: SeriesChapter;
-}
+const MIRROR_DEPTH = 128;
 
-/** 公开目录的完整章节结构，不随列表筛选缩减。 */
 export interface SeriesDetailBodyProps {
+	/** 完整目录，不随列表的筛选缩减。 */
 	detail: SeriesDetail;
 }
 
-function ChapterRow({ chapter }: ChapterRowProps) {
+const day = (value: string) => formatDate(value, "long-date", "", "Asia/Shanghai");
+
+/** 一个系列：书立在水里，下面的白岸上是一章一章。 */
+export function SeriesDetailBody({ detail }: SeriesDetailBodyProps) {
+	const heroRef = useRef<HTMLElement>(null);
+	const covers = useMemo(
+		() => [{ key: detail.slug, image: detail.cover_image }],
+		[detail.slug, detail.cover_image],
+	);
+	const first =
+		detail.root_chapters[0] ??
+		detail.sections.find(({ chapters }) => chapters.length > 0)?.chapters[0];
+	const sections = detail.sections.length;
 	return (
-		<li>
-			<Link
-				to="/blog/$slug"
-				params={{ slug: chapter.slug }}
-				className="hover:bg-muted/60 flex items-baseline gap-3 rounded-md px-3 py-2.5 transition-colors"
-			>
-				<span className="text-muted-foreground w-7 shrink-0 font-mono text-xs">
-					{String(chapter.chapter_no).padStart(2, "0")}
-				</span>
-				<span className="min-w-0 flex-1 truncate text-sm">{chapter.title}</span>
-			</Link>
-		</li>
+		<>
+			<BackLink to="/blog/series" label="全部系列" className={styles.back} />
+			<header ref={heroRef} className={styles.hero}>
+				<div data-cover={detail.slug} className={cn(waterside.cover, styles.cover)}>
+					<Book book={detail} width={232} priority />
+				</div>
+				<div className={styles.text}>
+					<small>
+						{sections > 0 && `${sections} 卷，`}
+						{detail.chapter_count} 篇
+						{detail.latest_chapter_at && `，最近更新 ${day(detail.latest_chapter_at)}`}
+					</small>
+					<h1>{detail.title}</h1>
+					{detail.description && <p>{detail.description}</p>}
+					{first ? (
+						<WaterButton asChild className={styles.start}>
+							<Link to="/blog/$slug" params={{ slug: first.slug }}>
+								从第一篇读
+							</Link>
+						</WaterButton>
+					) : (
+						<p>目录还在准备。</p>
+					)}
+				</div>
+				<RackMirrors hostRef={heroRef} covers={covers} depth={MIRROR_DEPTH} />
+			</header>
+			{detail.chapter_count > 0 && (
+				<Shore aria-label="目录" className={styles.chapters}>
+					{detail.root_chapters.length > 0 && (
+						<Chapters chapters={detail.root_chapters} />
+					)}
+					{detail.sections.map(({ section, chapters }) => (
+						<div key={section.id}>
+							<h2 className={styles.section}>
+								{section.title}
+								{chapters.length > 0 && <small>{chapters.length} 篇</small>}
+							</h2>
+							{chapters.length > 0 ? (
+								<Chapters chapters={chapters} />
+							) : (
+								<p className="text-muted-foreground">这一卷还没有写。</p>
+							)}
+						</div>
+					))}
+				</Shore>
+			)}
+		</>
 	);
 }
 
-/** 展示公开系列的完整目录；筛选入口不会缩减详情中的可见章节。 */
-export function SeriesDetailBody({ detail }: SeriesDetailBodyProps) {
-	const firstChapter =
-		detail.root_chapters[0] ?? detail.sections.find((s) => s.chapters.length > 0)?.chapters[0];
-	const sectionCount = detail.sections.length;
-
+function Chapters({ chapters }: { chapters: readonly SeriesChapter[] }) {
 	return (
-		<div>
-			<Button variant="ghost" size="sm" asChild className="mb-8">
-				<Link to="/blog/series">返回系列</Link>
-			</Button>
-			<header className="grid gap-10 md:grid-cols-[220px_minmax(0,1fr)]">
-				<div className="mx-auto w-52 md:mx-0 md:w-full">
-					<SharedElement name="cover" id={detail.slug}>
-						<BookCover
-							book={detail}
-							size="lg"
-							className="w-full"
-							subtitle="Online Book"
-						/>
-					</SharedElement>
-				</div>
-				<div className="flex flex-col justify-center">
-					<p className="text-muted-foreground mb-3 text-sm">
-						{sectionCount > 0 ? `${sectionCount} 卷 · ` : ""}
-						{detail.chapter_count} 章
-						{detail.latest_chapter_at
-							? ` · 最近更新 ${formatDate(detail.latest_chapter_at, "slash-date", "")}`
-							: ""}
-					</p>
-					<h1 className="text-4xl font-semibold tracking-tight md:text-5xl">
-						{detail.title}
-					</h1>
-					{detail.description ? (
-						<p className="text-muted-foreground mt-6 max-w-2xl leading-7">
-							{detail.description}
-						</p>
-					) : null}
-					{firstChapter ? (
-						<div className="mt-8">
-							<Button asChild>
-								<Link to="/blog/$slug" params={{ slug: firstChapter.slug }}>
-									<BookOpen {...iconProps(16)} />
-									从第 {firstChapter.chapter_no} 章开始读
-								</Link>
-							</Button>
-						</div>
-					) : (
-						<p className="text-muted-foreground mt-8 text-sm">目录还在准备中</p>
-					)}
-				</div>
-			</header>
-
-			{detail.chapter_count > 0 && (
-				<section className="mt-16">
-					<div className="mb-6 flex items-baseline justify-between border-b border-edge-hairline pb-4">
-						<h2 className="text-2xl font-semibold">目录</h2>
-						<span className="text-muted-foreground text-sm">
-							{sectionCount > 0 ? `${sectionCount} 卷 · ` : ""}
-							{detail.chapter_count} 章
-						</span>
-					</div>
-					{detail.root_chapters.length > 0 && (
-						<ol className="space-y-0.5">
-							{detail.root_chapters.map((c) => (
-								<ChapterRow key={c.post_id} chapter={c} />
-							))}
-						</ol>
-					)}
-					<div className="space-y-6">
-						{detail.sections.map((sec) => (
-							<div
-								key={sec.section.id}
-								className="border-edge-hairline not-first:border-t not-first:pt-6"
-							>
-								<h3 className="mb-2 px-3 font-semibold">{sec.section.title}</h3>
-								{sec.chapters.length > 0 ? (
-									<ol className="space-y-0.5">
-										{sec.chapters.map((c) => (
-											<ChapterRow key={c.post_id} chapter={c} />
-										))}
-									</ol>
-								) : (
-									<p className="text-muted-foreground px-3 py-2 text-sm">
-										本卷尚无章节
-									</p>
-								)}
-							</div>
-						))}
-					</div>
-				</section>
-			)}
-		</div>
+		<ol>
+			{chapters.map((chapter) => (
+				<ShoreRow
+					key={chapter.post_id}
+					cover={chapter.cover_image}
+					lead={chapter.chapter_no}
+					detail={
+						<time dateTime={chapter.published_at}>{day(chapter.published_at)}</time>
+					}
+				>
+					<Link to="/blog/$slug" params={{ slug: chapter.slug }}>
+						{chapter.title}
+					</Link>
+				</ShoreRow>
+			))}
+		</ol>
 	);
 }

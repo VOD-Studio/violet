@@ -121,6 +121,8 @@ test.describe("文章里的 roadmap 画布", () => {
 		await expect(whole.locator("[data-card-id]")).toHaveCount(ROADMAP_FIXTURE.items.length);
 		await expect(rooted).toContainText(`#1 ${titleOf(1)} 的关系`);
 		// #1 被 #4、#3 扩展，#4 又阻塞 #2：四个条目连成一片
+		// 接近视口才画
+		await rooted.scrollIntoViewIfNeeded();
 		await expect(rooted.locator("[data-card-id]")).toHaveCount(4);
 		await expect(rooted.locator(`[data-card-id="${idOf(1)}"]`)).toHaveAttribute(
 			"data-root",

@@ -26,7 +26,6 @@ export function ProfileMention({
 			<HoverCardTrigger asChild>
 				<a href={profile.href} className={styles.trigger}>
 					{visibleLabel}
-					<span aria-hidden />
 				</a>
 			</HoverCardTrigger>
 			<HoverCardContent>

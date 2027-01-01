@@ -212,7 +212,7 @@ function AnnotationItem({
 					{isAuthor && <span className="annotation-author-tag">作者</span>}
 					<AIBadge show={!!comment.is_ai} name={comment.author_name} />
 					<PendingBadge show={comment.status === "pending"} size="sm" />
-					<time className="annotation-item-time">
+					<time className="annotation-item-time" suppressHydrationWarning>
 						{formatTimeAgo(comment.created_at)}
 					</time>
 					{action}

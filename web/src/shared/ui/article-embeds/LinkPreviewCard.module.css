@@ -1,5 +1,6 @@
 /*
- * 文章内嵌链接卡：纸片底色 + 12 圆角 + 软影，悬停不改描边颜色、不位移、不缩放。
+ * 文章内嵌链接卡：悬停不位移、不缩放。底色、圆角和影子由正文给的 `--embed-*` 定，
+ * 没给时是纸片底色 + 12 圆角 + 软影。
  */
 .card {
 	display: grid;
@@ -9,10 +10,10 @@
 	gap: 0.9rem;
 	align-items: center;
 	border: 1px solid var(--ol);
-	border-radius: var(--radius-12, 12px);
+	border-radius: var(--embed-radius, 12px);
 	padding: 0.75rem 1rem 0.75rem 0.75rem;
-	background: var(--card);
-	box-shadow: var(--shadow-soft);
+	background: var(--embed-surface, var(--card));
+	box-shadow: var(--embed-shadow, var(--shadow-soft));
 	color: var(--card-foreground);
 	font-family: var(--font-reading, ui-sans-serif, system-ui, sans-serif);
 	text-decoration: none;
@@ -29,7 +30,7 @@
 	width: 7.5rem;
 	height: 6rem;
 	place-items: center;
-	border-radius: var(--radius-8, 8px);
+	border-radius: max(8px, var(--embed-radius, 12px) - 10px);
 	background: var(--muted);
 	object-fit: cover;
 }

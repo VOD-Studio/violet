@@ -17,7 +17,7 @@ import { InlineLogin } from "@features/auth/ui/InlineLogin";
 import { fetchComments } from "@features/comments/api/queries";
 import { CommentList, CommentSection as CommentSectionShell } from "@shared/ui/comment-section";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Button, GithubIcon, GoogleIcon, iconProps } from "@violet/ui";
+import { GithubIcon, GoogleIcon, iconProps, WaterButton } from "@violet/ui";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { commentKeys } from "../api/keys";
@@ -72,8 +72,8 @@ export function CommentSection({ postId }: CommentSectionProps) {
 	const comments = useMemo(() => data?.pages.flatMap((page) => page.data) ?? [], [data]);
 	const total = data?.pages[0]?.pagination?.total ?? 0;
 	const config = useMemo(
-		() => buildArticleCommentConfig({ postId, isLoggedIn }),
-		[postId, isLoggedIn],
+		() => buildArticleCommentConfig({ postId, isLoggedIn, username: me.data?.username }),
+		[postId, isLoggedIn, me.data?.username],
 	);
 	const commentIds = useMemo(() => comments.map((c) => c.id), [comments]);
 
@@ -114,13 +114,13 @@ export function CommentSection({ postId }: CommentSectionProps) {
 function JoinDiscussionCard() {
 	const [open, setOpen] = useState(false);
 	return (
-		<div className="mb-4 rounded-2xl bg-primary/6 px-5 py-4">
+		<div className="mb-4 rounded-3xl bg-muted px-5 py-4">
 			<div className="flex items-center gap-4">
-				<div className="flex shrink-0 -space-x-2" aria-hidden>
-					<span className="flex size-9 items-center justify-center rounded-full bg-background ring-2 ring-primary/6">
+				<div className="flex shrink-0 gap-1.5" aria-hidden>
+					<span className="flex size-9 items-center justify-center rounded-full bg-popover">
 						<GithubIcon className="size-4" />
 					</span>
-					<span className="flex size-9 items-center justify-center rounded-full bg-background ring-2 ring-primary/6">
+					<span className="flex size-9 items-center justify-center rounded-full bg-popover">
 						<GoogleIcon className="size-4" />
 					</span>
 				</div>
@@ -131,14 +131,14 @@ function JoinDiscussionCard() {
 					</p>
 				</div>
 				{!open && (
-					<Button size="sm" onClick={() => setOpen(true)}>
+					<WaterButton size="sm" onClick={() => setOpen(true)}>
 						登录
-					</Button>
+					</WaterButton>
 				)}
 			</div>
 			{open && (
 				<InlineLogin
-					className="annotation-pop mt-4 border-t border-border pt-4"
+					className="annotation-pop mt-4 pt-2"
 					onSuccess={() => setOpen(false)}
 				/>
 			)}
@@ -155,7 +155,7 @@ function AnonymousComposer({ postId }: { postId: string }) {
 				type="button"
 				onClick={() => setOpen((v) => !v)}
 				aria-expanded={open}
-				className="inline-flex items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+				className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
 			>
 				不想登录？匿名留言
 				<ChevronDown

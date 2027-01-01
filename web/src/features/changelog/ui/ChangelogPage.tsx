@@ -2,7 +2,7 @@ import { useScrollSpy } from "@features/changelog/hooks/use-scroll-spy";
 import { cleanItem, groupItems } from "@features/changelog/model/clean-item";
 import { VersionNav, versionAnchorId } from "@features/changelog/ui/VersionNav";
 import { useReleases } from "@shared/api/releases";
-import { formatDate } from "@shared/lib/date";
+import { formatDate, SITE_TIME_ZONE } from "@shared/lib/date";
 import { Button, Empty, iconProps, PageHeader } from "@violet/ui";
 
 import { RefreshCw, TriangleAlert } from "lucide-react";
@@ -107,7 +107,12 @@ export function ChangelogPage() {
 									</h2>
 									{release.published_at ? (
 										<span className="text-sm text-muted-foreground">
-											{formatDate(release.published_at)}
+											{formatDate(
+												release.published_at,
+												"iso-date",
+												"",
+												SITE_TIME_ZONE,
+											)}
 										</span>
 									) : null}
 									{isCurrent ? (

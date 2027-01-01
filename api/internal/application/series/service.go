@@ -206,10 +206,10 @@ func (s *Service) GetChapterContextBySlug(ctx context.Context, postSlug string) 
 		}
 		dto.ChapterNo = i + 1
 		if i > 0 {
-			dto.Prev = &ChapterNavDTO{Slug: visible[i-1].Slug, Title: visible[i-1].Title}
+			dto.Prev = toChapterNav(visible[i-1])
 		}
 		if i+1 < len(visible) {
-			dto.Next = &ChapterNavDTO{Slug: visible[i+1].Slug, Title: visible[i+1].Title}
+			dto.Next = toChapterNav(visible[i+1])
 		}
 		return dto, nil
 	}
