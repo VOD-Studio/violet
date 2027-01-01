@@ -1,0 +1,560 @@
+/* biome-ignore-all lint/correctness/noUnknownPseudoClass: CSS Modules 的 :global */
+.header {
+	position: relative;
+	display: flex;
+	gap: 30px;
+	align-items: flex-start;
+}
+
+.header .avatar:global(.v-avatar) {
+	--v-avatar-size: 128px;
+	--v-avatar-bg: var(--lake-bubble);
+	--v-avatar-fg: var(--lake-deep);
+}
+
+.who {
+	flex: 1;
+	min-width: 0;
+}
+
+.who h1 {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 14px;
+	align-items: baseline;
+	font-weight: 700;
+	font-size: 44px;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	overflow-wrap: anywhere;
+}
+
+.bot {
+	color: var(--muted-foreground);
+	font-weight: 500;
+	font-size: 15px;
+	letter-spacing: 0;
+}
+
+.handle {
+	color: var(--muted-foreground);
+	font-size: 17px;
+}
+
+.bio {
+	max-width: 600px;
+	margin-top: 10px;
+	font-size: 18px;
+	line-height: 1.7;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.bio[data-empty] {
+	color: var(--muted-foreground);
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 22px;
+	margin-top: 12px;
+	color: var(--muted-foreground);
+	font-size: 15.5px;
+}
+
+.facts li,
+.facts a {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.facts a {
+	border-radius: 6px;
+	transition: color 150ms;
+}
+
+.facts a:hover {
+	color: var(--lake-deep);
+}
+
+.actions {
+	--v-water-button-hover: var(--lake-float);
+
+	display: flex;
+	flex: none;
+	gap: 8px;
+	align-items: center;
+	padding-top: 12px;
+}
+
+.edit:global(.v-water-button) {
+	background: var(--lake-bubble);
+}
+
+.banner {
+	width: 100%;
+	height: 290px;
+	border-radius: 44px;
+	box-shadow: none;
+}
+
+.covered .header {
+	margin-top: -56px;
+	padding-left: 44px;
+}
+
+.covered .who,
+.covered .actions {
+	padding-top: 70px;
+}
+
+.activity {
+	margin-top: 48px;
+}
+
+.activityHead {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+	align-items: baseline;
+	margin-bottom: 12px;
+}
+
+.activityHead h2 {
+	font-weight: 650;
+	font-size: 20px;
+}
+
+.activityHead p {
+	color: var(--muted-foreground);
+	font-size: 15.5px;
+}
+
+/* 一列一周，水纹长短和粗细一起变 */
+.calendar {
+	--row: 20px;
+
+	display: grid;
+	grid-template-rows: repeat(7, var(--row));
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	padding-bottom: 30px;
+}
+
+.calendar li {
+	position: relative;
+	display: flex;
+}
+
+.calendar button {
+	display: grid;
+	flex: 1;
+	place-items: center start;
+	border-radius: 8px;
+}
+
+.calendar button::before {
+	width: var(--long);
+	height: var(--thick);
+	background: var(--tone);
+	border-radius: 999px;
+	content: "";
+}
+
+.calendar button:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -1px;
+}
+
+.calendar button[data-level="0"] {
+	--long: 20%;
+	--thick: 3px;
+	--tone: color-mix(in oklab, var(--lake-bubble) 90%, transparent);
+}
+
+.calendar button[data-level="1"] {
+	--long: 40%;
+	--thick: 5px;
+	--tone: color-mix(in oklab, var(--lake-deep) 42%, var(--lake));
+}
+
+.calendar button[data-level="2"] {
+	--long: 62%;
+	--thick: 7px;
+	--tone: color-mix(in oklab, var(--lake-deep) 72%, var(--lake));
+}
+
+.calendar button[data-level="3"] {
+	--long: 86%;
+	--thick: 9px;
+	--tone: var(--lake-deep);
+}
+
+.calendar button:hover {
+	--tone: var(--lake-coral);
+}
+
+.calendar span {
+	position: absolute;
+	top: calc(var(--row) * 7 + 8px);
+	left: 0;
+	color: var(--muted-foreground);
+	font-size: 14px;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.page .sheet {
+	margin-top: 54px;
+	padding-top: 52px;
+}
+
+.columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 260px;
+	gap: 90px;
+	align-items: start;
+}
+
+.main {
+	min-width: 0;
+}
+
+.tabs:global(.v-water-segments) {
+	width: fit-content;
+	margin-bottom: 30px;
+	background: var(--lake-soft);
+}
+
+.tabs :global(.v-water-segments__item) {
+	flex: 1 0 76px;
+}
+
+.day {
+	margin-bottom: 34px;
+}
+
+.day h2 {
+	margin-bottom: 6px;
+	color: var(--muted-foreground);
+	font-weight: 600;
+	font-size: 16px;
+}
+
+.entry {
+	padding: 12px 0 16px;
+}
+
+.what {
+	display: flex;
+	gap: 10px;
+	align-items: baseline;
+	font-size: 16.5px;
+}
+
+.what span,
+.what time {
+	flex: none;
+	color: var(--muted-foreground);
+}
+
+.what a {
+	min-width: 0;
+	overflow: hidden;
+	border-radius: 4px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.what a:hover {
+	color: var(--lake-deep);
+}
+
+.what time {
+	margin-left: auto;
+	font-size: 14px;
+}
+
+.said {
+	position: relative;
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	margin-top: 9px;
+	padding: 14px 20px;
+	border-radius: 22px;
+	background: var(--lake-soft);
+	font-size: 16px;
+	line-height: 1.7;
+	transition: background-color 150ms;
+}
+
+.said:hover {
+	background: var(--lake-soft-strong);
+}
+
+.words {
+	flex: 1;
+	min-width: 0;
+}
+
+.words blockquote {
+	width: fit-content;
+	max-width: 100%;
+	margin-bottom: 6px;
+	padding: 0 8px;
+	overflow: hidden;
+	border-radius: 8px;
+	background: var(--prose-mark);
+	font-size: 15px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.body {
+	display: -webkit-box;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+
+.cover {
+	flex: none;
+	width: 104px;
+	height: 70px;
+	border-radius: 14px;
+	object-fit: cover;
+}
+
+/* 整块都通向原文，里面自己的链接和图片压在上面 */
+.open {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.open:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.words :is(a, button) {
+	position: relative;
+	z-index: 1;
+}
+
+.pages {
+	display: flex;
+	gap: 10px;
+}
+
+.numbers {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 20px 12px;
+}
+
+.numbers > div {
+	display: flex;
+	flex-direction: column-reverse;
+}
+
+.numbers dt {
+	color: var(--muted-foreground);
+	font-size: 15px;
+}
+
+.numbers dd {
+	font-weight: 700;
+	font-size: 30px;
+	line-height: 1.2;
+	letter-spacing: -0.01em;
+}
+
+.numbers a {
+	border-radius: 6px;
+}
+
+.numbers a:hover {
+	color: var(--lake-deep);
+}
+
+.reactions,
+.topics p {
+	color: var(--muted-foreground);
+	font-size: 15px;
+}
+
+.reactions {
+	margin-top: 16px;
+}
+
+.topics {
+	margin-top: 36px;
+}
+
+.topics h2 {
+	margin-bottom: 14px;
+	font-weight: 650;
+	font-size: 18px;
+}
+
+.topics ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.topics li {
+	height: 36px;
+	padding: 0 14px;
+	border-radius: 18px;
+	background: var(--lake-soft);
+	font-weight: 550;
+	font-size: 15px;
+	line-height: 36px;
+}
+
+.topics > :global(.v-water-button) {
+	margin-top: 14px;
+}
+
+@media (max-width: 1080px) {
+	.columns {
+		grid-template-columns: minmax(0, 1fr) 210px;
+		gap: 50px;
+	}
+}
+
+@media (max-width: 899px) {
+	.header {
+		flex-wrap: wrap;
+		gap: 14px 16px;
+	}
+
+	.header .avatar:global(.v-avatar) {
+		--v-avatar-size: 88px;
+	}
+
+	.who {
+		flex: none;
+		width: 100%;
+	}
+
+	.who h1 {
+		font-size: 31px;
+	}
+
+	.bio {
+		font-size: 16.5px;
+	}
+
+	.actions {
+		position: absolute;
+		top: 0;
+		right: 0;
+		padding: 0;
+	}
+
+	.banner {
+		height: 170px;
+		border-radius: 28px;
+	}
+
+	.covered .header {
+		margin-top: -40px;
+		padding-left: 14px;
+	}
+
+	.covered .who {
+		padding-top: 0;
+	}
+
+	.covered .actions {
+		top: 52px;
+		padding: 0;
+	}
+
+	.activity {
+		margin-top: 30px;
+	}
+
+	.calendar {
+		--row: 15px;
+
+		padding-bottom: 24px;
+	}
+
+	.calendar button[data-level="0"] {
+		--thick: 2px;
+	}
+
+	.calendar button[data-level="1"] {
+		--thick: 3px;
+	}
+
+	.calendar button[data-level="2"] {
+		--thick: 4px;
+	}
+
+	.calendar button[data-level="3"] {
+		--thick: 5px;
+	}
+
+	.calendar span {
+		font-size: 12px;
+	}
+
+	.page .sheet {
+		margin-top: 40px;
+		padding-top: 34px;
+	}
+
+	.columns {
+		display: flex;
+		flex-direction: column;
+		gap: 38px;
+		align-items: stretch;
+	}
+
+	.aside {
+		order: -1;
+	}
+
+	.numbers {
+		grid-template-columns: repeat(5, 1fr);
+		gap: 6px;
+	}
+
+	.numbers dd {
+		font-size: 23px;
+	}
+
+	.topics {
+		margin-top: 18px;
+	}
+
+	.tabs:global(.v-water-segments) {
+		width: auto;
+	}
+
+	.tabs :global(.v-water-segments__item) {
+		flex: 1;
+		padding-inline: 0;
+	}
+
+	.said {
+		padding: 12px 16px;
+	}
+
+	.cover {
+		width: 80px;
+		height: 60px;
+	}
+}

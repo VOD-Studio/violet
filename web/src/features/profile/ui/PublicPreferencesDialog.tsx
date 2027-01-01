@@ -12,6 +12,7 @@ import {
 	Field,
 	Input,
 	Switch,
+	WaterButton,
 } from "@violet/ui";
 import { useId, useState } from "react";
 import type { PublicProfile } from "../model/public-profile";
@@ -49,9 +50,9 @@ export function PublicPreferencesDialog({ profile }: { profile: PublicProfile })
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button variant="ghost" size="sm">
-					编辑公开偏好
-				</Button>
+				<WaterButton variant="soft" size="sm">
+					编辑公开的资料
+				</WaterButton>
 			</DialogTrigger>
 			<DialogContent dirty={dirty}>
 				<DialogHeader>

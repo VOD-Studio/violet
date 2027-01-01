@@ -5,7 +5,7 @@ import { ApiError } from "@shared/api/error";
 import { apiGet, apiGetPaged, apiPatch } from "@shared/api/request";
 import type { PagedResponse } from "@shared/api/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "../$username.index";
@@ -22,6 +22,7 @@ vi.mock("@features/auth/api/queries", () => ({ useMe: () => ({ data: viewer }) }
 vi.mock("@features/chat/api/queries", () => ({
 	useCreateChatConversation: () => ({ mutateAsync: createChat, isPending: false }),
 }));
+vi.mock("@entities/resume/api/queries", () => ({ useUserPublicResume: () => ({}) }));
 vi.mock("@features/profile/ui/ProfileCoverSection", () => ({
 	ProfileCoverSection: () => <div>横幅编辑</div>,
 }));
@@ -32,7 +33,7 @@ vi.mock("@tanstack/react-router", async () => ({
 		children,
 		to,
 		params: _params,
-		search: _search,
+		search,
 		resetScroll: _scroll,
 		...props
 	}: {
@@ -42,11 +43,16 @@ vi.mock("@tanstack/react-router", async () => ({
 		search?: unknown;
 		resetScroll?: boolean;
 	} & AnchorHTMLAttributes<HTMLAnchorElement>) => (
-		<a href={to} {...props}>
+		<a href={`${to}${hrefOf(search)}`} {...props}>
 			{children}
 		</a>
 	),
 }));
+
+function hrefOf(search: unknown) {
+	const entries = Object.entries(search ?? {}).filter(([, value]) => value);
+	return entries.length ? `?${new URLSearchParams(entries as [string, string][])}` : "";
+}
 
 const profile: PublicProfile = {
 	id: "alice-id",
@@ -162,16 +168,18 @@ describe("公开主页", () => {
 		).rejects.toMatchObject({ isNotFound: true });
 	});
 
-	it("匿名只看到公开资料和全量统计，批注保留选区与来源，分类切换保留滚动", async () => {
+	it("匿名只看到公开资料和全量统计，批注保留选区与来源，每个分类是一个链接", async () => {
 		prepare({ tab: "annotations" });
 		expect(await screen.findByText("Alice")).toBeTruthy();
 		expect(screen.getByText("原文选区")).toBeTruthy();
 		expect(screen.getByText("真实文章").closest("a")?.getAttribute("href")).toBe("/blog/$slug");
 		expect(screen.getByText("100")).toBeTruthy();
-		expect(screen.queryByRole("button", { name: "更换横幅" })).toBeNull();
-		expect(screen.queryByText("编辑公开偏好")).toBeNull();
-		fireEvent.mouseDown(screen.getByRole("tab", { name: /文章/ }), { button: 0 });
-		expect(navigate).toHaveBeenCalledWith({ search: { tab: "posts" }, resetScroll: false });
+		expect(screen.queryByText("编辑公开的资料")).toBeNull();
+		const tabs = within(screen.getByRole("group", { name: "内容分类" }));
+		expect(tabs.getByRole("link", { name: "文章" }).getAttribute("href")).toBe(
+			"/users/$username?tab=posts",
+		);
+		expect(tabs.getByRole("link", { name: "批注" }).getAttribute("aria-current")).toBe("page");
 		const originalURL = window.location.href;
 		const target = "/users/alice?tab=annotations#activity";
 		window.history.replaceState(null, "", target);
@@ -183,13 +191,16 @@ describe("公开主页", () => {
 		}
 	});
 
-	it("本人可清除明确公开的偏好，并显示横幅编辑入口", async () => {
+	it("本人可清除明确公开的偏好，更多里可以换封面", async () => {
 		viewer = { id: profile.id, username: profile.username, email: "private@example.com" };
 		vi.mocked(apiPatch).mockResolvedValue({ ...viewer, public_reading_preferences: [] });
 		prepare();
-		expect(screen.getByRole("button", { name: "更换横幅" })).toBeTruthy();
+		fireEvent.keyDown(screen.getByRole("button", { name: "更多" }), { key: "Enter" });
+		fireEvent.click(await screen.findByRole("menuitem", { name: "换封面" }));
+		expect(await screen.findByText("横幅编辑")).toBeTruthy();
+		fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 		expect(screen.queryByRole("button", { name: "私信" })).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "编辑公开偏好" }));
+		fireEvent.click(screen.getByRole("button", { name: "编辑公开的资料" }));
 		fireEvent.change(screen.getByRole("textbox", { name: "常读主题" }), {
 			target: { value: "" },
 		});
@@ -210,7 +221,7 @@ describe("公开主页", () => {
 		viewer = { id: profile.id, username: profile.username, email: "private@example.com" };
 		vi.mocked(apiPatch).mockResolvedValue({ ...viewer });
 		prepare();
-		fireEvent.click(screen.getByRole("button", { name: "编辑公开偏好" }));
+		fireEvent.click(screen.getByRole("button", { name: "编辑公开的资料" }));
 		fireEvent.click(screen.getByRole("switch", { name: "批注" }));
 		fireEvent.click(screen.getByRole("button", { name: "保存公开资料" }));
 		await waitFor(() =>
@@ -223,11 +234,11 @@ describe("公开主页", () => {
 
 		viewer = null;
 		prepare({ tab: "annotations" }, { ...profile, show_annotations: false });
-		expect(screen.queryByRole("tab", { name: /批注/ })).toBeNull();
+		expect(screen.queryByRole("link", { name: "批注" })).toBeNull();
 		expect(screen.queryByRole("link", { name: /^批注 / })).toBeNull();
-		expect(screen.getByRole("tab", { name: /评论/ })).toBeTruthy();
-		expect(screen.getByRole("tab", { name: /动态/ }).getAttribute("aria-selected")).toBe(
-			"true",
+		expect(screen.getByRole("link", { name: "评论" })).toBeTruthy();
+		expect(screen.getByRole("link", { name: "动态" }).getAttribute("aria-current")).toBe(
+			"page",
 		);
 	});
 
@@ -246,7 +257,7 @@ describe("公开主页", () => {
 				params: expect.objectContaining({ cursor: "annotation-cursor" }),
 			}),
 		);
-		expect(screen.queryByRole("link", { name: "返回最新" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "回到最新" })).toBeNull();
 		cleanup();
 
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
