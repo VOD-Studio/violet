@@ -171,14 +171,16 @@ export function formatDateTime(
  * @param value - Date、时间戳、ISO 8601 字符串或空值。
  * @param precision - 是否显示秒。
  * @param fallback - 无效输入的返回值；默认保留字符串输入，否则显示破折号。
- * @returns 格式化后的本地时间，或无效输入的兜底值。
+ * @param timeZone - 显式 IANA 时区，省略时按本地时区；SSR 与浏览器应传相同值。
+ * @returns 格式化后的时间，或无效输入的兜底值。
  */
 export function formatTime(
 	value: DateInput,
 	precision: TimeDisplayPrecision = "minute",
 	fallback = typeof value === "string" ? value : "—",
+	timeZone?: string,
 ): string {
-	return formatPattern(value, TIME_FORMATS[precision], fallback);
+	return formatPattern(inTimeZone(value, timeZone), TIME_FORMATS[precision], fallback);
 }
 
 /**
