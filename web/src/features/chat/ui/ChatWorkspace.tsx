@@ -3,10 +3,12 @@
  */
 
 import { useMe } from "@features/auth/api/queries";
+import { Link } from "@tanstack/react-router";
 import { Empty, WaterButton } from "@violet/ui";
 import { cn } from "cn";
 import { AnimatePresence } from "motion/react";
 import {
+	type ReactNode,
 	useCallback,
 	useDeferredValue,
 	useEffect,
@@ -43,7 +45,12 @@ function dropAtRow(index: HTMLElement | null, id: string, wave: LakeWave | null)
 	wave.drop(window.innerWidth < 768 ? 44 : right, top + height / 2, 11);
 }
 
-export function ChatWorkspace() {
+interface ChatWorkspaceProps {
+	/** 会话列表标题旁的站点菜单；没加载出来时也要能从这里离开。 */
+	siteMenu?: ReactNode;
+}
+
+export function ChatWorkspace({ siteMenu }: ChatWorkspaceProps) {
 	const { data: me, isError: identityFailed, refetch: reloadIdentity } = useMe();
 	const {
 		data: loadedConversations,
@@ -151,9 +158,14 @@ export function ChatWorkspace() {
 				variant="plain"
 				title="无法加载当前用户"
 				action={
-					<WaterButton variant="soft" onClick={() => void reloadIdentity()}>
-						重新加载
-					</WaterButton>
+					<>
+						<WaterButton variant="soft" onClick={() => void reloadIdentity()}>
+							重新加载
+						</WaterButton>
+						<WaterButton asChild variant="ghost">
+							<Link to="/">回首页</Link>
+						</WaterButton>
+					</>
 				}
 			/>
 		) : (
@@ -204,17 +216,21 @@ export function ChatWorkspace() {
 									title="会话加载失败"
 									description="重新加载后继续聊天，未发送的内容仍保留。"
 									action={
-										<WaterButton
-											variant="soft"
-											onClick={() => void reloadConversations()}
-										>
-											重新加载
-										</WaterButton>
+										<>
+											<WaterButton
+												variant="soft"
+												onClick={() => void reloadConversations()}
+											>
+												重新加载
+											</WaterButton>
+											{siteMenu}
+										</>
 									}
 								/>
 							) : (
 								<ConversationIndex
 									hostRef={indexRef}
+									siteMenu={siteMenu}
 									currentUser={currentUser}
 									conversations={filtered}
 									currentUserID={me?.id ?? ""}

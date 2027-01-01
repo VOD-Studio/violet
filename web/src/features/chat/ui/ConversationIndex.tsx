@@ -17,6 +17,7 @@ import { BellOff, Pin, Plus } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
 	memo,
+	type ReactNode,
 	type RefObject,
 	useContext,
 	useDeferredValue,
@@ -43,6 +44,7 @@ import {
 import { resolveOnline, useChatPresenceStore } from "../model/chat-presence-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
 import type { ChatConversation, ChatUser } from "../model/types";
+import { AppearanceButton } from "./AppearanceButton";
 import { ChatAppearanceButton } from "./appearance/ChatAppearanceButton";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { BotTag } from "./BotTag";
@@ -95,6 +97,8 @@ interface ConversationIndexProps {
 	previewChannelID?: string | null;
 	/** 打开未加入频道的预览。 */
 	onPreviewChannel?: (id: string) => void;
+	/** 标题旁的站点菜单：通知和别的页面。 */
+	siteMenu?: ReactNode;
 }
 
 export function ConversationIndex({
@@ -114,6 +118,7 @@ export function ConversationIndex({
 	onCreated,
 	previewChannelID = null,
 	onPreviewChannel,
+	siteMenu,
 }: ConversationIndexProps) {
 	const [filter, setFilter] = useState<ConversationFilter>("all");
 	const rowsRef = useRef<HTMLDivElement>(null);
@@ -163,8 +168,9 @@ export function ConversationIndex({
 			</AnimatePresence>
 			<div className="contents" inert={showNew}>
 				<header className="relative shrink-0 px-5 pt-5 pb-2">
-					<div className="flex h-11 items-center justify-between gap-3">
-						<h1 className="text-28 font-bold text-foreground">聊天</h1>
+					<div className="flex h-11 items-center gap-0.5">
+						<h1 className="flex-1 text-28 font-bold text-foreground">聊天</h1>
+						{siteMenu}
 						<WaterButton
 							ref={plusRef}
 							iconOnly
@@ -279,6 +285,7 @@ export function ConversationIndex({
 					<MySettings user={currentUser} />
 					<PresenceVisibilityButton />
 					<ChatAppearanceButton active={appearanceOpen} onClick={onOpenAppearance} />
+					<AppearanceButton />
 				</div>
 			</div>
 		</div>
